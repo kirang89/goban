@@ -1,4 +1,5 @@
 <!doctype html>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goban API test</title>
 <link rel="icon" href="data:,">
@@ -27,6 +28,42 @@ window.check = async () => {
   board.render({size:9});
   if (capture() !== empty) return 'Empty frame retains prior visuals';
   board.render({size:9,stones});
+  return 'ok';
+};
+
+window.checkMarkers = () => {
+  const canvas = document.querySelector('canvas');
+  const context = canvas.getContext('2d');
+  const pixels = () => context.getImageData(0, 0, canvas.width, canvas.height).data;
+  const center = matches => {
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (let i = 0; i < canvas.width * canvas.height; i++) {
+      if (!matches(4 * i)) continue;
+      const x = i % canvas.width;
+      const y = Math.floor(i / canvas.width);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    return [(left + right) / 2, (top + bottom) / 2];
+  };
+  for (const [size, color, point] of [[19, 'black', {x:9,y:10}], [9, 'white', {x:4,y:4}]]) {
+    const frame = {size, stones:[{...point,color}]};
+    board.render({size});
+    const empty = pixels();
+    board.render(frame);
+    const unmarked = pixels();
+    const stoneCenter = center(i => color === 'black'
+      ? empty[i] > 140 && unmarked[i] < 95
+      : unmarked[i+2] > 155 && unmarked[i+2] - empty[i+2] > 40);
+    board.render({...frame,lastMove:point});
+    const marked = pixels();
+    const circleCenter = center(i => Math.abs(marked[i] - unmarked[i]) > 35);
+    const offset = Math.hypot(stoneCenter[0] - circleCenter[0], stoneCenter[1] - circleCenter[1]) / canvas.width;
+    if (!(offset < 0.0013)) return `Last-move circle is off center on a ${color} stone (${size}×${size}): ${offset}`;
+  }
+  board.render({size:9,stones:[{x:4,y:4,color:'black'}]});
   return 'ok';
 };
 </script>

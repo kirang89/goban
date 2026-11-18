@@ -1,65 +1,95 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Goban · Two player</title><link rel="stylesheet" href="./styles.css"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Two player</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f6f4ef;
+      color: #1e211d;
+      font-family: system-ui, sans-serif;
+    }
+    main {
+      width: min(100%, 760px, calc((100dvh - 96px) * 1.16));
+      margin: 0 auto;
+      display: grid;
+      gap: 16px;
+      justify-items: center;
+    }
+    #board { width: 100%; }
+    canvas { border-radius: 6px; }
+    button {
+      padding: 10px 20px;
+      min-height: 44px;
+      border: 0;
+      border-radius: 6px;
+      background: #26392f;
+      color: white;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #364f41; }
+    button:focus-visible, canvas:focus-visible {
+      outline: 2px solid #8a5a24;
+      outline-offset: 3px;
+    }
+    #notice {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  </style>
+</head>
 <body>
-<div class="shell">
-  <header class="topbar"><div class="logo"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> goban / examples</div><div class="kicker">local game · 01</div></header>
   <main>
-    <section class="hero"><div><div class="eyebrow">A quiet table for two</div><h1>Play the board,<br><em>not the interface.</em></h1></div><p>Two players, one board, and rules owned entirely by this example. No server, no setup, no SGF.</p></section>
-    <div class="layout">
-      <section class="board-wrap" aria-label="Local two-player game"><div class="board-card"><div id="board" class="board"></div></div><div class="controls"><button class="button" id="pass" type="button">Pass</button><button class="button" id="undo" type="button">Undo</button><button class="button" id="reset" type="button">New game</button></div></section>
-      <aside>
-        <section class="panel"><div class="eyebrow">Live position</div><div class="status"><span id="dot" class="dot"></span><span id="turn">Black to play</span></div><div id="notice" class="notice" role="status" aria-live="polite"></div><div class="stone-list"><div><strong id="black-captures">0</strong><span>black captures</span></div><div><strong id="white-captures">0</strong><span>white captures</span></div></div><p class="note">Click an intersection to place a stone. Captures, suicide, ko, pass, and undo are handled by <code>rules.mjs</code>.</p></section>
-        <section class="panel"><div class="eyebrow">How it works</div><h2>One small loop.</h2><p>The renderer only draws. This page owns the position, asks the rules whether a move is legal, then renders the next frame.</p></section>
-      </aside>
-    </div>
+    <div id="board"></div>
+    <button id="reset" type="button" disabled>New game</button>
+    <span id="notice" role="status"></span>
   </main>
-</div>
-<script type="module">
-import { createBoard } from '../src/index.mjs';
-import { createPosition, play, toRendererStones } from './rules.mjs';
+  <script type="module">
+    import { createBoard } from '../src/index.mjs';
+    import { createPosition, play, toRendererStones } from './rules.mjs';
 
-const boardElement = document.querySelector('#board');
-const turnElement = document.querySelector('#turn');
-const dotElement = document.querySelector('#dot');
-const noticeElement = document.querySelector('#notice');
-const history = [];
-let position = createPosition(19);
+    const notice = document.querySelector('#notice');
+    const reset = document.querySelector('#reset');
+    let position = createPosition(19);
+    const board = await createBoard(document.querySelector('#board'), {
+      onIntersection({ x, y }) {
+        try {
+          position = play(position, x, y);
+        } catch (error) {
+          notice.textContent = error.message;
+          return;
+        }
+        render();
+      },
+    });
 
-const board = await createBoard(boardElement, { coordinates: true, onIntersection(point) { place(point); } });
+    function render() {
+      const color = position.next === 'B' ? 'black' : 'white';
+      board.render({
+        size: position.size,
+        stones: toRendererStones(position),
+        lastMove: position.last ?? undefined,
+        preview: color,
+      });
+      notice.textContent = color === 'black' ? 'Black to play' : 'White to play';
+    }
 
-function render() {
-  const color = position.next === 'B' ? 'Black' : 'White';
-  board.render({
-    size: position.size,
-    stones: toRendererStones(position),
-    lastMove: position.last && position.last.x !== null ? position.last : undefined,
-    preview: color.toLowerCase(),
-  });
-  document.querySelector('#undo').disabled = history.length === 0;
-  turnElement.textContent = `${color} to play · move ${position.moveNumber + 1}`;
-  dotElement.className = `dot ${position.next === 'W' ? 'white' : ''}`;
-  document.querySelector('#black-captures').textContent = position.captures.B;
-  document.querySelector('#white-captures').textContent = position.captures.W;
-}
-function place({ x, y }) {
-  let next;
-  try {
-    // Don't add rejected moves to the undo history.
-    next = play(position, x, y);
-  } catch (error) {
-    noticeElement.textContent = error.message;
-    return;
-  }
-  history.push(position);
-  position = next;
-  noticeElement.textContent = x === null ? 'Passed.' : '';
-  render();
-}
-document.querySelector('#pass').addEventListener('click', () => place({ x: null, y: null }));
-document.querySelector('#undo').addEventListener('click', () => { if (history.length) { position = history.pop(); noticeElement.textContent = ''; render(); } });
-document.querySelector('#reset').addEventListener('click', () => { history.length = 0; position = createPosition(19); noticeElement.textContent = ''; render(); });
-render();
-</script>
+    reset.addEventListener('click', () => {
+      position = createPosition(19);
+      render();
+    });
+    render();
+    reset.disabled = false;
+  </script>
 </body>
 </html>

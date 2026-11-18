@@ -3,6 +3,8 @@ await page.goto('http://127.0.0.1:8768/test/fixture.html');
 await page.waitForFunction(() => typeof window.check === 'function');
 const result = await page.evaluate(() => window.check());
 if (result !== 'ok') throw new Error(result);
+const markers = await page.evaluate(() => window.checkMarkers());
+if (markers !== 'ok') throw new Error(markers);
 const board = page.getByRole('group', {name:'Test Go board'});
 await board.locator('canvas').press('ArrowRight');
 await board.locator('canvas').press('Enter');
@@ -21,4 +23,4 @@ try {
 } finally {
   await page.setViewportSize({width:1280,height:800});
 }
-return 'Frame replacement, input, read-only frames, and cleanup passed';
+return 'Frame replacement, marker alignment, input, read-only frames, and cleanup passed';

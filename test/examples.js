@@ -3,11 +3,18 @@ const canvas = page.getByRole('application');
 await canvas.press('Enter');
 await canvas.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Occupied point accepted');
-await page.getByRole('button',{name:'Undo'}).click();
-if (!(await page.locator('#turn').innerText()).includes('Black to play · move 1')) throw new Error('Undo did not remove Black’s first move');
-await page.getByRole('button',{name:'Pass'}).click();
-await page.getByRole('button',{name:'Undo'}).click();
-if (!(await page.getByRole('button',{name:'Undo'}).isDisabled())) throw new Error('Rejected move left an undo entry');
+const buttons = page.getByRole('button');
+if (await buttons.count() !== 1 || await buttons.first().innerText() !== 'New game') {
+  throw new Error('The play demo should show only the New game button');
+}
+if (await page.getByRole('heading').count() || await page.getByRole('complementary').count()) {
+  throw new Error('The play demo still has a heading or sidebar');
+}
+await page.getByRole('button',{name:'New game'}).click();
+await canvas.press('Enter');
+if (!(await page.locator('#notice').textContent()).includes('White to play')) {
+  throw new Error('New game did not clear the board and restore Black’s turn');
+}
 
 await page.goto('http://127.0.0.1:8768/examples/review.html');
 await page.getByRole('button',{name:'Next frame'}).click();

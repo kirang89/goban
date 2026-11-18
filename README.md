@@ -10,7 +10,7 @@ From this directory:
 python3 -m http.server 8768 --bind 127.0.0.1
 ```
 
-- [Two-player game](http://127.0.0.1:8768/examples/two-player.html): click, tap, or use the arrow keys and Enter. The example owns the game rules and undo.
+- [Two-player game](http://127.0.0.1:8768/examples/two-player.html): click, tap, or use the arrow keys and Enter to play. Select **New game** to reset the board.
 - [Annotated review](http://127.0.0.1:8768/examples/review.html): step through positions and switch branches. The board itself is read-only.
 
 ## API

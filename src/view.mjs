@@ -32,6 +32,14 @@ function project(size, { x, y }) {
   return [centerX + (x - middle) * spacing(size), centerY + (y - middle) * spacing(size)];
 }
 
+function stonePlacement(size, point, settled = true) {
+  const [x, y] = project(size, point);
+  const seed = point.x * 13 + point.y * 29;
+  const edge = art.spriteSize * spacing(size) / pitch;
+  const jitter = settled ? 2.3 : 0;
+  return { x: x + Math.sin(seed) * jitter, y: y + Math.cos(seed * 2) * jitter, edge, seed };
+}
+
 export async function createView(canvas, coordinates) {
   const [wood, black, white] = await loadArtwork();
   const sprites = { black, white };
@@ -57,14 +65,10 @@ export async function createView(canvas, coordinates) {
   }
 
   function drawStone(size, point, color, opacity = 1) {
-    const [x, y] = project(size, point);
-    const seed = point.x * 13 + point.y * 29;
-    const edge = art.spriteSize * spacing(size) / pitch;
+    const { x, y, edge, seed } = stonePlacement(size, point, opacity === 1);
     const images = sprites[color];
-    const jitter = opacity === 1 ? 2.3 : 0;
     ctx.globalAlpha = opacity;
-    ctx.drawImage(images[seed % images.length], x - edge / 2 + Math.sin(seed) * jitter,
-      y - edge / 2 + Math.cos(seed * 2) * jitter, edge, edge);
+    ctx.drawImage(images[seed % images.length], x - edge / 2, y - edge / 2, edge, edge);
     ctx.globalAlpha = 1;
   }
 
@@ -145,9 +149,15 @@ function drawGrid(ctx, size, coordinates) {
 }
 
 function drawMark(ctx, frame, { at, kind, text }) {
-  const [x, y] = project(frame.size, at);
-  const radius = spacing(frame.size) * 0.22;
   const color = stoneAt(frame, at);
+  let [x, y] = project(frame.size, at);
+  if (color) {
+    const stone = stonePlacement(frame.size, at);
+    // The sprite is anchored at the grid point, below the center of its raised face.
+    x = stone.x;
+    y = stone.y - stone.edge * 0.025;
+  }
+  const radius = spacing(frame.size) * 0.22;
   const ink = color === 'black' ? '#fff3dc' : '#332013';
   ctx.strokeStyle = ctx.fillStyle = ink;
   ctx.lineWidth = Math.max(3, radius / 5);
