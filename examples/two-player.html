@@ -14,7 +14,8 @@
       font-family: system-ui, sans-serif;
     }
     main {
-      width: min(100%, 760px, calc((100dvh - 96px) * 1.16));
+      /* Prefer scrolling to shrinking the intersections in a short window. */
+      width: min(100%, clamp(320px, calc((100dvh - 96px) * 1.16), 760px));
       margin: 0 auto;
       display: grid;
       gap: 16px;

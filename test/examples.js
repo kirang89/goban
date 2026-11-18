@@ -16,6 +16,15 @@ if (!(await page.locator('#notice').textContent()).includes('White to play')) {
   throw new Error('New game did not clear the board and restore Black’s turn');
 }
 
+const viewport = page.viewportSize();
+try {
+  await page.setViewportSize({width:390,height:320});
+  const box = await canvas.boundingBox();
+  if (box.width < 320 || box.width > 390) throw new Error('The play board is cramped in a short window');
+} finally {
+  await page.setViewportSize(viewport);
+}
+
 await page.goto('http://127.0.0.1:8768/examples/review.html');
 await page.getByRole('button',{name:'Next frame'}).click();
 await page.getByText('Frame 2 / 5', {exact:false}).waitFor();

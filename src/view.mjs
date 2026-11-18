@@ -77,9 +77,12 @@ export async function createView(canvas, coordinates) {
       const rect = canvas.getBoundingClientRect();
       const middle = (size - 1) / 2;
       const step = spacing(size);
-      const x = Math.round(((event.clientX - rect.left) * width / rect.width - centerX) / step + middle);
-      const y = Math.round(((event.clientY - rect.top) * height / rect.height - centerY) / step + middle);
-      return x >= 0 && y >= 0 && x < size && y < size ? { x, y } : undefined;
+      const px = (event.clientX - rect.left) * width / rect.width - centerX;
+      const py = (event.clientY - rect.top) * height / rect.height - centerY;
+      // Smaller boards space out the grid, not the wooden margin around it.
+      const limit = middle * step + pitch / 2;
+      if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
+      return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
     draw(frame, preview, focus) {
       if (!resize()) return;

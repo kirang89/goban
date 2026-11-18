@@ -16,8 +16,14 @@ try {
   if (box.width >= 390) throw new Error('Board did not resize');
   await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
   if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":4,"y":4}') throw new Error('Pointer did not report occupied center');
-  const count = await page.evaluate(() => window.points.length);
+  let count = await page.evaluate(() => window.points.length);
+  await canvas.click({ position: { x: box.width * 0.128, y: box.height / 2 } });
+  if (await page.evaluate(() => window.points.length) !== count) throw new Error('The backdrop reported an edge intersection');
+  await canvas.click({ position: { x: box.width * 0.165, y: box.height / 2 } });
+  if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":0,"y":4}') throw new Error('Edge intersection cannot be clicked');
+  count++;
   await page.evaluate(() => window.board.render({size:9,interactive:false}));
+  if (await canvas.getAttribute('aria-description')) throw new Error('Read-only board advertises keyboard controls');
   await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
   if (await page.evaluate(() => window.points.length) !== count) throw new Error('Read-only frame emitted a click');
 } finally {
