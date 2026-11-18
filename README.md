@@ -1,0 +1,56 @@
+# Goban
+
+A dependency-free browser renderer for a straight, wood-grain Go board with slate and shell stones. It supports 9×9, 13×13, and 19×19 boards.
+
+## Try it
+
+From this directory:
+
+```sh
+python3 -m http.server 8768 --bind 127.0.0.1
+```
+
+- [Two-player game](http://127.0.0.1:8768/examples/two-player.html): click, tap, or use the arrow keys and Enter. The example owns the game rules and undo.
+- [Annotated review](http://127.0.0.1:8768/examples/review.html): step through positions and switch branches. The board itself is read-only.
+
+## API
+
+```js
+import { createBoard } from './src/index.mjs';
+
+const board = await createBoard(document.querySelector('#board'), {
+  coordinates: true,
+  onIntersection(point) {
+    // Update app state, then render the new frame.
+    console.log(point.x, point.y);
+  },
+});
+
+board.render({
+  size: 19,
+  stones: [{ x: 3, y: 3, color: 'black' }],
+  lastMove: { x: 3, y: 3 },
+  preview: 'white',
+});
+
+// Later: board.destroy();
+```
+
+- `createBoard` loads the artwork, adds a canvas to the container, and shows an empty 19×19 board. Options are `coordinates`, `onIntersection`, and `label` (accessible name).
+- `render(frame)` synchronously replaces the whole frame. Only `size` is required. Points are zero-based from the top-left. `marks` accepts circles, triangles, squares, crosses, selection dots, and text labels. An explicit mark takes precedence over `lastMove` at the same point.
+- `onIntersection` reports any selected intersection, occupied or empty. It never changes the stones. Omit the callback for a diagram, or set `interactive: false` on a frame to temporarily turn off input. `preview` sets the ghost stone color on empty points.
+- `destroy()` removes the board and its listeners.
+
+Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer. See [API design](API-DESIGN.md) for how a future SGF adapter can feed it frames.
+
+## Checks
+
+With the example server running:
+
+```sh
+playwright-cli -s=goban open --browser=chrome
+for check in browser touch examples; do
+  playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
+done
+npx --yes --package typescript@5.9.3 tsc --noEmit --strict --module nodenext test/types.mts
+```

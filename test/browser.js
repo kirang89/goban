@@ -1,0 +1,24 @@
+// Run from goban/ with: playwright-cli -s=goban run-code "async page => { $(<test/browser.js) }"
+await page.goto('http://127.0.0.1:8768/test/fixture.html');
+await page.waitForFunction(() => typeof window.check === 'function');
+const result = await page.evaluate(() => window.check());
+if (result !== 'ok') throw new Error(result);
+const board = page.getByRole('group', {name:'Test Go board'});
+await board.locator('canvas').press('ArrowRight');
+await board.locator('canvas').press('Enter');
+if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":5,"y":4}') throw new Error('Keyboard point mismatch');
+await page.setViewportSize({width:390,height:840});
+try {
+  const canvas = board.locator('canvas');
+  const box = await canvas.boundingBox();
+  if (box.width >= 390) throw new Error('Board did not resize');
+  await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":4,"y":4}') throw new Error('Pointer did not report occupied center');
+  const count = await page.evaluate(() => window.points.length);
+  await page.evaluate(() => window.board.render({size:9,interactive:false}));
+  await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  if (await page.evaluate(() => window.points.length) !== count) throw new Error('Read-only frame emitted a click');
+} finally {
+  await page.setViewportSize({width:1280,height:800});
+}
+return 'Frame replacement, input, read-only frames, and cleanup passed';

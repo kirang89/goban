@@ -1,0 +1,32 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goban API test</title>
+<link rel="icon" href="data:,">
+<style>main{max-width:640px}</style>
+<main></main>
+<script>
+window.check = async () => {
+  const {createBoard} = await import('../src/index.mjs');
+  const host = document.querySelector('main');
+  const at = {x:4,y:4};
+  const stones = [{...at,color:'black'}];
+  const first = await createBoard(host);
+  first.render({size:9,stones});
+  first.destroy();
+  if (host.children.length) return 'Destroy left DOM behind';
+  window.points = [];
+  window.board = await createBoard(host,{coordinates:true,label:'Test Go board',onIntersection(point){window.points.push(point)}});
+  const canvas = host.querySelector('canvas');
+  const capture = () => canvas.toDataURL();
+  board.render({size:9});
+  const empty = capture();
+  board.render({size:9,stones,lastMove:at,marks:[{at,kind:'label',text:'8'}]});
+  const annotated = capture();
+  board.render({size:9,stones});
+  if (capture() === annotated || capture() === empty) return 'Missing stone, markup, or frame replacement';
+  board.render({size:9});
+  if (capture() !== empty) return 'Empty frame retains prior visuals';
+  board.render({size:9,stones});
+  return 'ok';
+};
+</script>
