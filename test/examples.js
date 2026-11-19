@@ -1,6 +1,15 @@
 await page.goto('http://127.0.0.1:8768/examples/two-player.html');
 const canvas = page.getByRole('application');
+const sound = page.getByRole('checkbox', { name: 'Stone sound' });
+await sound.waitFor({ timeout: 3000 });
+if (await sound.isChecked()) throw new Error('Stone sound should be off by default');
+await page.evaluate(() => {
+  window.placementsHeard = 0;
+  document.addEventListener('play', () => window.placementsHeard++, true);
+});
 await canvas.press('Enter');
+if (await page.evaluate(() => window.placementsHeard) !== 0) throw new Error('Muted placement played a sound');
+await sound.check();
 await canvas.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Occupied point accepted');
 const background = page.getByRole('combobox', { name: 'Background' });
@@ -9,6 +18,8 @@ await background.selectOption('transparent');
 await canvas.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Switching background cleared the stone');
 await background.selectOption('dark');
+if (await page.evaluate(() => window.placementsHeard) !== 0) throw new Error('Controls or a rejected move played a sound');
+await sound.uncheck();
 const buttons = page.getByRole('button');
 if (await buttons.count() !== 1 || await buttons.first().innerText() !== 'New game') {
   throw new Error('The play demo should show only the New game button');
@@ -31,7 +42,10 @@ const blue = (x, y) => canvas.evaluate((element, [fx, fy]) =>
   [corner(x, y).x / box.width, corner(x, y).y / box.height]);
 const emptyCorner = await blue(0, 0);
 const emptyNeighbor = await blue(1, 0);
+await sound.check();
 await clickPoint(1, 0);
+await page.waitForFunction(() => window.placementsHeard === 1);
+await sound.uncheck();
 await clickPoint(0, 0);
 if (await blue(0, 0) < emptyCorner + 40) throw new Error('White stone did not render at A19');
 await clickPoint(0, 1);
@@ -41,6 +55,8 @@ await page.getByRole('button', { name: 'New game' }).click();
 if ((await page.locator('#notice').textContent()) !== 'Black to play' || Math.abs(await blue(1, 0) - emptyNeighbor) > 15) {
   throw new Error('Reset did not clear the capture position');
 }
+
+if (await page.evaluate(() => window.placementsHeard) !== 1) throw new Error('Turning sound off did not mute later moves');
 
 const viewport = page.viewportSize();
 try {

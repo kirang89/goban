@@ -27,8 +27,16 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-wrap: wrap;
       gap: 10px;
       width: 100%;
+    }
+    #sound-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 44px;
+      cursor: pointer;
     }
     button, select {
       min-height: 44px;
@@ -50,7 +58,7 @@
       background: #fff;
       color: #1e211d;
     }
-    button:focus-visible, select:focus-visible, canvas:focus-visible {
+    button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-visible {
       outline: 2px solid #8a5a24;
       outline-offset: 3px;
     }
@@ -75,7 +83,9 @@
         <option value="light">Light</option>
         <option value="transparent">Transparent</option>
       </select>
+      <label id="sound-control"><input id="sound" type="checkbox" autocomplete="off" disabled> Stone sound</label>
     </div>
+    <audio id="placement" src="./audio/stone-placement.wav" preload="auto"></audio>
     <span id="notice" role="status"></span>
   </main>
   <script type="module">
@@ -85,6 +95,8 @@
     const notice = document.querySelector('#notice');
     const reset = document.querySelector('#reset');
     const background = document.querySelector('#background');
+    const sound = document.querySelector('#sound');
+    const placement = document.querySelector('#placement');
     let game = createGame();
     const board = await createBoard(document.querySelector('#board'), {
       background: background.value,
@@ -98,6 +110,12 @@
           return;
         }
         render();
+        if (sound.checked) {
+          placement.currentTime = 0;
+          placement.play().catch(error => {
+            if (error.name !== 'AbortError') console.warn('Could not play the stone sound:', error);
+          });
+        }
       },
     });
 
@@ -115,13 +133,16 @@
     }
 
     background.addEventListener('change', render);
+    sound.addEventListener('change', () => {
+      if (!sound.checked) placement.pause();
+    });
 
     reset.addEventListener('click', () => {
       game = createGame();
       render();
     });
     render();
-    reset.disabled = background.disabled = false;
+    reset.disabled = background.disabled = sound.disabled = false;
   </script>
 </body>
 </html>
