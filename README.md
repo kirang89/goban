@@ -13,7 +13,7 @@ python3 -m http.server 8768 --bind 127.0.0.1
 - [Two-player game](http://127.0.0.1:8768/examples/two-player.html): click, tap, or use the arrow keys and Enter to play. Select **New game** to reset the board or use **Background** to switch between charcoal, warm off-white, and transparent without resetting.
 - [Annotated review](http://127.0.0.1:8768/examples/review.html): step through positions and switch branches. The board itself is read-only.
 - [Size comparison](http://127.0.0.1:8768/examples/scales.html): compare the same 19×19 position at 180, 300, 480, and 700 CSS pixels. The wider boards shrink to fit narrow screens.
-- [Background comparison](http://127.0.0.1:8768/examples/backgrounds.html): compare fine-grain charcoal and off-white with a transparent board on the page’s own texture.
+- [Background comparison](http://127.0.0.1:8768/examples/backgrounds.html): compare fine-grain charcoal and off-white with a transparent board on the page’s own texture. Use [Larger boards](http://127.0.0.1:8768/examples/backgrounds.html?view=large) for an 820 px desktop view.
 
 ## API
 
@@ -46,6 +46,8 @@ board.render({
 
 Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer. See [API design](API-DESIGN.md) for how a future SGF adapter can feed it frames.
 
+Goban draws at the display’s pixel density up to 2,048 backing pixels wide. It loads lossless 240 px stone sprites only when a stone would outgrow the standard 120 px sprite. The wood uses the same full-resolution artwork at every size.
+
 See [rendering benchmarks](BENCHMARK.md) for measured draw times, artwork size, and optimization candidates.
 
 ## Checks
@@ -54,7 +56,7 @@ With the example server running:
 
 ```sh
 playwright-cli -s=goban open --browser=chrome
-for check in browser background hover touch examples phone scales; do
+for check in browser background hover touch examples phone scales resolution; do
   playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
 done
 npx --yes --package typescript@5.9.3 tsc --project tsconfig.json

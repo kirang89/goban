@@ -7,7 +7,7 @@ try {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await page.waitForFunction(() => [...document.querySelectorAll('main canvas')].every(canvas =>
-      canvas.width === Math.min(1432, Math.round(canvas.clientWidth * devicePixelRatio))));
+      canvas.width === Math.min(2048, Math.round(canvas.clientWidth * devicePixelRatio))));
     const sizes = await boards.evaluateAll(canvases => canvases.map(canvas => canvas.clientWidth));
     const expected = width === 1440 ? '180,300,480,700' : '180,300,358,358';
     if (sizes.join() !== expected) {

@@ -30,8 +30,10 @@ export async function createBoard(container, {
   status.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
   group.append(canvas, status);
 
-  const view = await createView(canvas, coordinates);
   const events = new AbortController();
+  const view = await createView(canvas, coordinates, () => {
+    if (!events.signal.aborted) draw();
+  });
   /**
    * @template {keyof HTMLElementEventMap} EventName
    * @param {EventName} name

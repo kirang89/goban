@@ -1,5 +1,16 @@
 # Rendering profile and benchmark
 
+## Desktop and phone image quality
+
+Compared the same 19×19 position in Chrome with the old 1,432 px cap, native 2× rendering with the original sprites, and native 2× rendering with newly rendered lossless sprites. Native rendering helped the grid and coordinate edges. The 240 px sprites made shell lines and stone silhouettes clearer than the 120 px versions at that desktop size. They were ray-rendered with the same camera and lighting at 4×, then downsampled, not enlarged from the old sprites.
+
+| Display | CSS width | Backing width | Stone assets |
+| --- | ---: | ---: | --- |
+| Retina desktop (2×) | 820 px | 1,640 px | 240 px, loaded on demand |
+| Phone comparison (3× emulated) | 350 px | 1,050 px | Original 120 px |
+
+The canvas caps backing width at 2,048 px to limit memory. This covers a 1,024 px board at 2×; very large or highly zoomed boards can still upscale beyond the cap. The two RGBA backing surfaces take about 20.7 MiB at 1,640 px (previously 15.8 MiB at 1,432 px), 8.5 MiB in the phone comparison, or at most about 32.4 MiB at the cap, before browser overhead. The optional sprite module is about 61 KiB Brotli; it is not fetched for the tested phone-sized 19×19 board. The threshold is based on the drawn stone, not device type, so a phone showing a 9×9 board can also load the larger sprites. The full wood artwork is unchanged.
+
 ## Hover-only cache: measured result
 
 The renderer now builds a settled-stone cache on pointer movement, reusing the existing grid canvas. New positions take the direct draw path. The preview and marks still draw in the original order.

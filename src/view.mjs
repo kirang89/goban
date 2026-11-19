@@ -19,6 +19,21 @@ const backgrounds = {
 
 export const aspectRatio = width / height;
 const pitch = art.axisX[0];
+const maxBackingWidth = 2048;
+
+const loadStones = (/** @type {typeof art.stones} */ sources) => Promise.all([
+  Promise.all(sources.B.map(loadImage)),
+  Promise.all(sources.W.map(loadImage)),
+]);
+
+/** @type {ReturnType<typeof loadStones>|undefined} */
+let hdStones;
+function loadHDStones() {
+  return hdStones ??= import('./stones-hd.mjs').then(module => loadStones(module.default)).catch(error => {
+    hdStones = undefined;
+    throw error;
+  });
+}
 
 /** @param {HTMLCanvasElement} canvas */
 function context2D(canvas) {
@@ -70,12 +85,16 @@ function stonePlacement(size, point, settled = true) {
 /**
  * @param {HTMLCanvasElement} canvas
  * @param {boolean} coordinates
+ * @param {() => void} redraw
  * @returns {Promise<{pointAt(event: MouseEvent, size: Size): Point|undefined, draw(frame: RenderFrame, preview: Point|undefined, focus: Point|undefined, pointerOnly?: boolean): void}>}
  */
-export async function createView(canvas, coordinates) {
+export async function createView(canvas, coordinates, redraw) {
   const [wood, black, white] = await loadArtwork();
   /** @type {Record<Color, HTMLImageElement[]>} */
   const sprites = { black, white };
+  /** @type {Record<Color, HTMLImageElement[]>|undefined} */
+  let hdSprites;
+  let requestedHD = false;
   const ctx = context2D(canvas);
   const base = canvas.ownerDocument.createElement('canvas');
   const background = context2D(base);
@@ -107,7 +126,7 @@ export async function createView(canvas, coordinates) {
 
   function resize() {
     const ratio = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
-    const w = Math.min(width, Math.round(canvas.clientWidth * ratio));
+    const w = Math.min(maxBackingWidth, Math.round(canvas.clientWidth * ratio));
     if (w < 1) return false;
     if (gridSize && w === canvas.width) return true;
     canvas.width = base.width = w;
@@ -123,7 +142,17 @@ export async function createView(canvas, coordinates) {
   /** @param {CanvasRenderingContext2D} ctx @param {Size} size @param {Point} point @param {Color} color @param {number} [opacity] */
   function drawStone(ctx, size, point, color, opacity = 1) {
     const { x, y, edge, seed } = stonePlacement(size, point, opacity === 1);
-    const images = sprites[color];
+    // The sprite includes its contact shadow. Compare its whole footprint to the source.
+    const needsHD = edge * canvas.width / width > sprites[color][0].naturalWidth;
+    if (needsHD && !requestedHD) {
+      requestedHD = true;
+      loadHDStones().then(([black, white]) => {
+        hdSprites = { black, white };
+        if (cachedFrame) gridSize = cachedFrame = undefined;
+        redraw();
+      }, error => console.warn('Goban could not load high-resolution stones:', error));
+    }
+    const images = (needsHD && hdSprites ? hdSprites : sprites)[color];
     ctx.globalAlpha = opacity;
     ctx.drawImage(images[seed % images.length], x - edge / 2, y - edge / 2, edge, edge);
     ctx.globalAlpha = 1;
