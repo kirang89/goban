@@ -1,4 +1,4 @@
-import type { Point, Size, Stone } from './index.mjs';
+import type { Mark, Point, Size, Stone } from './index.mjs';
 
 export type IllegalMoveReason = 'out-of-bounds' | 'occupied' | 'suicide' | 'ko';
 
@@ -37,6 +37,8 @@ export interface GameNode {
   readonly parentId: NodeId | null;
   readonly children: readonly NodeId[];
   readonly state: GameState;
+  readonly marks: readonly Mark[];
+  readonly comment: string | null;
 }
 
 export interface Game {
@@ -50,3 +52,6 @@ export interface Game {
 }
 
 export function createGame(options?: Readonly<{ size?: Size }>): Game;
+
+/** @internal */
+export function createRecord(size: Size, entries: readonly import('./sgf.mjs').RecordEntry[]): Game;

@@ -43,7 +43,7 @@ Verify with `node --test test/tree.test.mjs` and the browser review check (`test
 
 ## Next tasks, in order
 
-1. **SGF import and export.** Parse SGF text into the same tree and reconstruct node positions, including setup stones, passes, captures, branches, comments, and supported marks. Export the whole game record by default. Provide an explicit current-position export that writes a setup diagram with its marks and comment, not move history. Verify semantic round trips rather than byte-for-byte equality. Decide how to handle unsupported properties and nonstandard sizes before promising broad compatibility.
+1. **SGF export.** Import is implemented and verified against [downloadable records](SGF-CORPUS.md). Export the whole game record by default, with a separate current-position export for a setup diagram and its annotations. Verify semantic round trips rather than byte-for-byte equality. Decide how to preserve unsupported properties before promising full lossless round trips.
 2. **Annotations and edit history.** Add a typed command to edit a node’s comment and marks. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
 
 ## Deferred

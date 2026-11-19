@@ -18,7 +18,11 @@ export class IllegalMoveError extends Error {
 
 /** @param {Readonly<{ size?: Size }>} [options] @returns {Game} */
 export function createGame(options = {}) {
-  const size = options.size ?? 19;
+  return createRecord(options.size ?? 19, []);
+}
+
+/** @param {Size} size @param {readonly import('./sgf.mjs').RecordEntry[]} entries @returns {Game} */
+export function createRecord(size, entries) {
   validateSize(size);
 
   /** @type {(Color|null)[]} */
@@ -36,17 +40,49 @@ export function createGame(options = {}) {
   const nodes = [saveNode(null)];
   let cursor = 0;
 
+  for (const [id, entry] of entries.entries()) {
+    try {
+      if (id !== 0) {
+        if (entry.parentId === null) throw new Error('Missing parent');
+        goTo(entry.parentId);
+        lastMove = null;
+      }
+      if (entry.setup?.length) {
+        board = board.slice();
+        for (const { point, color } of entry.setup) {
+          validatePoint(size, point);
+          board[indexOf(size, point.x, point.y)] = color;
+        }
+        koBoard = null;
+      }
+      const move = entry.move;
+      if (move?.kind === 'play') place(move.point, move.color);
+      if (move?.kind === 'pass') recordPass(move.color);
+      if (entry.next) next = entry.next;
+      state = makeSnapshot();
+      const node = saveNode(entry.parentId, entry.marks, entry.comment);
+      if (id === 0) nodes[0] = node;
+      else {
+        nodes[cursor].children.push(id);
+        nodes.push(node);
+      }
+    } catch (error) {
+      throw new Error(`node ${id + 1}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+  }
+  goTo(0);
   return { getState, play, pass, getNode, goTo, previous, next: nextNode };
 
-  /** @param {NodeId|null} parentId */
-  function saveNode(parentId) {
-    return { parentId, state, board, koBoard, children: /** @type {NodeId[]} */ ([]) };
+  /** @param {NodeId|null} parentId @param {readonly import('./index.mjs').Mark[]} [marks] @param {string|null} [comment] */
+  function saveNode(parentId, marks = [], comment = null) {
+    return { parentId, state, board, koBoard, marks: deepFreeze(marks.map(mark => ({ ...mark, at: { ...mark.at } }))),
+      comment, children: /** @type {NodeId[]} */ ([]) };
   }
 
   /** @param {NodeId} [id] @returns {GameNode} */
   function getNode(id = cursor) {
-    const { parentId, state, children } = lookup(id);
-    return Object.freeze({ id, parentId, state, children: Object.freeze([...children]) });
+    const { parentId, state, children, marks, comment } = lookup(id);
+    return Object.freeze({ id, parentId, state, marks, comment, children: Object.freeze([...children]) });
   }
 
   /** @param {NodeId} id */
@@ -99,17 +135,26 @@ export function createGame(options = {}) {
     if (board[position] !== null) throw new IllegalMoveError('occupied');
     const existing = nodes[cursor].children.find(id => {
       const move = nodes[id].state.lastMove;
-      return move?.kind === 'play' && move.point.x === point.x && move.point.y === point.y;
+      return move?.kind === 'play' && move.color === next && move.point.x === point.x && move.point.y === point.y;
     });
     if (existing !== undefined) return goTo(existing).state;
 
+    place(point, next);
+    return addNode();
+  }
+
+  /** @param {Point} point @param {Color} color */
+  function place(point, color) {
+    validatePoint(size, point);
+    const position = indexOf(size, point.x, point.y);
+    if (board[position] !== null) throw new IllegalMoveError('occupied');
     const candidate = board.slice();
-    candidate[position] = next;
+    candidate[position] = color;
     let captured = 0;
     const checked = new Set();
     for (const neighbor of neighbors(size, point.x, point.y)) {
       const neighborIndex = indexOf(size, neighbor.x, neighbor.y);
-      if (candidate[neighborIndex] !== opposite(next) || checked.has(neighborIndex)) continue;
+      if (candidate[neighborIndex] !== opposite(color) || checked.has(neighborIndex)) continue;
       const group = groupAt(candidate, size, neighbor.x, neighbor.y);
       for (const stone of group.stones) checked.add(stone);
       if (group.liberties.size === 0) {
@@ -128,21 +173,28 @@ export function createGame(options = {}) {
     const previousBoard = board;
     board = candidate;
     koBoard = previousBoard;
-    captures = { ...captures, [next]: captures[next] + captured };
-    lastMove = { kind: 'play', point: { x: point.x, y: point.y }, color: next };
-    next = opposite(next);
+    captures = { ...captures, [color]: captures[color] + captured };
+    lastMove = { kind: 'play', point: { x: point.x, y: point.y }, color };
+    next = opposite(color);
     moveNumber += 1;
-    return addNode();
   }
 
   function pass() {
-    const existing = nodes[cursor].children.find(id => nodes[id].state.lastMove?.kind === 'pass');
+    const existing = nodes[cursor].children.find(id => {
+      const move = nodes[id].state.lastMove;
+      return move?.kind === 'pass' && move.color === next;
+    });
     if (existing !== undefined) return goTo(existing).state;
-    koBoard = null;
-    lastMove = { kind: 'pass', color: next };
-    next = opposite(next);
-    moveNumber += 1;
+    recordPass(next);
     return addNode();
+  }
+
+  /** @param {Color} color */
+  function recordPass(color) {
+    koBoard = null;
+    lastMove = { kind: 'pass', color };
+    next = opposite(color);
+    moveNumber += 1;
   }
 
   /** @returns {GameState} */

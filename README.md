@@ -46,6 +46,27 @@ board.render({
 
 Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer.
 
+### Open an SGF
+
+In the [review demo](http://127.0.0.1:8768/examples/review.html), choose **Open SGF** to read a local file or select an **Example SGF**. Files stay in the browser. A failed import leaves the current position open.
+
+```js
+import { importSgf } from './src/sgf.mjs';
+
+const game = importSgf(new Uint8Array(await file.arrayBuffer()));
+const { state, marks, comment } = game.getNode();
+board.render({
+  size: state.size,
+  stones: state.stones,
+  lastMove: state.lastMove?.kind === 'play' ? state.lastMove.point : undefined,
+  marks,
+  interactive: false,
+});
+commentElement.textContent = comment ?? '';
+```
+
+`importSgf` also accepts decoded text. It opens one Go game on a 9×9, 13×13, or 19×19 board, including setup stones, passes, variations, comments, and point marks. Use the game cursor to review other nodes. Replay uses Goban’s strict rules, so some teaching records are rejected. Unsupported properties are ignored. Export is not implemented. See the [public-file compatibility checks](SGF-CORPUS.md).
+
 ### Local game rules and review
 
 ```js
@@ -78,7 +99,7 @@ With the example server running:
 
 ```sh
 playwright-cli -s=goban open --browser=chrome
-for check in browser background hover touch examples review phone scales resolution; do
+for check in browser background hover touch examples review sgf-browser phone scales resolution; do
   playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
 done
 npx --yes --package typescript@5.9.3 tsc --project tsconfig.json

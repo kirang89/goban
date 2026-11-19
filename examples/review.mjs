@@ -1,23 +1,35 @@
 import { createBoard } from '../src/index.mjs';
 import { createGame, IllegalMoveError } from '../src/game.mjs';
+import { importSgf } from '../src/sgf.mjs';
 import { renderMoveTree } from './move-tree.mjs';
 
-const game = createGame({ size: 9 });
-const root = game.getNode().id;
-const labels = new Map();
-for (const [x, y] of [[2, 2], [6, 6], [6, 2], [2, 6]]) game.play({ x, y });
-const fork = game.getNode().id;
-for (const [name, line] of [
-  ['Main line', [[3, 2], [5, 6], [3, 3]]],
-  ['Sharp cut', [[3, 3], [4, 3], [3, 4]]],
-]) {
-  game.goTo(fork);
-  for (const [index, [x, y]] of line.entries()) {
-    game.play({ x, y });
-    if (index === 0) labels.set(game.getNode().id, name);
+let game;
+let root;
+let fork;
+let labels;
+let loadToken = 0;
+
+function createSeededGame() {
+  const seeded = createGame({ size: 9 });
+  const seededLabels = new Map();
+  const seededRoot = seeded.getNode().id;
+  for (const [x, y] of [[2, 2], [6, 6], [6, 2], [2, 6]]) seeded.play({ x, y });
+  const seededFork = seeded.getNode().id;
+  for (const [name, line] of [
+    ['Main line', [[3, 2], [5, 6], [3, 3]]],
+    ['Sharp cut', [[3, 3], [4, 3], [3, 4]]],
+  ]) {
+    seeded.goTo(seededFork);
+    for (const [index, [x, y]] of line.entries()) {
+      seeded.play({ x, y });
+      if (index === 0) seededLabels.set(seeded.getNode().id, name);
+    }
   }
+  seeded.goTo(seededFork);
+  return { game: seeded, root: seededRoot, fork: seededFork, labels: seededLabels };
 }
-game.goTo(fork);
+
+({ game, root, fork, labels } = createSeededGame());
 
 const status = document.querySelector('#status');
 const jump = document.querySelector('#jump');
@@ -25,6 +37,10 @@ const tree = document.querySelector('#move-tree');
 const previous = document.querySelector('#previous');
 const next = document.querySelector('#next');
 const addVariation = document.querySelector('#add-variation');
+const openSgf = document.querySelector('#open-sgf');
+const sgfFile = document.querySelector('#sgf-file');
+const exampleSgf = document.querySelector('#example-sgf');
+const comment = document.querySelector('#comment');
 let adding = false;
 
 const board = await createBoard(document.querySelector('#board'), {
@@ -50,6 +66,25 @@ const board = await createBoard(document.querySelector('#board'), {
 previous.addEventListener('click', () => navigate(() => game.previous()));
 next.addEventListener('click', () => navigate(() => game.next()));
 jump.addEventListener('change', () => navigate(() => game.goTo(Number(jump.value))));
+openSgf.addEventListener('click', () => sgfFile.click());
+sgfFile.addEventListener('change', async () => {
+  const file = sgfFile.files?.[0];
+  sgfFile.value = '';
+  if (!file) return;
+  await loadSgf(file.name, async () => new Uint8Array(await file.arrayBuffer()));
+});
+exampleSgf.addEventListener('change', async () => {
+  const path = exampleSgf.value;
+  if (!path) {
+    loadToken += 1;
+    return;
+  }
+  await loadSgf(exampleSgf.selectedOptions[0].textContent, async () => {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`Could not load example (${response.status}).`);
+    return response.text();
+  });
+});
 addVariation.addEventListener('click', () => {
   adding = !adding;
   status.textContent = adding ? 'Choose an empty intersection.' : '';
@@ -70,12 +105,35 @@ function navigate(action) {
   render();
 }
 
+async function loadSgf(name, read) {
+  const token = ++loadToken;
+  try {
+    const source = await read();
+    if (token !== loadToken) return;
+    const imported = importSgf(source);
+    game = imported;
+    root = game.getNode().id;
+    fork = null;
+    labels = new Map();
+    adding = false;
+    status.textContent = `Opened ${name}.`;
+    render();
+  } catch (error) {
+    if (token !== loadToken) return;
+    status.textContent = `Could not open ${name}: ${error instanceof Error ? error.message : 'invalid SGF'}`;
+  }
+}
+
 function moveLabel(node) {
   const move = node.state.lastMove;
-  if (!move) return 'Start';
+  if (!move) return node.parentId === null ? 'Start' : 'Position';
   const color = move.color === 'black' ? 'Black' : 'White';
   if (move.kind === 'pass') return `${color} passes`;
-  return `${color} ${'ABCDEFGHJ'[move.point.x]}${node.state.size - move.point.y}`;
+  return `${color} ${columnLabel(move.point.x)}${node.state.size - move.point.y}`;
+}
+
+function columnLabel(x) {
+  return 'ABCDEFGHJKLMNOPQRST'.at(x) ?? '?';
 }
 
 function nodeLabel(node) {
@@ -103,9 +161,10 @@ function render() {
     marks: node.id === fork && !adding ? [
       { at: { x: 3, y: 2 }, kind: 'label', text: 'A' },
       { at: { x: 3, y: 3 }, kind: 'label', text: 'B' },
-    ] : [],
+    ] : node.marks,
   });
   document.querySelector('#frame-label').textContent = `Move ${moveNumber} · ${node.id === fork ? 'fork' : moveLabel(node)}`;
+  comment.textContent = node.comment ?? '';
   document.querySelector('#move').textContent = moveNumber;
   document.querySelector('#branch-name').textContent = node.id === fork ? 'Fork' : branchLabel(node);
   document.querySelector('#mode').textContent = adding ? 'Adding a variation' : 'Read-only review';
