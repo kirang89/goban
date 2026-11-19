@@ -1,87 +1,48 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Goban · Review room</title><link rel="stylesheet" href="./styles.css"></head>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Review room</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./styles.css">
+  <style>
+    .layout > aside { min-width: 0; }
+    .move-tree { overflow: auto; max-height: 240px; margin-top: 14px; border: 1px solid #d8d4c9; border-radius: 8px; background: #eeece4; }
+    .move-graph { position: relative; }
+    .move-graph svg { position: absolute; inset: 0; pointer-events: none; }
+    .move-graph path { fill: none; stroke: #a5a18e; stroke-width: 1.5; }
+    .move-graph path.active { stroke: #536955; stroke-width: 2.5; }
+    .move-node {
+      position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px;
+      display: grid; place-items: center; padding: 0; border: 1px solid #aba698;
+      border-radius: 50%; background: #fffdf5; color: #262821; cursor: pointer;
+      font: 600 11px system-ui, sans-serif; font-variant-numeric: tabular-nums;
+    }
+    .move-node.black { background: #2c302a; border-color: #2c302a; color: #fffdf5; }
+    .move-node.root { background: #e0ddd0; }
+    .move-node[aria-current="step"] { outline: 2px solid #5a765a; outline-offset: 3px; }
+    .move-node:focus-visible { outline: 2px dashed #925e32; outline-offset: 4px; }
+    .move-node:hover { box-shadow: 0 0 0 3px #a5ad9a; }
+    .review-tools { display:grid; gap:12px; margin-top:18px; }
+    .review-tools label { display:grid; gap:7px; color:var(--muted); font:500 11px ui-monospace,monospace; letter-spacing:.08em; text-transform:uppercase; }
+    .review-tools select { width:100%; border:1px solid #bfc1b7; border-radius:8px; background:var(--paper); color:var(--ink); padding:10px; font:14px system-ui,sans-serif; }
+    .review-tools select:focus-visible { outline:3px solid #d19b54; outline-offset:2px; }
+    .status-line { min-height:21px; margin-top:15px; color:#8b4b31; font-size:13px; }
+    .mode { color:var(--green); font:500 11px ui-monospace,monospace; text-transform:uppercase; letter-spacing:.08em; }
+  </style>
+</head>
 <body>
 <div class="shell">
   <header class="topbar"><div class="logo"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> goban / examples</div><div class="kicker">annotated review · 02</div></header>
   <main>
-    <section class="hero"><div><div class="eyebrow">A study in two directions</div><h1>Review the<br><em>shape of a choice.</em></h1></div><p>Step through the main line or switch to an alternative. The annotations change with each position.</p></section>
+    <section class="hero"><div><div class="eyebrow">A study in two directions</div><h1>Review the<br><em>shape of a choice.</em></h1></div><p>Step through a real game tree, compare the seeded continuations, or add a variation from the current position.</p></section>
     <div class="layout">
-      <section class="board-wrap" aria-label="Annotated board review"><div class="board-card"><div id="board" class="board"></div></div><div class="frame-row"><button class="button" id="previous" type="button" aria-label="Previous frame">←</button><div class="frame-readout"><span class="mono" id="frame-label">Frame 1 / 5</span></div><button class="button" id="next" type="button" aria-label="Next frame">→</button></div></section>
+      <section class="board-wrap" aria-label="Annotated board review"><div class="board-card"><div id="board" class="board"></div></div><div class="frame-row"><button class="button" id="previous" type="button" aria-label="Previous move">←</button><div class="frame-readout"><span class="mono" id="frame-label">Move 4 · fork</span></div><button class="button" id="next" type="button" aria-label="Next move">→</button></div></section>
       <aside>
-        <section class="panel"><div class="eyebrow">Review controls</div><div class="readonly"><span class="lock" aria-hidden="true"></span> Read-only mode</div><div class="branch-tabs" id="branches" role="group" aria-label="Review branches"></div><h2 id="headline">The patient extension</h2><p id="commentary">Black keeps the corner stable before asking the outside group a question.</p></section>
-        <section class="panel"><div class="eyebrow">Position notes</div><div class="stone-list"><div><strong id="move">—</strong><span>move in focus</span></div><div><strong id="branch-name">Main line</strong><span>selected branch</span></div></div><p class="note">Use the arrows or the frame buttons to move through the branch. The board is rendered with <code>interactive: false</code>.</p></section>
+        <section class="panel"><div class="eyebrow">Review controls</div><div class="readonly"><span class="lock" aria-hidden="true"></span> <span id="mode">Read-only review</span></div><div class="move-tree" id="move-tree" role="region" aria-label="Move tree" tabindex="0"></div><div class="controls"><button class="button" id="add-variation" type="button" aria-label="Add variation" aria-pressed="false">Add variation</button></div><div class="review-tools"><label for="jump">Jump to move<select id="jump" aria-label="Jump to move"></select></label></div><div class="status-line" id="status" role="status" aria-live="polite"></div></section>
+        <section class="panel"><div class="eyebrow">Position notes</div><div class="stone-list"><div><strong id="move">4</strong><span>move in focus</span></div><div><strong id="branch-name">Fork</strong><span>selected variation</span></div></div><p class="note">Select a stone in the move tree to jump to that position. Branches split into separate rows. Turn on <strong>Add variation</strong> to place one legal move on an empty intersection.</p></section>
       </aside>
     </div>
   </main>
 </div>
-<script type="module">
-import { createBoard } from '../src/index.mjs';
-
-const base = [
-  { x: 3, y: 3, color: 'black' }, { x: 15, y: 15, color: 'white' },
-  { x: 15, y: 3, color: 'black' }, { x: 3, y: 15, color: 'white' },
-  { x: 4, y: 4, color: 'white' }, { x: 14, y: 14, color: 'black' },
-  { x: 5, y: 3, color: 'black' }, { x: 13, y: 15, color: 'white' },
-];
-const branches = {
-  'Main line': {
-    headline: 'The patient extension', commentary: 'Black keeps the corner stable before asking the outside group a question.',
-    frames: [
-      { move: 18, stone: { x: 6, y: 4, color: 'black' }, label: 'A calm extension' },
-      { move: 19, stone: { x: 10, y: 14, color: 'white' }, label: 'White answers low' },
-      { move: 20, stone: { x: 7, y: 5, color: 'black' }, label: 'Pressure without haste' },
-      { move: 21, stone: { x: 9, y: 13, color: 'white' }, label: 'The shape settles' },
-      { move: 22, stone: { x: 8, y: 6, color: 'black' }, label: 'Black gets sente' },
-    ],
-  },
-  'Sharp cut': {
-    headline: 'The forcing alternative', commentary: 'A direct cut gains tempo, but leaves a thinner shape behind the move.',
-    frames: [
-      { move: 18, stone: { x: 6, y: 4, color: 'black' }, label: 'The cut begins' },
-      { move: 19, stone: { x: 7, y: 4, color: 'white' }, label: 'White connects' },
-      { move: 20, stone: { x: 7, y: 5, color: 'black' }, label: 'Black leans in' },
-      { move: 21, stone: { x: 8, y: 5, color: 'white' }, label: 'Aji remains' },
-    ],
-  },
-};
-let branchName = 'Main line';
-let frameIndex = 0;
-const board = await createBoard(document.querySelector('#board'), { coordinates: true });
-const branchElement = document.querySelector('#branches');
-for (const name of Object.keys(branches)) {
-  const button = document.createElement('button');
-  button.className = 'button'; button.type = 'button'; button.textContent = name;
-  button.addEventListener('click', () => { branchName = name; frameIndex = 0; render(); });
-  branchElement.append(button);
-}
-function render() {
-  const branch = branches[branchName];
-  const frame = branch.frames[frameIndex];
-  const stones = base.concat(branch.frames.slice(0, frameIndex + 1).map(item => item.stone));
-  board.render({
-    size: 19, stones, lastMove: frame.stone, interactive: false,
-    marks: branchName === 'Main line'
-      ? [{ at: { x: 7, y: 4 }, kind: 'label', text: 'A' }]
-      : [{ at: { x: 6, y: 4 }, kind: 'triangle' }, { at: { x: 8, y: 6 }, kind: 'label', text: 'B' }],
-  });
-  document.querySelector('#headline').textContent = branch.headline;
-  document.querySelector('#commentary').textContent = branch.commentary;
-  document.querySelector('#frame-label').textContent = `Frame ${frameIndex + 1} / ${branch.frames.length} · ${frame.label}`;
-  document.querySelector('#move').textContent = frame.move;
-  document.querySelector('#branch-name').textContent = branchName;
-  for (const button of branchElement.children) {
-    const active = button.textContent === branchName;
-    button.classList.toggle('active', active);
-    button.setAttribute('aria-pressed', active);
-  }
-  document.querySelector('#previous').disabled = frameIndex === 0;
-  document.querySelector('#next').disabled = frameIndex === branch.frames.length - 1;
-}
-document.querySelector('#previous').addEventListener('click', () => { if (frameIndex) { frameIndex--; render(); } });
-document.querySelector('#next').addEventListener('click', () => { if (frameIndex < branches[branchName].frames.length - 1) { frameIndex++; render(); } });
-window.addEventListener('keydown', event => { if (event.key === 'ArrowLeft') document.querySelector('#previous').click(); if (event.key === 'ArrowRight') document.querySelector('#next').click(); });
-render();
-</script>
+<script type="module" src="./review.mjs"></script>
 </body>
 </html>

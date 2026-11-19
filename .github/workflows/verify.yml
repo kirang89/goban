@@ -26,4 +26,4 @@ jobs:
       - name: Check types and compare rules
         run: |
           npx --yes --package typescript@5.9.3 tsc -p tsconfig.json
-          node --test test/game.test.mjs test/reference.test.mjs
+          node --test test/*.test.mjs

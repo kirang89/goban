@@ -35,11 +35,16 @@ Add `createGame()` with strict types and no DOM dependency. Audit the example ru
 2. Run `npx --yes --package typescript@5.9.3 tsc -p tsconfig.json`. Check the public game types, including typed rejection reasons and read-only snapshots.
 3. With the example server running, run `playwright-cli -s=goban run-code "async page => { $(<test/examples.js) }"`. That browser check plays **Black B19 → White A19 → Black A18**. White’s stone at A19 must disappear; the two black stones must remain. Then click **New game** and verify the board is empty and Black plays first again.
 
+## Task 2: Game tree and cursor
+
+Implemented in `src/game.mjs`. A game records legal moves and passes as nodes with stable IDs. The current node is the review cursor. Use `previous()`, `next(childId?)`, and `goTo(id)` to move it without editing. At the root or a leaf, stepping past the end leaves the cursor in place. An invalid jump or a child outside the current node throws without moving the cursor. Each node restores the full rules state, including the private simple-ko comparison board. Replaying an existing continuation selects it without adding a duplicate.
+
+Verify with `node --test test/tree.test.mjs` and the browser review check (`test/review.js`). In the demo, add a variation from move 4, go back, and reopen it and the original line.
+
 ## Next tasks, in order
 
-1. **Game tree and cursor.** Give each node a stable ID within a record. Support previous, next, jump to a node, and choosing a continuation at a branch. Playing from an earlier node preserves existing continuations. Navigation moves the cursor; it does not edit the record.
-2. **SGF import and export.** Parse SGF text into the same tree and reconstruct node positions, including setup stones, passes, captures, branches, comments, and supported marks. Export the whole game record by default. Provide an explicit current-position export that writes a setup diagram with its marks and comment, not move history. Verify semantic round trips rather than byte-for-byte equality. Decide how to handle unsupported properties and nonstandard sizes before promising broad compatibility.
-3. **Annotations and edit history.** Add a typed command to edit a node’s comment and marks. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
+1. **SGF import and export.** Parse SGF text into the same tree and reconstruct node positions, including setup stones, passes, captures, branches, comments, and supported marks. Export the whole game record by default. Provide an explicit current-position export that writes a setup diagram with its marks and comment, not move history. Verify semantic round trips rather than byte-for-byte equality. Decide how to handle unsupported properties and nonstandard sizes before promising broad compatibility.
+2. **Annotations and edit history.** Add a typed command to edit a node’s comment and marks. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
 
 ## Deferred
 

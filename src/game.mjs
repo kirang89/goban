@@ -3,7 +3,7 @@
 /** @typedef {import('./index.mjs').Color} Color */
 /** @typedef {import('./index.mjs').Point} Point */
 /** @typedef {import('./index.mjs').Size} Size */
-/** @import { Game, GameState, IllegalMoveReason, LastMove } from './game.mjs' */
+/** @import { Game, GameNode, GameState, IllegalMoveReason, LastMove, NodeId } from './game.mjs' */
 
 const COLORS = /** @type {const} */ ({ black: 'black', white: 'white' });
 
@@ -33,7 +33,60 @@ export function createGame(options = {}) {
   let moveNumber = 0;
   let state = makeSnapshot();
 
-  return { getState, play, pass };
+  const nodes = [saveNode(null)];
+  let cursor = 0;
+
+  return { getState, play, pass, getNode, goTo, previous, next: nextNode };
+
+  /** @param {NodeId|null} parentId */
+  function saveNode(parentId) {
+    return { parentId, state, board, koBoard, children: /** @type {NodeId[]} */ ([]) };
+  }
+
+  /** @param {NodeId} [id] @returns {GameNode} */
+  function getNode(id = cursor) {
+    const { parentId, state, children } = lookup(id);
+    return Object.freeze({ id, parentId, state, children: Object.freeze([...children]) });
+  }
+
+  /** @param {NodeId} id */
+  function lookup(id) {
+    if (!Number.isInteger(id) || id < 0 || id >= nodes.length) {
+      throw new RangeError(`Unknown game node: ${id}`);
+    }
+    return nodes[id];
+  }
+
+  /** @param {NodeId} id */
+  function goTo(id) {
+    const node = lookup(id);
+    cursor = id;
+    ({ state, board, koBoard } = node);
+    ({ next, captures, lastMove, moveNumber } = state);
+    return getNode();
+  }
+
+  function previous() {
+    return goTo(nodes[cursor].parentId ?? cursor);
+  }
+
+  /** @param {NodeId} [childId] */
+  function nextNode(childId) {
+    const { children } = nodes[cursor];
+    if (childId !== undefined && !children.includes(childId)) {
+      throw new RangeError(`Node ${childId} is not a continuation of node ${cursor}`);
+    }
+    return goTo(childId ?? children[0] ?? cursor);
+  }
+
+  function addNode() {
+    state = makeSnapshot();
+    const id = nodes.length;
+    nodes.push(saveNode(cursor));
+    nodes[cursor].children.push(id);
+    cursor = id;
+    return state;
+  }
 
   function getState() {
     return state;
@@ -44,6 +97,11 @@ export function createGame(options = {}) {
     validatePoint(size, point);
     const position = indexOf(size, point.x, point.y);
     if (board[position] !== null) throw new IllegalMoveError('occupied');
+    const existing = nodes[cursor].children.find(id => {
+      const move = nodes[id].state.lastMove;
+      return move?.kind === 'play' && move.point.x === point.x && move.point.y === point.y;
+    });
+    if (existing !== undefined) return goTo(existing).state;
 
     const candidate = board.slice();
     candidate[position] = next;
@@ -74,17 +132,17 @@ export function createGame(options = {}) {
     lastMove = { kind: 'play', point: { x: point.x, y: point.y }, color: next };
     next = opposite(next);
     moveNumber += 1;
-    state = makeSnapshot();
-    return state;
+    return addNode();
   }
 
   function pass() {
+    const existing = nodes[cursor].children.find(id => nodes[id].state.lastMove?.kind === 'pass');
+    if (existing !== undefined) return goTo(existing).state;
     koBoard = null;
     lastMove = { kind: 'pass', color: next };
     next = opposite(next);
     moveNumber += 1;
-    state = makeSnapshot();
-    return state;
+    return addNode();
   }
 
   /** @returns {GameState} */

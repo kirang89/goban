@@ -29,10 +29,24 @@ export interface GameState {
   readonly moveNumber: number;
 }
 
+/** IDs are stable within a game record. */
+export type NodeId = number;
+
+export interface GameNode {
+  readonly id: NodeId;
+  readonly parentId: NodeId | null;
+  readonly children: readonly NodeId[];
+  readonly state: GameState;
+}
+
 export interface Game {
   getState(): GameState;
   play(point: Point): GameState;
   pass(): GameState;
+  getNode(id?: NodeId): GameNode;
+  goTo(id: NodeId): GameNode;
+  previous(): GameNode;
+  next(childId?: NodeId): GameNode;
 }
 
 export function createGame(options?: Readonly<{ size?: Size }>): Game;

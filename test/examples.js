@@ -67,9 +67,4 @@ try {
   await page.setViewportSize(viewport);
 }
 
-await page.goto('http://127.0.0.1:8768/examples/review.html');
-await page.getByRole('button',{name:'Next frame'}).click();
-await page.getByText('Frame 2 / 5', {exact:false}).waitFor();
-await page.getByRole('button',{name:'Sharp cut'}).click();
-await page.getByText('Frame 1 / 4', {exact:false}).waitFor();
-return 'Local play and annotated branch navigation passed';
+return 'Local play, capture, reset, and sound passed';
