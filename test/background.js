@@ -7,19 +7,26 @@ await page.evaluate(async () => {
   const ctx = canvas.getContext('2d');
   const rgb = (x, y) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)].join(',');
   const frame = { size: 19, stones: [{ x: 9, y: 9, color: 'black' }] };
-  if (rgb(0, 0) !== '247,246,242') throw new Error('Mount did not use the white background');
+  const isLight = () => ctx.getImageData(0, 0, 1, 1).data[0] > 225;
+  if (!isLight()) throw new Error('Mount did not use the light background');
   board.render(frame);
   const center = () => rgb(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2));
   const stone = center();
+  const hasGrain = () => {
+    const pixels = ctx.getImageData(3, 2, 16, 8).data;
+    return new Set(pixels.filter((_, i) => i % 4 === 0)).size > 2;
+  };
+  if (!hasGrain()) throw new Error('The light margin needs a visible grain');
   board.render({ ...frame, background: 'dark' });
-  if (rgb(0, 0) !== '34,35,34' || center() !== stone) throw new Error('Redraw must change the backdrop without changing the stone');
+  if (!hasGrain()) throw new Error('The dark margin needs a visible grain');
+  if (ctx.getImageData(0, 0, 1, 1).data[0] > 50 || center() !== stone) throw new Error('Redraw must change the backdrop without changing the stone');
   const topMargin = ctx.getImageData(0, 0, canvas.width, Math.floor(canvas.height * 0.03)).data;
   const red = topMargin.filter((_, i) => i % 4 === 0);
   if (!red.some(value => value > 180) || !red.some(value => value < 29)) {
     throw new Error('Charcoal coordinates need both bright lettering and a visible shadow');
   }
   board.render(frame);
-  if (rgb(0, 0) !== '247,246,242') throw new Error('Omitting background must restore the mount default');
+  if (!isLight()) throw new Error('Omitting background must restore the mount default');
   const row = Math.floor(canvas.height * 0.25);
   const leftEdge = Array.from({ length: canvas.width }, (_, x) => rgb(x, row)).findIndex(pixel => {
     const [r, g, b] = pixel.split(',').map(Number);

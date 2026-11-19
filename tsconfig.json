@@ -7,5 +7,5 @@
     "module": "NodeNext",
     "target": "ES2022"
   },
-  "include": ["src/**/*.mjs", "test/types.mts"]
+  "include": ["src/**/*.mjs", "examples/study.mjs", "test/types.mts"]
 }

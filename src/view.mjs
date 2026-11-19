@@ -91,6 +91,8 @@ export async function createView(canvas, coordinates) {
   let transparentPalette;
   /** @type {CanvasRenderingContext2D|undefined} */
   let sample;
+  /** @type {CanvasPattern|undefined} */
+  let grain;
 
   /** @param {RenderFrame} frame @returns {Palette} */
   function paletteFor(frame) {
@@ -152,7 +154,8 @@ export async function createView(canvas, coordinates) {
       const { size, lastMove, marks } = frame;
       const palette = paletteFor(frame);
       if (gridSize !== size || gridPalette !== palette || (cachedFrame && cachedFrame !== frame)) {
-        drawSlab(background, wood, palette);
+        if (palette.fill) grain ??= createGrain(background);
+        drawSlab(background, wood, palette, grain);
         drawGrid(background, size, coordinates ? palette : undefined);
         gridSize = size;
         gridPalette = palette;
@@ -232,11 +235,42 @@ function pageIsDark(canvas, sample) {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.179;
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {HTMLImageElement} wood @param {Palette} palette */
-function drawSlab(ctx, wood, palette) {
+/** @param {CanvasRenderingContext2D} ctx */
+function createGrain(ctx) {
+  const tile = ctx.canvas.ownerDocument.createElement('canvas');
+  tile.width = tile.height = 96;
+  const tileCtx = context2D(tile);
+  const pixels = tileCtx.createImageData(tile.width, tile.height);
+  let seed = 19;
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    const shade = seed & 1 ? 255 : 0;
+    pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = shade;
+    pixels.data[i + 3] = (seed >>> 8) % 13;
+  }
+  tileCtx.putImageData(pixels, 0, 0);
+  const pattern = ctx.createPattern(tile, 'repeat');
+  if (!pattern) throw new Error('Could not create the background grain.');
+  return pattern;
+}
+
+/**
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLImageElement} wood
+ * @param {Palette} palette
+ * @param {CanvasPattern} [grain]
+ */
+function drawSlab(ctx, wood, palette, grain) {
   if (palette.fill) {
     ctx.fillStyle = palette.fill;
     ctx.fillRect(0, 0, width, height);
+    if (grain) {
+      grain.setTransform(new DOMMatrix().scale(width / ctx.canvas.width, height / ctx.canvas.height));
+      ctx.fillStyle = grain;
+      ctx.fillRect(0, 0, width, height);
+    }
   } else {
     ctx.clearRect(0, 0, width, height);
   }

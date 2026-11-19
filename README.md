@@ -13,6 +13,7 @@ python3 -m http.server 8768 --bind 127.0.0.1
 - [Two-player game](http://127.0.0.1:8768/examples/two-player.html): click, tap, or use the arrow keys and Enter to play. Select **New game** to reset the board or use **Background** to switch between charcoal, warm off-white, and transparent without resetting.
 - [Annotated review](http://127.0.0.1:8768/examples/review.html): step through positions and switch branches. The board itself is read-only.
 - [Size comparison](http://127.0.0.1:8768/examples/scales.html): compare the same 19×19 position at 180, 300, 480, and 700 CSS pixels. The wider boards shrink to fit narrow screens.
+- [Background comparison](http://127.0.0.1:8768/examples/backgrounds.html): compare fine-grain charcoal and off-white with a transparent board on the page’s own texture.
 
 ## API
 

@@ -17,8 +17,8 @@ try {
   }
   await page.getByRole('combobox', { name: 'Background' }).selectOption('light');
   const corners = await boards.evaluateAll(canvases => canvases.map(canvas =>
-    [...canvas.getContext('2d').getImageData(0, 0, 1, 1).data].join()));
-  if (corners.some(rgb => rgb !== '247,246,242,255')) throw new Error('Not all boards changed background');
+    canvas.getContext('2d').getImageData(0, 0, 1, 1).data[0]));
+  if (corners.some(red => red < 225)) throw new Error('Not all boards changed background');
 } finally {
   await page.setViewportSize(original);
 }

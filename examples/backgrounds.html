@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Background comparison</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0 auto; max-width: 1440px; padding: 28px 20px; background: #eeece5; color: #292820; font-family: system-ui, sans-serif; }
+    body::before { content: ''; position: fixed; inset: 0; z-index: -1; opacity: .11; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23grain)' d='M0 0h128v128H0z'/%3E%3C/svg%3E"); }
+    h1 { margin: 0; font: 400 clamp(32px, 5vw, 56px)/1.1 Georgia, serif; }
+    p { margin: 8px 0 24px; color: #5d594f; }
+    main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    figure { margin: 0; }
+    figcaption { margin-bottom: 8px; font-weight: 650; }
+    canvas { border-radius: 5px; }
+    @media (max-width: 800px) { main { grid-template-columns: minmax(0, 540px); } }
+  </style>
+</head>
+<body>
+  <h1>Board backgrounds</h1>
+  <p>The same position on charcoal, warm off-white, and the page itself.</p>
+  <main>
+    <figure><figcaption>Dark</figcaption><div data-background="dark"></div></figure>
+    <figure><figcaption>Light</figcaption><div data-background="light"></div></figure>
+    <figure><figcaption>Transparent</figcaption><div data-background="transparent"></div></figure>
+  </main>
+  <script type="module">
+    import { createBoard } from '../src/index.mjs';
+    import { frame } from './study.mjs';
+
+    await Promise.all([...document.querySelectorAll('[data-background]')].map(async host => {
+      const background = host.dataset.background;
+      const board = await createBoard(host, { coordinates: true, background, label: `${background} Go board` });
+      board.render(frame);
+    }));
+  </script>
+</body>
+</html>
