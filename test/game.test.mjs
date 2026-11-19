@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createGame, IllegalMoveError } from '../src/game.mjs';
+
+const stonesAt = (state) => state.stones.map(({ x, y, color }) => `${x},${y}:${color}`);
+
+test('starts with an empty frozen snapshot', () => {
+  const game = createGame({ size: 9 });
+  const state = game.getState();
+
+  assert.deepEqual(state, {
+    size: 9,
+    stones: [],
+    next: 'black',
+    captures: { black: 0, white: 0 },
+    lastMove: null,
+    moveNumber: 0,
+  });
+  assert.equal(Object.isFrozen(state), true);
+  assert.equal(Object.isFrozen(state.captures), true);
+  assert.equal(Object.isFrozen(state.stones), true);
+});
+
+test('plays alternating stones and returns y-major sorted snapshots', () => {
+  const game = createGame({ size: 9 });
+
+  const state = game.play({ x: 3, y: 4 });
+  game.play({ x: 1, y: 1 });
+
+  assert.deepEqual(stonesAt(state), ['3,4:black']);
+  assert.deepEqual(game.getState().stones, [
+    { x: 1, y: 1, color: 'white' },
+    { x: 3, y: 4, color: 'black' },
+  ]);
+  assert.equal(game.getState().next, 'black');
+  assert.equal(game.getState().moveNumber, 2);
+});
+
+test('captures a corner stone and credits the capturing color', () => {
+  const game = createGame({ size: 9 });
+  game.play({ x: 1, y: 0 });
+  game.play({ x: 0, y: 0 });
+  const state = game.play({ x: 0, y: 1 });
+
+  assert.deepEqual(state.stones, [
+    { x: 1, y: 0, color: 'black' },
+    { x: 0, y: 1, color: 'black' },
+  ]);
+  assert.deepEqual(state.captures, { black: 1, white: 0 });
+});
+
+test('rejects occupied, out-of-bounds, and suicide moves without changing state', () => {
+  const game = createGame({ size: 9 });
+  game.play({ x: 1, y: 0 });
+  const beforeOccupied = game.getState();
+  assert.throws(() => game.play({ x: 1, y: 0 }), (error) => error instanceof IllegalMoveError && error.reason === 'occupied');
+  assert.deepEqual(game.getState(), beforeOccupied);
+
+  assert.throws(() => game.play({ x: -1, y: 0 }), (error) => error instanceof IllegalMoveError && error.reason === 'out-of-bounds');
+  assert.deepEqual(game.getState(), beforeOccupied);
+
+  const suicideGame = createGame({ size: 9 });
+  suicideGame.play({ x: 1, y: 0 });
+  suicideGame.play({ x: 8, y: 8 });
+  suicideGame.play({ x: 0, y: 1 });
+  suicideGame.play({ x: 8, y: 7 });
+  suicideGame.play({ x: 2, y: 1 });
+  suicideGame.play({ x: 7, y: 8 });
+  suicideGame.play({ x: 1, y: 2 });
+  const beforeSuicide = suicideGame.getState();
+  assert.throws(() => suicideGame.play({ x: 1, y: 1 }), (error) => error instanceof IllegalMoveError && error.reason === 'suicide');
+  assert.deepEqual(suicideGame.getState(), beforeSuicide);
+});
+
+function koGame() {
+  const game = createGame({ size: 9 });
+  for (const move of [[1, 2], [2, 2], [3, 2], [1, 3], [2, 1], [3, 3], null, [2, 4], [2, 3]]) {
+    if (move) game.play({ x: move[0], y: move[1] });
+    else game.pass();
+  }
+  return game;
+}
+
+test('passes, records the move, and clears immediate ko', () => {
+  const game = koGame();
+  const before = game.getState();
+  assert.throws(() => game.play({ x: 2, y: 2 }), { reason: 'ko' });
+  const state = game.pass();
+  assert.deepEqual(state.lastMove, { kind: 'pass', color: 'white' });
+  assert.equal(state.next, 'black');
+  assert.equal(state.moveNumber, 10);
+  assert.deepEqual(state.stones, before.stones);
+  assert.deepEqual(state.captures, before.captures);
+  game.pass();
+  assert.equal(game.play({ x: 2, y: 2 }).captures.white, 1);
+});
+
+test('simple ko rejects an immediate recapture but allows a legal intervening move', () => {
+  const game = koGame();
+  const before = game.getState();
+  assert.throws(() => game.play({ x: 2, y: 2 }), { reason: 'ko' });
+  assert.deepEqual(game.getState(), before);
+  game.play({ x: 8, y: 8 });
+  game.play({ x: 7, y: 8 });
+  assert.equal(game.play({ x: 2, y: 2 }).captures.white, 1);
+});
+
+test('snapshots remain deeply isolated from later actions and mutation attempts', () => {
+  const game = createGame({ size: 9 });
+  const first = game.play({ x: 2, y: 2 });
+  assert.throws(() => { first.stones.push({ x: 0, y: 0, color: 'white' }); }, TypeError);
+  assert.throws(() => { first.captures.black = 99; }, TypeError);
+  assert.throws(() => { first.lastMove.point.x = 99; }, TypeError);
+
+  game.play({ x: 3, y: 3 });
+  assert.deepEqual(first.stones, [{ x: 2, y: 2, color: 'black' }]);
+  assert.deepEqual(first.lastMove, { kind: 'play', point: { x: 2, y: 2 }, color: 'black' });
+});

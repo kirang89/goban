@@ -22,6 +22,26 @@ if (!(await page.locator('#notice').textContent()).includes('White to play')) {
   throw new Error('New game did not clear the board and restore Black’s turn');
 }
 
+await page.getByRole('button', { name: 'New game' }).click();
+const box = await canvas.boundingBox();
+const corner = (x, y) => ({ x: box.width * (0.078 + x * 0.0469), y: box.height * (0.076 + y * 0.0464) });
+const clickPoint = (x, y) => canvas.click({ position: corner(x, y) });
+const blue = (x, y) => canvas.evaluate((element, [fx, fy]) =>
+  element.getContext('2d').getImageData(Math.round(fx * element.width), Math.round(fy * element.height), 1, 1).data[2],
+  [corner(x, y).x / box.width, corner(x, y).y / box.height]);
+const emptyCorner = await blue(0, 0);
+const emptyNeighbor = await blue(1, 0);
+await clickPoint(1, 0);
+await clickPoint(0, 0);
+if (await blue(0, 0) < emptyCorner + 40) throw new Error('White stone did not render at A19');
+await clickPoint(0, 1);
+if (Math.abs(await blue(0, 0) - emptyCorner) > 15) throw new Error('Captured stone still appears at A19');
+if (await blue(1, 0) > 75 || await blue(0, 1) > 75) throw new Error('Capture must leave both black stones');
+await page.getByRole('button', { name: 'New game' }).click();
+if ((await page.locator('#notice').textContent()) !== 'Black to play' || Math.abs(await blue(1, 0) - emptyNeighbor) > 15) {
+  throw new Error('Reset did not clear the capture position');
+}
+
 const viewport = page.viewportSize();
 try {
   await page.setViewportSize({width:390,height:320});

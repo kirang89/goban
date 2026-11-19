@@ -80,19 +80,20 @@
   </main>
   <script type="module">
     import { createBoard } from '../src/index.mjs';
-    import { createPosition, play, toRendererStones } from './rules.mjs';
+    import { createGame, IllegalMoveError } from '../src/game.mjs';
 
     const notice = document.querySelector('#notice');
     const reset = document.querySelector('#reset');
     const background = document.querySelector('#background');
-    let position = createPosition(19);
+    let game = createGame();
     const board = await createBoard(document.querySelector('#board'), {
       background: background.value,
       coordinates: true,
-      onIntersection({ x, y }) {
+      onIntersection(point) {
         try {
-          position = play(position, x, y);
+          game.play(point);
         } catch (error) {
+          if (!(error instanceof IllegalMoveError)) throw error;
           notice.textContent = error.message;
           return;
         }
@@ -101,11 +102,12 @@
     });
 
     function render() {
-      const color = position.next === 'B' ? 'black' : 'white';
+      const position = game.getState();
+      const color = position.next;
       board.render({
         size: position.size,
-        stones: toRendererStones(position),
-        lastMove: position.last ?? undefined,
+        stones: position.stones,
+        lastMove: position.lastMove?.kind === 'play' ? position.lastMove.point : undefined,
         preview: color,
         background: background.value,
       });
@@ -115,7 +117,7 @@
     background.addEventListener('change', render);
 
     reset.addEventListener('click', () => {
-      position = createPosition(19);
+      game = createGame();
       render();
     });
     render();

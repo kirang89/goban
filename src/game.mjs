@@ -1,0 +1,184 @@
+// @ts-check
+
+/** @typedef {import('./index.mjs').Color} Color */
+/** @typedef {import('./index.mjs').Point} Point */
+/** @typedef {import('./index.mjs').Size} Size */
+/** @import { Game, GameState, IllegalMoveReason, LastMove } from './game.mjs' */
+
+const COLORS = /** @type {const} */ ({ black: 'black', white: 'white' });
+
+export class IllegalMoveError extends Error {
+  /** @param {IllegalMoveReason} reason */
+  constructor(reason) {
+    super(`Illegal move: ${reason}`);
+    this.name = 'IllegalMoveError';
+    this.reason = reason;
+  }
+}
+
+/** @param {Readonly<{ size?: Size }>} [options] @returns {Game} */
+export function createGame(options = {}) {
+  const size = options.size ?? 19;
+  validateSize(size);
+
+  /** @type {(Color|null)[]} */
+  let board = emptyBoard(size);
+  /** @type {(Color|null)[]|null} */
+  let koBoard = null;
+  /** @type {Color} */
+  let next = COLORS.black;
+  let captures = { black: 0, white: 0 };
+  /** @type {LastMove|null} */
+  let lastMove = null;
+  let moveNumber = 0;
+  let state = makeSnapshot();
+
+  return { getState, play, pass };
+
+  function getState() {
+    return state;
+  }
+
+  /** @param {Point} point */
+  function play(point) {
+    validatePoint(size, point);
+    const position = indexOf(size, point.x, point.y);
+    if (board[position] !== null) throw new IllegalMoveError('occupied');
+
+    const candidate = board.slice();
+    candidate[position] = next;
+    let captured = 0;
+    const checked = new Set();
+    for (const neighbor of neighbors(size, point.x, point.y)) {
+      const neighborIndex = indexOf(size, neighbor.x, neighbor.y);
+      if (candidate[neighborIndex] !== opposite(next) || checked.has(neighborIndex)) continue;
+      const group = groupAt(candidate, size, neighbor.x, neighbor.y);
+      for (const stone of group.stones) checked.add(stone);
+      if (group.liberties.size === 0) {
+        for (const stone of group.stones) candidate[stone] = null;
+        captured += group.stones.size;
+      }
+    }
+
+    if (groupAt(candidate, size, point.x, point.y).liberties.size === 0) {
+      throw new IllegalMoveError('suicide');
+    }
+    if (koBoard !== null && sameBoard(candidate, koBoard)) {
+      throw new IllegalMoveError('ko');
+    }
+
+    const previousBoard = board;
+    board = candidate;
+    koBoard = previousBoard;
+    captures = { ...captures, [next]: captures[next] + captured };
+    lastMove = { kind: 'play', point: { x: point.x, y: point.y }, color: next };
+    next = opposite(next);
+    moveNumber += 1;
+    state = makeSnapshot();
+    return state;
+  }
+
+  function pass() {
+    koBoard = null;
+    lastMove = { kind: 'pass', color: next };
+    next = opposite(next);
+    moveNumber += 1;
+    state = makeSnapshot();
+    return state;
+  }
+
+  /** @returns {GameState} */
+  function makeSnapshot() {
+    const stones = [];
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const color = board[indexOf(size, x, y)];
+        if (color !== null) stones.push(Object.freeze({ x, y, color }));
+      }
+    }
+    /** @type {GameState} */
+    const snapshot = {
+      size,
+      stones,
+      next,
+      captures: { ...captures },
+      lastMove: lastMove === null ? null : lastMove.kind === 'pass'
+        ? { kind: 'pass', color: lastMove.color }
+        : { kind: 'play', point: { ...lastMove.point }, color: lastMove.color },
+      moveNumber,
+    };
+    return deepFreeze(snapshot);
+  }
+}
+
+/** @param {Size} size */
+function emptyBoard(size) {
+  return Array(size * size).fill(null);
+}
+
+/** @param {number} size */
+function validateSize(size) {
+  if (!Number.isInteger(size) || ![9, 13, 19].includes(size)) {
+    throw new RangeError('Board size must be 9, 13, or 19');
+  }
+}
+
+/** @param {number} size @param {Point} point */
+function validatePoint(size, point) {
+  if (!point || !Number.isInteger(point.x) || !Number.isInteger(point.y)
+    || point.x < 0 || point.y < 0 || point.x >= size || point.y >= size) {
+    throw new IllegalMoveError('out-of-bounds');
+  }
+}
+
+/** @param {Color} color */
+function opposite(color) {
+  return color === COLORS.black ? COLORS.white : COLORS.black;
+}
+
+/** @param {number} size @param {number} x @param {number} y */
+function indexOf(size, x, y) {
+  return y * size + x;
+}
+
+/** @param {number} size @param {number} x @param {number} y */
+function neighbors(size, x, y) {
+  return [
+    { x: x - 1, y }, { x: x + 1, y }, { x, y: y - 1 }, { x, y: y + 1 },
+  ].filter((neighbor) => neighbor.x >= 0 && neighbor.y >= 0 && neighbor.x < size && neighbor.y < size);
+}
+
+/** @param {(Color|null)[]} board @param {number} size @param {number} x @param {number} y */
+function groupAt(board, size, x, y) {
+  const color = board[indexOf(size, x, y)];
+  const stones = new Set();
+  const liberties = new Set();
+  if (color === null) return { stones, liberties };
+  const pending = [indexOf(size, x, y)];
+  while (pending.length > 0) {
+    const point = pending.pop();
+    if (point === undefined || stones.has(point)) continue;
+    stones.add(point);
+    const pointX = point % size;
+    const pointY = Math.floor(point / size);
+    for (const { x: neighborX, y: neighborY } of neighbors(size, pointX, pointY)) {
+      const neighbor = indexOf(size, neighborX, neighborY);
+      if (board[neighbor] === null) liberties.add(neighbor);
+      else if (board[neighbor] === color && !stones.has(neighbor)) pending.push(neighbor);
+    }
+  }
+  return { stones, liberties };
+}
+
+/** @param {(Color|null)[]} first @param {(Color|null)[]} second */
+function sameBoard(first, second) {
+  return first.length === second.length && first.every((stone, index) => stone === second[index]);
+}
+
+/** @template {object} T @param {T} value @returns {Readonly<T>} */
+function deepFreeze(value) {
+  for (const nested of Object.values(value)) {
+    if (nested !== null && typeof nested === 'object' && !Object.isFrozen(nested)) deepFreeze(nested);
+  }
+  return Object.freeze(value);
+}

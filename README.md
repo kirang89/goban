@@ -44,7 +44,29 @@ board.render({
 - Set `background: 'dark'` (charcoal, the default) or `'light'` (warm off-white) at creation. A frame can override it with `board.render({ ...frame, background: 'light' })`. A frame with no override uses the creation setting. With `'transparent'`, the page shows through and Goban picks light or dark coordinate text from the solid CSS colors behind the board. Call `render()` after a page theme change. Coordinate contrast is not inferred from images or gradients.
 - `destroy()` removes the board and its listeners.
 
-Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer. See [API design](API-DESIGN.md) for how a future SGF adapter can feed it frames.
+Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer.
+
+### Local game rules
+
+```js
+import { createGame, IllegalMoveError } from './src/game.mjs';
+
+const game = createGame({ size: 19 });
+try {
+  game.play({ x: 3, y: 3 });
+} catch (error) {
+  if (!(error instanceof IllegalMoveError)) throw error;
+  console.warn(error.reason);
+}
+
+const { size, stones, next, lastMove } = game.getState();
+board.render({
+  size, stones, preview: next,
+  lastMove: lastMove?.kind === 'play' ? lastMove.point : undefined,
+});
+```
+
+Use `game.pass()` to pass. The game uses simple ko, disallows suicide, and counts captures. It does not score or end the game after two passes. Snapshots are frozen and serializable. The [Lean reference checks](verify/README.md) are separate from the browser runtime. See [API design](API-DESIGN.md) for how a future SGF adapter can feed it frames.
 
 Goban draws at the display’s pixel density up to 2,048 backing pixels wide. It loads lossless 240 px stone sprites only when a stone would outgrow the standard 120 px sprite. The wood uses the same full-resolution artwork at every size.
 

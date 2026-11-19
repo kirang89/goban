@@ -1,0 +1,48 @@
+# Goban game API plan
+
+Keep `createBoard()` as a renderer: it takes a `Frame` and reports intersections. Add a browser-independent game layer beside it. An app can render a diagram without a game, or wire a game to the same board for local play, review, or agent use.
+
+## First slice: local play and state inspection
+
+Available from `src/game.mjs`:
+
+```ts
+const game = createGame({ size: 19 });
+game.play({ x: 3, y: 3 }); // Current player; returns the new snapshot
+game.pass();               // Returns the new snapshot
+game.getState();           // Read-only, JSON-serializable snapshot
+```
+
+`GameState` holds `size`, `stones`, `next`, `captures`, `lastMove`, and `moveNumber`. Reuse the renderer’s `Point`, `Stone`, `Color`, and `Size` types. Keep ko bookkeeping and any dense grid representation private. A placement and a pass are distinct move variants; neither should require callers to supply nullable coordinates. Illegal moves should produce a typed reason and leave state unchanged. The renderer receives a projection of the snapshot, not the game itself.
+
+Start with alternating turns, captures, no suicide, and simple ko. Name the policy explicitly; do not advertise a complete Japanese or Chinese ruleset. Defer final scoring, dead-stone agreement, and superko. Two passes can be recorded before we define an end-of-game API.
+
+### Task 1: Implement local play and state inspection
+
+Add `createGame()` with strict types and no DOM dependency. Audit the example rules before reusing them, then migrate the two-player demo without adding controls or changing the renderer API. SGF, branching, annotation editing, scoring, and engines are out of scope.
+
+**Acceptance criteria**
+
+- A 9×9, 13×13, or 19×19 game starts empty, with Black to play, zero captures, and move number `0`.
+- `play(point)` places a stone for the current player, removes captured groups, credits the captures to that player, and returns the new snapshot. `pass()` advances the turn and move number without changing stones or captures. The snapshot distinguishes a pass from a placement and from the initial state.
+- Occupied, out-of-bounds, suicide, and immediate ko recapture attempts expose distinct typed reasons. A rejected move changes nothing, including turn and move number. A legal intervening move or pass lifts the immediate ko restriction.
+- `getState()` returns a JSON-serializable, read-only snapshot. Later actions do not change earlier snapshots, and mutating a snapshot cannot change the game.
+- In the existing demo, a successful capture removes the stone from the canvas. **New game** clears the position and restores Black’s turn.
+
+**How to verify**
+
+1. In Node, run `node --test test/game.test.mjs`. Cover fresh state, captures, rejection without state changes, pass, simple ko, and snapshot isolation. The tests must import and run the game without a DOM.
+2. Run `npx --yes --package typescript@5.9.3 tsc -p tsconfig.json`. Check the public game types, including typed rejection reasons and read-only snapshots.
+3. With the example server running, run `playwright-cli -s=goban run-code "async page => { $(<test/examples.js) }"`. That browser check plays **Black B19 → White A19 → Black A18**. White’s stone at A19 must disappear; the two black stones must remain. Then click **New game** and verify the board is empty and Black plays first again.
+
+## Next tasks, in order
+
+1. **Game tree and cursor.** Give each node a stable ID within a record. Support previous, next, jump to a node, and choosing a continuation at a branch. Playing from an earlier node preserves existing continuations. Navigation moves the cursor; it does not edit the record.
+2. **SGF import and export.** Parse SGF text into the same tree and reconstruct node positions, including setup stones, passes, captures, branches, comments, and supported marks. Export the whole game record by default. Provide an explicit current-position export that writes a setup diagram with its marks and comment, not move history. Verify semantic round trips rather than byte-for-byte equality. Decide how to handle unsupported properties and nonstandard sizes before promising broad compatibility.
+3. **Annotations and edit history.** Add a typed command to edit a node’s comment and marks. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
+
+## Deferred
+
+- Partial-board rendering. Keep all state and points in full-board coordinates so a crop can be added without changing the game API.
+- Engine requests and KataGo integration. For now, give agents the same serializable snapshot as any other caller, with no DOM dependency.
+- Territory and final scores. Define the ruleset, komi, and dead-stone input before publishing a scoring API.

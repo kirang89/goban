@@ -1,4 +1,5 @@
 import { createBoard, type Frame } from '../src/index.mjs';
+import { createGame, IllegalMoveError } from '../src/game.mjs';
 
 const board = await createBoard(document.createElement('div'), {
   coordinates: true,
@@ -24,3 +25,15 @@ board.render({ size: 15 });
 // @ts-expect-error Labels require text.
 board.render({ size: 9, marks: [{ at: { x: 0, y: 0 }, kind: 'label' }] });
 board.destroy();
+
+const game = createGame({ size: 9 });
+const state = game.play({ x: 1, y: 0 });
+// @ts-expect-error Snapshots cannot expose writable captures.
+state.captures.black = 10;
+// @ts-expect-error Snapshot stones are immutable.
+state.stones[0].x = 2;
+// @ts-expect-error Passing is a separate operation.
+game.play(null);
+const error = new IllegalMoveError('ko');
+// @ts-expect-error Reasons are a closed union.
+const invalid: typeof error.reason = 'bad move';

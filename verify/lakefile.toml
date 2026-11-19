@@ -1,0 +1,10 @@
+name = "goban-ref"
+version = "0.1.0"
+moreLeanArgs = ["-DwarningAsError=true"]
+
+[[lean_lib]]
+name = "GobanRef"
+
+[[lean_exe]]
+name = "goban-ref"
+root = "Main"

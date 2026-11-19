@@ -1,5 +1,6 @@
 .DS_Store
 node_modules/
+/verify/.lake/
 
 # Local browser runs and temporary demo exports
 .playwright-cli/

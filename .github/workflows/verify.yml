@@ -1,0 +1,29 @@
+name: Verify game rules
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Install the pinned Lean release
+        run: |
+          set -o pipefail
+          version=$(sed 's/^leanprover\/lean4:v//' verify/lean-toolchain)
+          mkdir "$RUNNER_TEMP/lean"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/leanprover/lean4/releases/download/v${version}/lean-${version}-linux.tar.zst" |
+            tar --zstd --strip-components=1 -xf - -C "$RUNNER_TEMP/lean"
+          echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
+      - name: Check Lean proofs and examples
+        working-directory: verify
+        run: |
+          lake build GobanRef
+          lake env lean -DwarningAsError=true Test/Acceptance.lean
+      - name: Check types and compare rules
+        run: |
+          npx --yes --package typescript@5.9.3 tsc -p tsconfig.json
+          node --test test/game.test.mjs test/reference.test.mjs
