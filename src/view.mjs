@@ -1,18 +1,42 @@
 import art from './plate-assets.mjs';
 import { columnName, stoneAt } from './frame.mjs';
 
-const width = 1800;
-const height = 1550;
-const [centerX, centerY] = art.origin;
+/** @import { Background, Color, Mark, Point, Size } from './index.mjs' */
+/** @typedef {import('./frame.mjs').RenderFrame} RenderFrame */
+/** @typedef {{ fill: string|null, ink: string, shadow: string, textShadow: string }} Palette */
+
+const slab = { x: 240, y: 104, width: 1320, height: 1336 };
+const margin = 56;
+const width = slab.width + 2 * margin;
+const height = slab.height + 2 * margin;
+const centerX = art.origin[0] - slab.x + margin;
+const centerY = art.origin[1] - slab.y + margin;
+/** @type {Record<Exclude<Background, 'transparent'>, Palette>} */
+const backgrounds = {
+  dark: { fill: '#222322', ink: '#e1ded6', shadow: '#0009', textShadow: '#000c' },
+  light: { fill: '#f7f6f2', ink: '#46423b', shadow: '#30200e44', textShadow: '#30200e44' },
+};
+
+export const aspectRatio = width / height;
 const pitch = art.axisX[0];
 
+/** @param {HTMLCanvasElement} canvas */
+function context2D(canvas) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas 2D is required.');
+  return ctx;
+}
+
+/** @param {string} src @returns {Promise<HTMLImageElement>} */
 function loadImage(src) {
   const image = new Image();
   image.src = src;
   return image.decode().then(() => image);
 }
 
+/** @type {Promise<[HTMLImageElement, HTMLImageElement[], HTMLImageElement[]]>|undefined} */
 let artwork;
+/** @returns {Promise<[HTMLImageElement, HTMLImageElement[], HTMLImageElement[]]>} */
 function loadArtwork() {
   artwork ??= Promise.all([
     loadImage(art.board),
@@ -25,13 +49,16 @@ function loadArtwork() {
   return artwork;
 }
 
+/** @param {Size} size */
 function spacing(size) { return 18 * pitch / (size - 1); }
 
+/** @param {Size} size @param {Point} point @returns {[number, number]} */
 function project(size, { x, y }) {
   const middle = (size - 1) / 2;
   return [centerX + (x - middle) * spacing(size), centerY + (y - middle) * spacing(size)];
 }
 
+/** @param {Size} size @param {Point} point @returns {{x: number, y: number, edge: number, seed: number}} */
 function stonePlacement(size, point, settled = true) {
   const [x, y] = project(size, point);
   const seed = point.x * 13 + point.y * 29;
@@ -40,17 +67,44 @@ function stonePlacement(size, point, settled = true) {
   return { x: x + Math.sin(seed) * jitter, y: y + Math.cos(seed * 2) * jitter, edge, seed };
 }
 
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {boolean} coordinates
+ * @returns {Promise<{pointAt(event: MouseEvent, size: Size): Point|undefined, draw(frame: RenderFrame, preview: Point|undefined, focus: Point|undefined, pointerOnly?: boolean): void}>}
+ */
 export async function createView(canvas, coordinates) {
   const [wood, black, white] = await loadArtwork();
+  /** @type {Record<Color, HTMLImageElement[]>} */
   const sprites = { black, white };
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is required.');
+  const ctx = context2D(canvas);
   const base = canvas.ownerDocument.createElement('canvas');
-  const background = base.getContext('2d');
-  let gridSize, cachedFrame;
+  const background = context2D(base);
+  /** @type {Size|undefined} */
+  let gridSize;
+  /** @type {Palette|undefined} */
+  let gridPalette;
+  /** @type {RenderFrame|undefined} */
+  let cachedFrame;
+  /** @type {RenderFrame|undefined} */
+  let transparentFrame;
+  /** @type {Palette|undefined} */
+  let transparentPalette;
+  /** @type {CanvasRenderingContext2D|undefined} */
+  let sample;
+
+  /** @param {RenderFrame} frame @returns {Palette} */
+  function paletteFor(frame) {
+    if (frame.background !== 'transparent') return backgrounds[frame.background];
+    if (transparentFrame !== frame) {
+      sample ??= createSample(canvas.ownerDocument);
+      transparentPalette = transparentPalettes[pageIsDark(canvas, sample) ? 'dark' : 'light'];
+      transparentFrame = frame;
+    }
+    return transparentPalette ?? transparentPalettes.light;
+  }
 
   function resize() {
-    const ratio = canvas.ownerDocument.defaultView.devicePixelRatio || 1;
+    const ratio = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
     const w = Math.min(width, Math.round(canvas.clientWidth * ratio));
     if (w < 1) return false;
     if (gridSize && w === canvas.width) return true;
@@ -64,6 +118,7 @@ export async function createView(canvas, coordinates) {
     return true;
   }
 
+  /** @param {CanvasRenderingContext2D} ctx @param {Size} size @param {Point} point @param {Color} color @param {number} [opacity] */
   function drawStone(ctx, size, point, color, opacity = 1) {
     const { x, y, edge, seed } = stonePlacement(size, point, opacity === 1);
     const images = sprites[color];
@@ -72,6 +127,7 @@ export async function createView(canvas, coordinates) {
     ctx.globalAlpha = 1;
   }
 
+  /** @param {CanvasRenderingContext2D} ctx @param {RenderFrame} frame */
   function drawStones(ctx, { size, grid }) {
     for (const [i, color] of grid.entries()) {
       if (color) drawStone(ctx, size, { x: i % size, y: Math.floor(i / size) }, color);
@@ -90,13 +146,16 @@ export async function createView(canvas, coordinates) {
       if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
       return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
+    /** @param {RenderFrame} frame @param {Point|undefined} preview @param {Point|undefined} focus @param {boolean} [pointerOnly] */
     draw(frame, preview, focus, pointerOnly = false) {
       if (!resize()) return;
       const { size, lastMove, marks } = frame;
-      if (gridSize !== size || (cachedFrame && cachedFrame !== frame)) {
-        background.drawImage(wood, 0, 0, width, height);
-        drawGrid(background, size, coordinates);
+      const palette = paletteFor(frame);
+      if (gridSize !== size || gridPalette !== palette || (cachedFrame && cachedFrame !== frame)) {
+        drawSlab(background, wood, palette);
+        drawGrid(background, size, coordinates ? palette : undefined);
         gridSize = size;
+        gridPalette = palette;
         cachedFrame = undefined;
       }
       // Reuse the grid canvas for settled stones only when the pointer moves.
@@ -104,10 +163,12 @@ export async function createView(canvas, coordinates) {
         drawStones(background, frame);
         cachedFrame = frame;
       }
+      // A transparent copy won't cover pixels left by the previous frame.
+      if (!palette.fill) ctx.clearRect(0, 0, width, height);
       ctx.drawImage(base, 0, 0, width, height);
       if (!cachedFrame) drawStones(ctx, frame);
       if (preview && frame.preview && !stoneAt(frame, preview)) drawStone(ctx, size, preview, frame.preview, 0.5);
-      if (lastMove && !marks.some(({ at }) => at.x === lastMove.x && at.y === lastMove.y)) {
+      if (lastMove && !marks.some(mark => mark.at.x === lastMove.x && mark.at.y === lastMove.y)) {
         drawMark(ctx, frame, { at: lastMove, kind: 'circle' });
       }
       for (const mark of marks) drawMark(ctx, frame, mark);
@@ -125,7 +186,72 @@ export async function createView(canvas, coordinates) {
   };
 }
 
-function drawGrid(ctx, size, coordinates) {
+const transparentPalettes = {
+  dark: { ...backgrounds.dark, fill: null, ink: '#fff' },
+  light: { ...backgrounds.light, fill: null, ink: '#000' },
+};
+
+/** @param {Document} doc @returns {CanvasRenderingContext2D} */
+function createSample(doc) {
+  const canvas = doc.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Canvas 2D is required.');
+  ctx.globalCompositeOperation = 'destination-over';
+  return ctx;
+}
+
+/** @param {HTMLCanvasElement} canvas @param {CanvasRenderingContext2D} sample */
+function pageIsDark(canvas, sample) {
+  const window = canvas.ownerDocument.defaultView;
+  if (!window) return false;
+  sample.clearRect(0, 0, 1, 1);
+  for (let element = /** @type {Element|null} */ (canvas); element;) {
+    sample.fillStyle = window.getComputedStyle(element).backgroundColor;
+    sample.fillRect(0, 0, 1, 1);
+    const parent = element.parentElement;
+    if (parent) {
+      element = parent;
+    } else {
+      const root = element.getRootNode();
+      element = root instanceof ShadowRoot ? root.host : null;
+    }
+  }
+  const scheme = window.getComputedStyle(canvas.ownerDocument.documentElement).colorScheme.split(' ');
+  const dark = scheme.includes('dark') &&
+    (!scheme.includes('light') || window.matchMedia('(prefers-color-scheme: dark)').matches);
+  sample.fillStyle = dark ? '#121212' : '#fff';
+  sample.fillRect(0, 0, 1, 1);
+
+  const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
+  /** @param {number} value */
+  const linear = (value) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.179;
+}
+
+/** @param {CanvasRenderingContext2D} ctx @param {HTMLImageElement} wood @param {Palette} palette */
+function drawSlab(ctx, wood, palette) {
+  if (palette.fill) {
+    ctx.fillStyle = palette.fill;
+    ctx.fillRect(0, 0, width, height);
+  } else {
+    ctx.clearRect(0, 0, width, height);
+  }
+  ctx.save();
+  ctx.shadowColor = palette.shadow;
+  const scale = ctx.canvas.width / width;
+  ctx.shadowBlur = 22 * scale;
+  ctx.shadowOffsetY = 8 * scale;
+  ctx.drawImage(wood, slab.x, slab.y, slab.width, slab.height,
+    margin, margin, slab.width, slab.height);
+  ctx.restore();
+}
+
+/** @param {CanvasRenderingContext2D} ctx @param {Size} size @param {Palette|undefined} palette */
+function drawGrid(ctx, size, palette) {
   const end = size - 1;
   const [left, top] = project(size, { x: 0, y: 0 });
   const [right, bottom] = project(size, { x: end, y: end });
@@ -148,20 +274,29 @@ function drawGrid(ctx, size, coordinates) {
     ctx.arc(...project(size, { x, y }), 4.2, 0, 2 * Math.PI);
     ctx.fill();
   }
-  if (!coordinates) return;
-  ctx.font = '600 24px system-ui, sans-serif';
+  if (!palette) return;
+  ctx.save();
+  ctx.fillStyle = palette.ink;
+  const scale = ctx.canvas.width / width;
+  ctx.shadowColor = palette.textShadow;
+  ctx.shadowBlur = 4 * scale;
+  ctx.shadowOffsetY = 3 * scale;
+  ctx.font = '600 32px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (let i = 0; i < size; i++) {
     const [x, y] = project(size, { x: i, y: i });
-    ctx.fillText(columnName(i), x, top - 28);
-    ctx.fillText(columnName(i), x, bottom + 28);
-    ctx.fillText(size - i, left - 28, y);
-    ctx.fillText(size - i, right + 28, y);
+    ctx.fillText(String(columnName(i)), x, margin / 2);
+    ctx.fillText(String(columnName(i)), x, height - margin / 2);
+    ctx.fillText(String(size - i), margin / 2, y);
+    ctx.fillText(String(size - i), width - margin / 2, y);
   }
+  ctx.restore();
 }
 
-function drawMark(ctx, frame, { at, kind, text }) {
+/** @param {CanvasRenderingContext2D} ctx @param {RenderFrame} frame @param {Mark} mark */
+function drawMark(ctx, frame, mark) {
+  const { at, kind } = mark;
   const color = stoneAt(frame, at);
   let [x, y] = project(frame.size, at);
   if (color) {
@@ -181,12 +316,12 @@ function drawMark(ctx, frame, { at, kind, text }) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (!color) {
-      const w = Math.min(radius * 3, ctx.measureText(text).width) + 8;
+      const w = Math.min(radius * 3, ctx.measureText(mark.text).width) + 8;
       ctx.fillStyle = '#dfbb87';
       ctx.fillRect(x - w / 2, y - radius, w, radius * 2);
       ctx.fillStyle = ink;
     }
-    ctx.fillText(text, x, y, radius * 3);
+    ctx.fillText(mark.text, x, y, radius * 3);
     return;
   }
   ctx.beginPath();

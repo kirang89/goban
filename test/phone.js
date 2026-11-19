@@ -18,7 +18,7 @@ try {
   const { width, height } = await board.boundingBox();
   await board.tap({ position: { x: width * 0.5, y: height * 0.492 } });
   await waitForTurn('White to play');
-  await board.tap({ position: { x: width * 0.537, y: height * 0.492 } });
+  await board.tap({ position: { x: width * 0.547, y: height * 0.492 } });
   await waitForTurn('Black to play');
   await phone.setViewportSize({ width: 844, height: 390 });
   await reset.tap();

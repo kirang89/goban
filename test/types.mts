@@ -2,6 +2,7 @@ import { createBoard, type Frame } from '../src/index.mjs';
 
 const board = await createBoard(document.createElement('div'), {
   coordinates: true,
+  background: 'transparent',
   onIntersection({ x, y }) {
     const frame: Frame = {
       size: 19,
@@ -13,7 +14,11 @@ const board = await createBoard(document.createElement('div'), {
   },
 });
 
-board.render({ size: 13, interactive: false });
+board.render({ size: 13, interactive: false, background: 'light' });
+// @ts-expect-error Mount accepts only the supported background modes.
+await createBoard(document.createElement('div'), { background: '#222' });
+// @ts-expect-error Redraw accepts the same modes as mount.
+board.render({ size: 19, background: 'black' });
 // @ts-expect-error v1 supports 9, 13, and 19 only.
 board.render({ size: 15 });
 // @ts-expect-error Labels require text.

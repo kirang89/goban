@@ -24,8 +24,8 @@ window.profile = async (workload, count = 90) => {
   const frame = n => ({ size: 19, stones: stones.slice(0, n), lastMove: stones[n - 1], preview: 'black' });
   const frames = Array.from({ length: 48 }, (_, i) => frame(172 + i));
   const positions = Array.from({ length: 19 * 19 }, (_, i) => ({
-    x: rect.left + rect.width * (0.5 + (i % 19 - 9) * 0.0373134),
-    y: rect.top + rect.height * (0.492 + (Math.floor(i / 19) - 9) * 0.0433317),
+    x: rect.left + rect.width * (0.5 + (i % 19 - 9) * 0.0469024),
+    y: rect.top + rect.height * (0.4936 + (Math.floor(i / 19) - 9) * 0.0463841),
   }));
   const hover = i => {
     const { x, y } = positions[(i * 151) % positions.length];

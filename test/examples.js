@@ -3,6 +3,12 @@ const canvas = page.getByRole('application');
 await canvas.press('Enter');
 await canvas.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Occupied point accepted');
+const background = page.getByRole('combobox', { name: 'Background' });
+await background.selectOption('light');
+await background.selectOption('transparent');
+await canvas.press('Enter');
+if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Switching background cleared the stone');
+await background.selectOption('dark');
 const buttons = page.getByRole('button');
 if (await buttons.count() !== 1 || await buttons.first().innerText() !== 'New game') {
   throw new Error('The play demo should show only the New game button');

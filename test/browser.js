@@ -17,9 +17,9 @@ try {
   await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
   if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":4,"y":4}') throw new Error('Pointer did not report occupied center');
   let count = await page.evaluate(() => window.points.length);
-  await canvas.click({ position: { x: box.width * 0.128, y: box.height / 2 } });
+  await canvas.click({ position: { x: box.width * 0.015, y: box.height / 2 } });
   if (await page.evaluate(() => window.points.length) !== count) throw new Error('The backdrop reported an edge intersection');
-  await canvas.click({ position: { x: box.width * 0.165, y: box.height / 2 } });
+  await canvas.click({ position: { x: box.width * 0.078, y: box.height / 2 } });
   if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":0,"y":4}') throw new Error('Edge intersection cannot be clicked');
   count++;
   await page.evaluate(() => window.board.render({size:9,interactive:false}));

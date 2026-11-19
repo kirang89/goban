@@ -15,7 +15,7 @@
     }
     main {
       /* Prefer scrolling to shrinking the intersections in a short window. */
-      width: min(100%, clamp(320px, calc((100dvh - 96px) * 1.16), 760px));
+      width: min(100%, clamp(320px, calc(100dvh - 96px), 760px));
       margin: 0 auto;
       display: grid;
       gap: 16px;
@@ -23,19 +23,34 @@
     }
     #board { width: 100%; }
     canvas { border-radius: 6px; }
+    #controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      width: 100%;
+    }
+    button, select {
+      min-height: 44px;
+      border-radius: 6px;
+      font: inherit;
+    }
     button {
       padding: 10px 20px;
-      min-height: 44px;
       border: 0;
-      border-radius: 6px;
       background: #26392f;
       color: white;
-      font: inherit;
       font-weight: 600;
       cursor: pointer;
     }
     button:hover { background: #364f41; }
-    button:focus-visible, canvas:focus-visible {
+    select {
+      padding: 0 10px;
+      border: 1px solid #b8b6ae;
+      background: #fff;
+      color: #1e211d;
+    }
+    button:focus-visible, select:focus-visible, canvas:focus-visible {
       outline: 2px solid #8a5a24;
       outline-offset: 3px;
     }
@@ -52,7 +67,15 @@
 <body>
   <main>
     <div id="board"></div>
-    <button id="reset" type="button" disabled>New game</button>
+    <div id="controls">
+      <button id="reset" type="button" disabled>New game</button>
+      <label for="background">Background</label>
+      <select id="background" disabled>
+        <option value="dark" selected>Dark</option>
+        <option value="light">Light</option>
+        <option value="transparent">Transparent</option>
+      </select>
+    </div>
     <span id="notice" role="status"></span>
   </main>
   <script type="module">
@@ -61,8 +84,11 @@
 
     const notice = document.querySelector('#notice');
     const reset = document.querySelector('#reset');
+    const background = document.querySelector('#background');
     let position = createPosition(19);
     const board = await createBoard(document.querySelector('#board'), {
+      background: background.value,
+      coordinates: true,
       onIntersection({ x, y }) {
         try {
           position = play(position, x, y);
@@ -81,16 +107,19 @@
         stones: toRendererStones(position),
         lastMove: position.last ?? undefined,
         preview: color,
+        background: background.value,
       });
       notice.textContent = color === 'black' ? 'Black to play' : 'White to play';
     }
+
+    background.addEventListener('change', render);
 
     reset.addEventListener('click', () => {
       position = createPosition(19);
       render();
     });
     render();
-    reset.disabled = false;
+    reset.disabled = background.disabled = false;
   </script>
 </body>
 </html>

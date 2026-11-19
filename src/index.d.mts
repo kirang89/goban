@@ -1,5 +1,6 @@
 export type Color = 'black' | 'white';
 export type Size = 9 | 13 | 19;
+export type Background = 'dark' | 'light' | 'transparent';
 
 export interface Point {
   x: number;
@@ -21,10 +22,12 @@ export interface Frame {
   lastMove?: Point;
   preview?: Color;
   interactive?: boolean;
+  background?: Background;
 }
 
 export interface BoardOptions {
   coordinates?: boolean;
+  background?: Background;
   label?: string;
   onIntersection?: (point: Point) => void;
 }

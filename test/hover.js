@@ -20,7 +20,7 @@ const result = await page.evaluate(async () => {
     hover(0.5);
     const preview = capture();
     if (preview === before) return 'Missing hover preview';
-    hover(0.5746);
+    hover(0.594);
     hover(0.5);
     if (capture() !== preview) return 'Hover changed the marks or left a stale preview';
     leave();
