@@ -43,14 +43,22 @@ board.render({
 
 Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer. See [API design](API-DESIGN.md) for how a future SGF adapter can feed it frames.
 
+See [rendering benchmarks](BENCHMARK.md) for measured draw times, artwork size, and optimization candidates.
+
 ## Checks
 
 With the example server running:
 
 ```sh
 playwright-cli -s=goban open --browser=chrome
-for check in browser touch examples; do
+for check in browser hover touch examples phone; do
   playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
 done
 npx --yes --package typescript@5.9.3 tsc --noEmit --strict --module nodenext test/types.mts
 ```
+
+### Simulate a phone
+
+Open the two-player game in Chrome DevTools and toggle the device toolbar. Set the viewport to **390 × 844**, use **3× DPR** and touch input, then try portrait and landscape. In the Performance and Network panels, set **4× CPU slowdown** and a throttled network with cache disabled for a cold reload.
+
+The `phone` check above automates this with touch placement, rotation, and reset. It uses 150 ms latency and 1.6 Mbps download throughput. Chrome emulation does not reproduce a phone’s GPU, thermal limits, or iOS Safari; check those on a real device.

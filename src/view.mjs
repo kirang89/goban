@@ -47,7 +47,7 @@ export async function createView(canvas, coordinates) {
   if (!ctx) throw new Error('Canvas 2D is required.');
   const base = canvas.ownerDocument.createElement('canvas');
   const background = base.getContext('2d');
-  let gridSize;
+  let gridSize, cachedFrame;
 
   function resize() {
     const ratio = canvas.ownerDocument.defaultView.devicePixelRatio || 1;
@@ -60,16 +60,22 @@ export async function createView(canvas, coordinates) {
       context.setTransform(w / width, 0, 0, canvas.height / height, 0, 0);
       context.imageSmoothingQuality = 'high';
     }
-    gridSize = undefined;
+    gridSize = cachedFrame = undefined;
     return true;
   }
 
-  function drawStone(size, point, color, opacity = 1) {
+  function drawStone(ctx, size, point, color, opacity = 1) {
     const { x, y, edge, seed } = stonePlacement(size, point, opacity === 1);
     const images = sprites[color];
     ctx.globalAlpha = opacity;
     ctx.drawImage(images[seed % images.length], x - edge / 2, y - edge / 2, edge, edge);
     ctx.globalAlpha = 1;
+  }
+
+  function drawStones(ctx, { size, grid }) {
+    for (const [i, color] of grid.entries()) {
+      if (color) drawStone(ctx, size, { x: i % size, y: Math.floor(i / size) }, color);
+    }
   }
 
   return {
@@ -84,19 +90,23 @@ export async function createView(canvas, coordinates) {
       if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
       return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
-    draw(frame, preview, focus) {
+    draw(frame, preview, focus, pointerOnly = false) {
       if (!resize()) return;
-      const { size, grid, lastMove, marks } = frame;
-      if (gridSize !== size) {
+      const { size, lastMove, marks } = frame;
+      if (gridSize !== size || (cachedFrame && cachedFrame !== frame)) {
         background.drawImage(wood, 0, 0, width, height);
         drawGrid(background, size, coordinates);
         gridSize = size;
+        cachedFrame = undefined;
+      }
+      // Reuse the grid canvas for settled stones only when the pointer moves.
+      if (pointerOnly && !cachedFrame) {
+        drawStones(background, frame);
+        cachedFrame = frame;
       }
       ctx.drawImage(base, 0, 0, width, height);
-      for (const [i, color] of grid.entries()) {
-        if (color) drawStone(size, { x: i % size, y: Math.floor(i / size) }, color);
-      }
-      if (preview && frame.preview && !stoneAt(frame, preview)) drawStone(size, preview, frame.preview, 0.5);
+      if (!cachedFrame) drawStones(ctx, frame);
+      if (preview && frame.preview && !stoneAt(frame, preview)) drawStone(ctx, size, preview, frame.preview, 0.5);
       if (lastMove && !marks.some(({ at }) => at.x === lastMove.x && at.y === lastMove.y)) {
         drawMark(ctx, frame, { at: lastMove, kind: 'circle' });
       }

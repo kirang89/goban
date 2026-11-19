@@ -1,0 +1,53 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Goban benchmark</title>
+<style>#board { width: 720px; }</style>
+<div id="board"></div>
+<script>
+window.benchmark = async () => {
+  const host = document.querySelector('#board');
+  const start = performance.now();
+  const { createBoard } = await import('../src/index.mjs');
+  const imported = performance.now();
+  const board = await createBoard(host, { onIntersection() {} });
+  const canvas = host.querySelector('canvas');
+  const ctx = canvas.getContext('2d');
+  const flush = () => ctx.getImageData(0, 0, 1, 1);
+  flush();
+  const mounted = performance.now();
+  const stones = Array.from({length: 220}, (_, i) => {
+    const point = i * 157 % 361;
+    return { x: point % 19, y: Math.floor(point / 19), color: i % 2 ? 'white' : 'black' };
+  });
+  const frame = count => ({size:19, preview:'black', stones:stones.slice(0, count), lastMove:stones[count - 1]});
+  const frames = Array.from({length:48}, (_, i) => frame(172 + i));
+  const rect = canvas.getBoundingClientRect();
+  const moves = Array.from({length:60}, (_, i) => new PointerEvent('pointermove', {
+    clientX:rect.left + rect.width*(0.41 + (i % 5)*0.0373),
+    clientY:rect.top + rect.height*(0.42 + Math.floor(i / 5) % 5*0.0433),
+    pointerType:'mouse',
+  }));
+  const measure = (count, run) => {
+    for (let i = 0; i < 30; i++) { run(i % count); flush(); }
+    const trials = [];
+    for (let trial = 0; trial < 5; trial++) {
+      const start = performance.now();
+      for (let i = 0; i < count; i++) { run(i); flush(); }
+      trials.push((performance.now() - start) / count);
+    }
+    return +trials.sort((a,b) => a-b)[2].toFixed(3);
+  };
+  const replayMs = measure(frames.length, i => board.render(frames[i]));
+  const hoverMs = count => {
+    board.render(frame(count));
+    return measure(moves.length, i => canvas.dispatchEvent(moves[i]));
+  };
+  const result = {
+    importMs: imported - start, mountMs: mounted - imported,
+    canvas: [canvas.width, canvas.height],
+    sparseHoverMs: hoverMs(24), denseHoverMs: hoverMs(220), replayMs,
+  };
+  board.destroy();
+  return result;
+};
+</script>

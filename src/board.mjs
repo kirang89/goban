@@ -30,8 +30,8 @@ export async function createBoard(container, {
   let frame, hover, focus;
   const enabled = () => Boolean(onIntersection && frame.interactive);
 
-  function draw() {
-    view.draw(frame, hover ?? focus, focus);
+  function draw(pointerOnly = false) {
+    view.draw(frame, hover ?? focus, focus, pointerOnly);
     const message = focus ? `${pointName(frame.size, focus)}, ${stoneAt(frame, focus) ?? 'empty'}` : '';
     if (status.textContent !== message) status.textContent = message;
   }
@@ -42,9 +42,13 @@ export async function createBoard(container, {
     if (point?.x === hover?.x && point?.y === hover?.y && !focus) return;
     hover = point;
     focus = undefined;
-    draw();
+    draw(true);
   });
-  listen('pointerleave', () => { hover = undefined; draw(); });
+  listen('pointerleave', () => {
+    if (!hover) return;
+    hover = undefined;
+    draw(true);
+  });
   listen('blur', () => { focus = undefined; draw(); });
   listen('click', event => {
     if (!enabled()) return;
@@ -88,7 +92,7 @@ export async function createBoard(container, {
     draw();
   }
 
-  const observer = new ResizeObserver(draw);
+  const observer = new ResizeObserver(() => draw());
   container.append(group);
   render({ size: 19 });
   observer.observe(canvas);

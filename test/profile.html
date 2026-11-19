@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Goban render profile</title>
+<style>#board { width: 720px; }</style>
+<main id="board"></main>
+<script>
+window.profile = async (workload, count = 90) => {
+  const host = document.querySelector('#board');
+  const begin = performance.now();
+  const { createBoard } = await import('../src/index.mjs');
+  const imported = performance.now();
+  const board = await createBoard(host, { onIntersection() {} });
+  const mounted = performance.now();
+  const canvas = host.querySelector('canvas');
+  const rect = canvas.getBoundingClientRect();
+  const nextFrame = () => new Promise(requestAnimationFrame);
+  await nextFrame();
+  await nextFrame();
+  const settled = performance.now();
+  const stones = Array.from({ length: 220 }, (_, i) => {
+    const p = i * 157 % 361;
+    return { x: p % 19, y: Math.floor(p / 19), color: i % 2 ? 'white' : 'black' };
+  });
+  const frame = n => ({ size: 19, stones: stones.slice(0, n), lastMove: stones[n - 1], preview: 'black' });
+  const frames = Array.from({ length: 48 }, (_, i) => frame(172 + i));
+  const positions = Array.from({ length: 19 * 19 }, (_, i) => ({
+    x: rect.left + rect.width * (0.5 + (i % 19 - 9) * 0.0373134),
+    y: rect.top + rect.height * (0.492 + (Math.floor(i / 19) - 9) * 0.0433317),
+  }));
+  const hover = i => {
+    const { x, y } = positions[(i * 151) % positions.length];
+    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
+  };
+  const render = workload === 'replay' ? i => board.render(frames[i % frames.length]) : hover;
+  board.render(frame(workload === 'sparse' ? 24 : 220));
+  const times = [], intervals = [];
+  let previous;
+  for (let i = -15; i < count; i++) {
+    const timestamp = await nextFrame();
+    if (i === 0) performance.mark('goban-start');
+    const start = performance.now();
+    render(i + 15);
+    if (i >= 0) {
+      times.push(performance.now() - start);
+      if (i > 0) intervals.push(timestamp - previous);
+    }
+    previous = timestamp;
+  }
+  await nextFrame();
+  performance.mark('goban-end');
+  board.destroy();
+  return { importMs: imported - begin, mountMs: mounted - imported, twoRafMs: settled - mounted, times, intervals };
+};
+</script>
