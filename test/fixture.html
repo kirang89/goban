@@ -63,6 +63,20 @@ window.checkMarkers = () => {
     const offset = Math.hypot(stoneCenter[0] - circleCenter[0], stoneCenter[1] - circleCenter[1]) / canvas.width;
     if (!(offset < 0.0013)) return `Last-move circle is off center on a ${color} stone (${size}×${size}): ${offset}`;
   }
+  for (const [y, color] of [[8, 'white'], [9, 'black'], [10, 'black'], [11, 'white']]) {
+    board.render({size:19});
+    const empty = pixels();
+    board.render({size:19,stones:[{x:9,y,color}]});
+    const placed = pixels();
+    const [x, row] = center(i => color === 'black'
+      ? empty[i] - placed[i] > 55 && placed[i] < 85
+      : placed[i+2] - empty[i+2] > 60 && placed[i+2] > 175);
+    const intersectionY = canvas.height * (0.49355 + (y - 9) * 0.046384);
+    const offset = Math.hypot(x + 0.5 - canvas.width / 2, row + 0.5 - intersectionY);
+    if (!(offset <= Math.max(0.85, canvas.width * 0.0009))) {
+      return `${color} stone at row ${y} is off its intersection by ${offset.toFixed(2)} pixels`;
+    }
+  }
   board.render({size:9,stones:[{x:4,y:4,color:'black'}]});
   return 'ok';
 };

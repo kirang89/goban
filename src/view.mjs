@@ -74,12 +74,9 @@ function project(size, { x, y }) {
 }
 
 /** @param {Size} size @param {Point} point @returns {{x: number, y: number, edge: number, seed: number}} */
-function stonePlacement(size, point, settled = true) {
+function stonePlacement(size, point) {
   const [x, y] = project(size, point);
-  const seed = point.x * 13 + point.y * 29;
-  const edge = art.spriteSize * spacing(size) / pitch;
-  const jitter = settled ? 2.3 : 0;
-  return { x: x + Math.sin(seed) * jitter, y: y + Math.cos(seed * 2) * jitter, edge, seed };
+  return { x, y, edge: art.spriteSize * spacing(size) / pitch, seed: point.x * 13 + point.y * 29 };
 }
 
 /**
@@ -141,7 +138,7 @@ export async function createView(canvas, coordinates, redraw) {
 
   /** @param {CanvasRenderingContext2D} ctx @param {Size} size @param {Point} point @param {Color} color @param {number} [opacity] */
   function drawStone(ctx, size, point, color, opacity = 1) {
-    const { x, y, edge, seed } = stonePlacement(size, point, opacity === 1);
+    const { x, y, edge, seed } = stonePlacement(size, point);
     // The sprite includes its contact shadow. Compare its whole footprint to the source.
     const needsHD = edge * canvas.width / width > sprites[color][0].naturalWidth;
     if (needsHD && !requestedHD) {
@@ -154,7 +151,9 @@ export async function createView(canvas, coordinates, redraw) {
     }
     const images = (needsHD && hdSprites ? hdSprites : sprites)[color];
     ctx.globalAlpha = opacity;
-    ctx.drawImage(images[seed % images.length], x - edge / 2, y - edge / 2, edge, edge);
+    // The visible stone sits above the sprite's midpoint because the sprite includes its shadow.
+    const faceOffset = color === 'black' ? 0.023 : 0.025;
+    ctx.drawImage(images[seed % images.length], x - edge / 2, y - edge / 2 + edge * faceOffset, edge, edge);
     ctx.globalAlpha = 1;
   }
 
@@ -361,13 +360,7 @@ function drawGrid(ctx, size, palette) {
 function drawMark(ctx, frame, mark) {
   const { at, kind } = mark;
   const color = stoneAt(frame, at);
-  let [x, y] = project(frame.size, at);
-  if (color) {
-    const stone = stonePlacement(frame.size, at);
-    // The sprite is anchored at the grid point, below the center of its raised face.
-    x = stone.x;
-    y = stone.y - stone.edge * 0.025;
-  }
+  const [x, y] = project(frame.size, at);
   const radius = spacing(frame.size) * 0.22;
   const ink = color === 'black' ? '#fff3dc' : '#332013';
   ctx.strokeStyle = ctx.fillStyle = ink;
