@@ -1,6 +1,6 @@
 import { createBoard } from '../src/index.mjs';
 import { createGame, IllegalMoveError } from '../src/game.mjs';
-import { importSgf } from '../src/sgf.mjs';
+import { MAX_SGF_NODES, parseSgf, replaySgf, SgfError, SgfReplayError } from '../src/sgf.mjs';
 import { renderMoveTree } from './move-tree.mjs';
 
 let game;
@@ -8,6 +8,8 @@ let root;
 let fork;
 let labels;
 let loadToken = 0;
+let record = null;
+let recordName = '';
 
 function createSeededGame() {
   const seeded = createGame({ size: 9 });
@@ -39,6 +41,7 @@ const next = document.querySelector('#next');
 const addVariation = document.querySelector('#add-variation');
 const openSgf = document.querySelector('#open-sgf');
 const sgfFile = document.querySelector('#sgf-file');
+const saveSgf = document.querySelector('#save-sgf');
 const exampleSgf = document.querySelector('#example-sgf');
 const comment = document.querySelector('#comment');
 let adding = false;
@@ -47,7 +50,7 @@ const board = await createBoard(document.querySelector('#board'), {
   coordinates: true,
   label: 'Review Go board',
   onIntersection(point) {
-    if (!adding) return;
+    if (!game || !adding) return;
     const parent = game.getNode();
     try {
       game.play(point);
@@ -58,7 +61,9 @@ const board = await createBoard(document.querySelector('#board'), {
     }
     adding = false;
     const node = game.getNode();
-    status.textContent = parent.children.includes(node.id) ? 'Opened existing continuation.' : 'Variation added.';
+    const existing = parent.children.includes(node.id);
+    if (!existing && record) record = record.withMove(parent.id, node.state.lastMove);
+    status.textContent = existing ? 'Opened existing continuation.' : 'Variation added.';
     render();
   },
 });
@@ -67,6 +72,7 @@ previous.addEventListener('click', () => navigate(() => game.previous()));
 next.addEventListener('click', () => navigate(() => game.next()));
 jump.addEventListener('change', () => navigate(() => game.goTo(Number(jump.value))));
 openSgf.addEventListener('click', () => sgfFile.click());
+saveSgf.addEventListener('click', downloadSgf);
 sgfFile.addEventListener('change', async () => {
   const file = sgfFile.files?.[0];
   sgfFile.value = '';
@@ -82,8 +88,8 @@ exampleSgf.addEventListener('change', async () => {
   await loadSgf(exampleSgf.selectedOptions[0].textContent, async () => {
     const response = await fetch(path);
     if (!response.ok) throw new Error(`Could not load example (${response.status}).`);
-    return response.text();
-  });
+    return new Uint8Array(await response.arrayBuffer());
+  }, path.split('/').at(-1));
 });
 addVariation.addEventListener('click', () => {
   adding = !adding;
@@ -105,23 +111,52 @@ function navigate(action) {
   render();
 }
 
-async function loadSgf(name, read) {
+async function loadSgf(name, read, filename = name) {
   const token = ++loadToken;
+  let parsed;
   try {
     const source = await read();
     if (token !== loadToken) return;
-    const imported = importSgf(source);
-    game = imported;
-    root = game.getNode().id;
-    fork = null;
-    labels = new Map();
-    adding = false;
-    status.textContent = `Opened ${name}.`;
-    render();
+    parsed = parseSgf(source);
   } catch (error) {
     if (token !== loadToken) return;
     status.textContent = `Could not open ${name}: ${error instanceof Error ? error.message : 'invalid SGF'}`;
+    return;
   }
+  let replay;
+  try {
+    replay = replaySgf(parsed);
+    status.textContent = `Opened ${name}.`;
+  } catch (error) {
+    if (!(error instanceof SgfReplayError)) throw error;
+    status.textContent = `Opened ${name}. Cannot replay: ${error.message}. You can still save the file.`;
+  }
+  record = parsed;
+  recordName = filename;
+  game = replay ?? null;
+  root = game?.getNode().id ?? null;
+  fork = null;
+  labels = new Map();
+  adding = false;
+  render();
+}
+
+function downloadSgf() {
+  if (!record) return;
+  let bytes;
+  try {
+    bytes = record.toBytes();
+  } catch (error) {
+    if (!(error instanceof SgfError)) throw error;
+    status.textContent = `Could not save ${recordName}: ${error.message}`;
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/x-go-sgf' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = /\.sgf$/i.test(recordName) ? recordName : `${recordName}.sgf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function moveLabel(node) {
@@ -153,6 +188,23 @@ function branchLabel(node) {
 }
 
 function render() {
+  saveSgf.disabled = !record;
+  jump.disabled = !game;
+  addVariation.disabled = !game || (record?.nodes.length ?? 0) >= MAX_SGF_NODES;
+  if (!game) {
+    document.querySelector('.board-wrap').hidden = true;
+    document.querySelector('#position-notes').hidden = true;
+    document.querySelector('#mode').textContent = 'SGF kept without replay';
+    addVariation.setAttribute('aria-pressed', 'false');
+    addVariation.classList.remove('active');
+    previous.disabled = true;
+    next.disabled = true;
+    tree.replaceChildren();
+    jump.replaceChildren();
+    return;
+  }
+  document.querySelector('.board-wrap').hidden = false;
+  document.querySelector('#position-notes').hidden = false;
   const node = game.getNode();
   const { size, stones, next: color, lastMove, moveNumber } = node.state;
   board.render({

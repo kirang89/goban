@@ -6,7 +6,7 @@ The fixtures below are free to download from their original sources. They are no
 | --- | --- |
 | [British Go Association: AlphaGo–Lee Sedol](https://www.britgo.org/alphago-leesedol), games 1–5 | Opened all five. The imported positions and capture counts matched the Lean reference after all 1,034 moves. |
 | [Sabaki SGF fixtures](https://github.com/SabakiHQ/sgf/tree/master/tests/sgf) | Opened `complex` (287 nodes, 26 branch points), `japanese` (Shift_JIS with Japanese comments), `utf16le`, and `utf8bom`. |
-| [Kogo’s Joseki Dictionary mirror](https://github.com/akitaonrails/frank_go/tree/main/data/joseki) | Empty nodes parse, but replay stops at node 48,950 with a move classified as suicide by Goban’s rules. Opening this file requires permissive SGF replay, which is not implemented. |
+| [Kogo’s Joseki Dictionary mirror](https://github.com/akitaonrails/frank_go/tree/main/data/joseki) | The full document opens and saves byte for byte. Strict replay rejects node 48,950 as suicide. Viewing that record would require a separate permissive replay mode. |
 
 The corpus exposed two compatibility gaps: legal empty nodes and non-UTF-8 file decoding. The local tests also cover compressed markup ranges. Keep the dependency-free regression tests in `test/sgf.test.mjs`; the external corpus is an optional check.
 
@@ -26,4 +26,4 @@ curl -fsSL https://raw.githubusercontent.com/akitaonrails/frank_go/main/data/jos
 node test/sgf-corpus.mjs tmp/public-sgf
 ```
 
-The downloaded files can also be opened with **Open SGF** in the review demo. Chrome’s file picker was tested with AlphaGo–Lee Sedol game 5, Sabaki’s branching, Shift_JIS, and UTF-16 fixtures, and Kogo’s error path. Lean checks replayed positions, not SGF syntax, markup, or encodings.
+The downloaded files can also be opened with **Open SGF** in the review demo. The corpus check compares the untouched output bytes and reparsed trees for all ten files. For the browser save and reopen check, run `test/sgf-roundtrip-browser.js` using the [README browser commands](README.md#checks). Lean checks replayed positions, not SGF syntax, markup, or encodings.

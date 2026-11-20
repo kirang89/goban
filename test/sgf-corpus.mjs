@@ -3,12 +3,19 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { importSgf, SgfError } from '../src/sgf.mjs';
+import { parseSgf, replaySgf, SgfReplayError } from '../src/sgf.mjs';
 
 const directory = process.argv[2];
 if (!directory) throw new Error('Usage: node test/sgf-corpus.mjs <download-directory>');
 const verify = fileURLToPath(new URL('../verify/', import.meta.url));
-const open = name => importSgf(readFileSync(join(directory, `${name}.sgf`)));
+const open = name => {
+  const input = new Uint8Array(readFileSync(join(directory, `${name}.sgf`)));
+  const document = parseSgf(input);
+  const output = document.toBytes();
+  assert.deepEqual(output, input, name);
+  assert.deepEqual(parseSgf(output).nodes, document.nodes, name);
+  return replaySgf(document);
+};
 
 for (const [index, expected] of [187, 211, 176, 180, 280].entries()) {
   const name = `lee-${index + 1}`;
@@ -61,5 +68,6 @@ for (const [name, nodes, forks] of examples) {
   console.log(`${name}: ${nodes} nodes, ${forks} branch points`);
 }
 
-assert.throws(() => open('kogo'), { name: SgfError.name, message: /node 48950: Illegal move: suicide/ });
-console.log('kogo: strict replay rejects the suicide at node 48950');
+assert.throws(() => open('kogo'), { name: SgfReplayError.name, message: /node 48950: Illegal move: suicide/ });
+console.log('kogo: document round-trips; strict replay rejects the suicide at node 48950');
+console.log('All ten untouched SGF files round-trip byte-for-byte and retain their parsed trees.');

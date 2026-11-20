@@ -41,9 +41,13 @@ Implemented in `src/game.mjs`. A game records legal moves and passes as nodes wi
 
 Verify with `node --test test/tree.test.mjs` and the browser review check (`test/review.js`). In the demo, add a variation from move 4, go back, and reopen it and the original line.
 
-## Next tasks, in order
+## Task 3: Retain and save SGF records
 
-1. **SGF export.** Import is implemented and verified against [downloadable records](SGF-CORPUS.md). Export the whole game record by default, with a separate current-position export for a setup diagram and its annotations. Verify semantic round trips rather than byte-for-byte equality. Decide how to preserve unsupported properties before promising full lossless round trips.
+The SGF document owns the full tree, including properties replay does not use. The review demo downloads untouched input bytes as-is and saves new variations without dropping existing properties. A replay failure does not prevent saving. See the [corpus check](SGF-CORPUS.md) and `test/sgf-roundtrip-browser.js`.
+
+## Next tasks
+
+1. **Position-only SGF export.** Export a setup diagram of the current position with its marks and comment. Keep it separate from whole-record save.
 2. **Annotations and edit history.** Add a typed command to edit a node’s comment and marks. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
 
 ## Deferred

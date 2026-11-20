@@ -3,10 +3,10 @@
 import { createRecord } from './game.mjs';
 /** @import { Color, Mark, Point, Size } from './index.mjs' */
 /** @import { Game, LastMove } from './game.mjs' */
-/** @import { RecordEntry } from './sgf.d.mts' */
+/** @import { RecordEntry, SgfDocument, SgfNode, SgfProperty } from './sgf.d.mts' */
 
 const MAX_TEXT = 16 * 1024 * 1024;
-const MAX_NODES = 75_000;
+export const MAX_SGF_NODES = 75_000;
 const MAX_VALUE = 4 * 1024 * 1024;
 const COLORS = /** @type {const} */ ({ B: 'black', W: 'white' });
 
@@ -15,46 +15,155 @@ export class SgfError extends Error {
   constructor(message, nodeId) {
     super(nodeId === undefined ? `SGF: ${message}` : `SGF node ${nodeId}: ${message}`);
     this.name = 'SgfError';
+    this.detail = message;
     if (nodeId !== undefined) this.nodeId = nodeId;
+  }
+}
+
+export class SgfReplayError extends SgfError {
+  /** @param {string} message @param {number} [nodeId] */
+  constructor(message, nodeId) {
+    super(message, nodeId);
+    this.name = 'SgfReplayError';
+  }
+}
+
+/** Parse the document without imposing Go rules or renderer limits.
+ * @param {string|Uint8Array} source @returns {SgfDocument}
+ */
+export function parseSgf(source) {
+  if (typeof source !== 'string' && !(source instanceof Uint8Array)) {
+    throw new TypeError('SGF input must be text or bytes');
+  }
+  if (source.length > MAX_TEXT) throw new SgfError('file is too large (maximum 16 MiB of input)');
+  if (typeof source === 'string') return makeDocument(parseNodes(source));
+  const original = new Uint8Array(source);
+  return makeDocument(parseNodes(decodeFile(original)), original);
+}
+
+/** Build a strict Go replay without changing the document.
+ * @param {SgfDocument} document @returns {Game}
+ */
+export function replaySgf(document) {
+  const { nodes } = document;
+  if (nodes.some((node, id) => id > 0 && node.parentId === null)) {
+    throw new SgfReplayError('multiple game trees are not supported for replay');
+  }
+  const root = nodes[0];
+  let size;
+  try {
+    size = readSize(root.properties);
+    validateHeader(root.properties);
+  } catch (error) {
+    if (!(error instanceof SgfError)) throw error;
+    throw new SgfReplayError(error.detail);
+  }
+  const entries = nodes.map((node, id) => {
+    try {
+      return makeEntry(node, size);
+    } catch (error) {
+      if (!(error instanceof SgfError)) throw error;
+      throw new SgfReplayError(error.detail, id);
+    }
+  });
+  try {
+    return createRecord(size, entries);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new SgfReplayError(`record is illegal: ${message}`);
   }
 }
 
 /** @param {string|Uint8Array} source @returns {Game} */
 export function importSgf(source) {
-  if (typeof source !== 'string' && !(source instanceof Uint8Array)) {
-    throw new TypeError('SGF input must be text or bytes');
+  return replaySgf(parseSgf(source));
+}
+
+/** @param {string} text */
+function parseNodes(text) {
+  return new Parser(text).parseCollection().map(node => freezeNode(node.parentId, node.properties));
+}
+
+/** @param {number|null} parentId @param {readonly SgfProperty[]} properties @returns {SgfNode} */
+function freezeNode(parentId, properties) {
+  return Object.freeze({ parentId, properties: Object.freeze(properties.map(({ name, values }) =>
+    Object.freeze({ name, values: Object.freeze([...values]) }))) });
+}
+
+/** @param {SgfNode[]} nodes @param {Uint8Array} [original] @returns {SgfDocument} */
+function makeDocument(nodes, original) {
+  return Object.freeze({
+    nodes: Object.freeze(nodes),
+    toBytes() {
+      return original ? original.slice() : serializeUtf8(nodes);
+    },
+    /** @param {number} parentId @param {LastMove} move */
+    withMove(parentId, move) {
+      if (!Number.isInteger(parentId) || !nodes[parentId]) throw new RangeError(`Unknown SGF node: ${parentId}`);
+      if (nodes.length >= MAX_SGF_NODES) throw new SgfError(`too many nodes (maximum ${MAX_SGF_NODES})`);
+      const name = move.color === 'black' ? 'B' : 'W';
+      let value = '';
+      if (move.kind === 'play') {
+        const { x, y } = move.point;
+        if (![x, y].every(n => Number.isInteger(n) && n >= 0 && n < 52)) {
+          throw new RangeError('Point cannot be represented in SGF');
+        }
+        const letters = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        value = letters[x] + letters[y];
+      }
+      return makeDocument([...nodes, freezeNode(parentId, [{ name, values: [value] }])]);
+    },
+  });
+}
+
+/** @param {readonly SgfNode[]} nodes */
+function serializeUtf8(nodes) {
+  /** @type {number[][]} */ const children = nodes.map(() => []);
+  /** @type {number[]} */ const roots = [];
+  for (const [id, node] of nodes.entries()) {
+    (node.parentId === null ? roots : children[node.parentId]).push(id);
   }
-  if (source.length > MAX_TEXT) throw new SgfError('file is too large (maximum 16 MiB of input)');
-  const text = typeof source === 'string' ? source : decodeFile(source);
-  const parser = new Parser(text);
-  const raw = parser.parseCollection();
-  const root = raw[0];
-  const size = readSize(root.properties);
-  validateHeader(root.properties);
-  /** @type {RecordEntry[]} */ const entries = [];
-  for (let id = 0; id < raw.length; id += 1) {
-    try {
-      entries.push(makeEntry(raw[id], size));
-    } catch (error) {
-      if (error instanceof SgfError) throw error.nodeId === undefined
-        ? new SgfError(error.message, id) : error;
-      throw new SgfError(error instanceof Error ? error.message : String(error), id);
+  const output = [];
+  // Walk iteratively: a long sequence or deeply nested variations must not overflow the stack.
+  /** @type {(number|'('|')')[]} */ const pending = [];
+  for (const root of roots.reverse()) pending.push(')', root, '(');
+  while (pending.length) {
+    const id = pending.pop();
+    if (id === undefined) break;
+    if (typeof id === 'string') {
+      output.push(id);
+      continue;
     }
+    const node = nodes[id];
+    output.push(';');
+    for (const { name, values } of node.properties) {
+      output.push(name);
+      for (const raw of values) {
+        const value = node.parentId === null && name === 'CA' && !isUtf8(decode(raw)) ? 'UTF-8' : raw;
+        output.push('[', value, ']');
+      }
+    }
+    const branches = children[id];
+    if (branches.length === 1) pending.push(branches[0]);
+    else for (let i = branches.length - 1; i >= 0; i -= 1) pending.push(')', branches[i], '(');
   }
-  try {
-    return createRecord(size, entries);
-  } catch (error) {
-    if (error instanceof SgfError) throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    throw new SgfError(`record is illegal: ${message}`);
-  }
+  const bytes = new TextEncoder().encode(output.join(''));
+  if (bytes.length > MAX_TEXT) throw new SgfError('file is too large (maximum 16 MiB of input)');
+  return bytes;
+}
+
+/** @param {string} label */
+function isUtf8(label) {
+  try { return new TextDecoder(label).encoding === 'utf-8'; }
+  catch { return false; }
 }
 
 /** @param {Uint8Array} bytes */
 function decodeFile(bytes) {
-  if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes);
-  if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes);
-  if (bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191) return new TextDecoder().decode(bytes);
+  const bom = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le'
+    : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be'
+    : bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 'utf-8' : null;
+  if (bom) return decodeAs(bytes, bom);
 
   // Read the ASCII charset declaration from the root before decoding comments.
   const header = new Parser(new TextDecoder('windows-1252').decode(bytes));
@@ -63,13 +172,15 @@ function decodeFile(bytes) {
   header.skipSpace();
   header.take(';');
   const encoding = propertyValue(header.parseNode(null).properties, 'CA')?.trim();
-  try {
-    if (encoding) return new TextDecoder(encoding, { fatal: true }).decode(bytes);
-    try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch { return new TextDecoder('windows-1252').decode(bytes); }
-  } catch {
-    throw new SgfError(`could not decode file as ${encoding}`);
-  }
+  if (encoding) return decodeAs(bytes, encoding);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder('windows-1252').decode(bytes); }
+}
+
+/** @param {Uint8Array} bytes @param {string} encoding */
+function decodeAs(bytes, encoding) {
+  try { return new TextDecoder(encoding, { fatal: true }).decode(bytes); }
+  catch { throw new SgfError(`could not decode file as ${encoding}`); }
 }
 
 class Parser {
@@ -77,16 +188,18 @@ class Parser {
   constructor(text) { this.text = text; this.at = 0; }
 
   parseCollection() {
-    /** @type {RawNode[]} */ const result = [];
+    /** @type {SgfNode[]} */ const result = [];
     this.skipSpace();
     if (this.peek() !== '(') this.fail('expected a game tree');
-    this.parseTree(result);
-    this.skipSpace();
-    if (this.at !== this.text.length) this.fail('multiple game trees are not supported');
+    do {
+      this.parseTree(result);
+      this.skipSpace();
+    } while (this.peek() === '(');
+    if (this.at !== this.text.length) this.fail('expected a game tree');
     return result;
   }
 
-  /** @param {RawNode[]} result */
+  /** @param {SgfNode[]} result */
   parseTree(result) {
     this.take('(');
     /** @type {{current:number|null, hasNode:boolean, hasVariation:boolean}[]} */ const stack = [{ current: null, hasNode: false, hasVariation: false }];
@@ -96,7 +209,7 @@ class Parser {
       const frame = stack[stack.length - 1];
       if (ch === ';') {
         if (frame.hasVariation) this.fail('sequence cannot continue after a variation');
-        if (result.length >= MAX_NODES) this.fail(`too many nodes (maximum ${MAX_NODES})`);
+        if (result.length >= MAX_SGF_NODES) this.fail(`too many nodes (maximum ${MAX_SGF_NODES})`);
         this.at += 1;
         const node = this.parseNode(frame.current);
         const id = result.length;
@@ -120,7 +233,7 @@ class Parser {
 
   /** @param {number|null} parentId */
   parseNode(parentId) {
-    /** @type {RawProperty[]} */ const properties = [];
+    /** @type {SgfProperty[]} */ const properties = [];
     this.skipSpace();
     while (/[A-Z]/.test(this.peek())) {
       const start = this.at;
@@ -165,11 +278,9 @@ class Parser {
   fail(message) { throw new SgfError(`${message} at character ${this.at}`); }
 }
 
-/** @typedef {{parentId:number|null, properties:RawProperty[]}} RawNode */
 /** @typedef {{parentId:number|null, move?:LastMove, setup?:readonly {point:Point,color:Color|null}[], next?:Color, marks?:readonly Mark[], comment?:string|null}} MutableRecordEntry */
-/** @typedef {{name:string, values:string[]}} RawProperty */
 
-/** @param {RawProperty[]} properties */
+/** @param {readonly SgfProperty[]} properties */
 function readSize(properties) {
   const value = propertyValue(properties, 'SZ');
   if (value === undefined || value === '') return 19;
@@ -177,7 +288,7 @@ function readSize(properties) {
   return /** @type {Size} */ (Number(value));
 }
 
-/** @param {RawProperty[]} properties */
+/** @param {readonly SgfProperty[]} properties */
 function validateHeader(properties) {
   const gm = propertyValue(properties, 'GM');
   if (gm !== undefined && gm !== '1') throw new SgfError(`unsupported game type GM[${gm}]`);
@@ -185,12 +296,12 @@ function validateHeader(properties) {
   if (ff !== undefined && !/^[1-4]$/.test(ff)) throw new SgfError(`unsupported SGF format FF[${ff}]`);
 }
 
-/** @param {RawProperty[]} properties @param {string} name */
+/** @param {readonly SgfProperty[]} properties @param {string} name */
 function propertyValues(properties, name) { return properties.filter(p => p.name === name).flatMap(p => p.values); }
-/** @param {RawProperty[]} properties @param {string} name */
+/** @param {readonly SgfProperty[]} properties @param {string} name */
 function propertyValue(properties, name) { const values = propertyValues(properties, name); return values[0] === undefined ? undefined : decode(values[0]); }
 
-/** @param {RawNode} node @param {Size} size @returns {RecordEntry} */
+/** @param {SgfNode} node @param {Size} size @returns {RecordEntry} */
 function makeEntry(node, size) {
   const moveProperties = node.properties.filter(p => p.name === 'B' || p.name === 'W');
   if (moveProperties.length > 1 || (moveProperties.length === 1 && moveProperties[0].values.length !== 1)) {
@@ -226,7 +337,7 @@ function makeMove(name, value, size) {
   return { kind: 'play', point: parsePoint(value, size), color };
 }
 
-/** @param {RawProperty[]} properties @param {Size} size */
+/** @param {readonly SgfProperty[]} properties @param {Size} size */
 function makeSetup(properties, size) {
   /** @type {{point:Point,color:Color|null}[]} */ const result = [];
   for (const property of properties) {
@@ -237,7 +348,7 @@ function makeSetup(properties, size) {
   return result;
 }
 
-/** @param {RawProperty[]} properties @param {Size} size */
+/** @param {readonly SgfProperty[]} properties @param {Size} size */
 function makeMarks(properties, size) {
   /** @type {Mark[]} */ const result = [];
   for (const property of properties) {

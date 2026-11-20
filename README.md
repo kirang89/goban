@@ -48,14 +48,18 @@ board.render({
 
 Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and navigation are not part of the renderer.
 
-### Open an SGF
+### Open and save an SGF
 
-In the [Annotated review tab](http://127.0.0.1:8768/examples/#review), choose **Open SGF** to read a local file or select an **Example SGF**. Files stay in the browser. A failed import leaves the current position open.
+In the [Annotated review tab](http://127.0.0.1:8768/examples/#review), choose **Open SGF** to read a local file or select an **Example SGF**. **Save SGF** downloads the whole document, including every variation, regardless of the selected move. Files stay in the browser.
+
+An untouched file downloads byte for byte. Adding a variation preserves the existing SGF properties, including ones the board cannot display. Edited files are formatted again as UTF-8; if the file declared another encoding, the export updates that declaration. A malformed upload leaves the current document open. If the document parses but cannot be replayed, the review shows why and still lets you save it.
 
 ```js
-import { importSgf } from './src/sgf.mjs';
+import { parseSgf, replaySgf } from './src/sgf.mjs';
 
-const game = importSgf(new Uint8Array(await file.arrayBuffer()));
+const record = parseSgf(new Uint8Array(await file.arrayBuffer()));
+const bytes = record.toBytes(); // works even when strict replay is unavailable
+const game = replaySgf(record);
 const { state, marks, comment } = game.getNode();
 board.render({
   size: state.size,
@@ -67,7 +71,7 @@ board.render({
 commentElement.textContent = comment ?? '';
 ```
 
-`importSgf` also accepts decoded text. It opens one Go game on a 9×9, 13×13, or 19×19 board, including setup stones, passes, variations, comments, and point marks. Use the game cursor to review other nodes. Replay uses Goban’s strict rules, so some teaching records are rejected. Unsupported properties are ignored. Export is not implemented. See the [public-file compatibility checks](SGF-CORPUS.md).
+`parseSgf` accepts bytes or decoded text. It retains collections, empty nodes, and properties the game does not interpret. For byte input it uses a BOM or the first root’s encoding declaration when present; otherwise it tries UTF-8, then Windows-1252. `replaySgf` supports one 9×9, 13×13, or 19×19 Go game and uses Goban’s strict rules. If it cannot project the record, it throws `SgfReplayError` without changing the document. `importSgf` remains shorthand for parsing and replaying in one call. See the [public-file compatibility checks](SGF-CORPUS.md).
 
 ### Local game rules and review
 
@@ -101,7 +105,7 @@ With the example server running:
 
 ```sh
 playwright-cli -s=goban open --browser=chrome
-for check in browser background hover touch examples example-tabs review sgf-browser phone scales resolution; do
+for check in browser background hover touch examples example-tabs review sgf-browser sgf-roundtrip-browser phone scales resolution; do
   playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
 done
 npx --yes --package typescript@5.9.3 tsc --project tsconfig.json
