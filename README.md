@@ -10,10 +10,12 @@ From this directory:
 python3 -m http.server 8768 --bind 127.0.0.1
 ```
 
-- [Two-player game](http://127.0.0.1:8768/examples/two-player.html): click, tap, or use the arrow keys and Enter to play. Select **New game** to reset the board or use **Background** to switch between charcoal, warm off-white, and transparent without resetting. Turn on **Stone sound** to hear legal placements. The clip is take 1 from [GoStoneSounds by billhails2](https://freesound.org/people/billhails2/sounds/588317/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
-- [Annotated review](http://127.0.0.1:8768/examples/review.html): step through moves or click a numbered stone in the move graph. Alternative lines split into separate rows. Use **Add variation** to try a move without losing the original line.
-- [Size comparison](http://127.0.0.1:8768/examples/scales.html): compare the same 19×19 position at 180, 300, 480, and 700 CSS pixels. The wider boards shrink to fit narrow screens.
-- [Background comparison](http://127.0.0.1:8768/examples/backgrounds.html): compare fine-grain charcoal and off-white with a transparent board on the page’s own texture. Use [Larger boards](http://127.0.0.1:8768/examples/backgrounds.html?view=large) for an 820 px desktop view.
+Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in the sidebar. Switching tabs keeps each demo’s state.
+
+- [Two-player game](http://127.0.0.1:8768/examples/#play): click, tap, or use the arrow keys and Enter to play. Select **New game** to reset the board or use **Background** to switch between charcoal, warm off-white, and transparent without resetting. Turn on **Stone sound** to hear legal placements. The clip is take 1 from [GoStoneSounds by billhails2](https://freesound.org/people/billhails2/sounds/588317/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)).
+- [Annotated review](http://127.0.0.1:8768/examples/#review): step through moves or click a numbered stone in the move graph. Alternative lines split into separate rows. Use **Add variation** to try a move without losing the original line.
+- [Size comparison](http://127.0.0.1:8768/examples/#scales): compare the same 19×19 position at 180, 300, 480, and 700 CSS pixels. The wider boards shrink to fit narrow screens.
+- [Background comparison](http://127.0.0.1:8768/examples/#backgrounds): compare fine-grain charcoal and off-white with a transparent board on the page’s own texture. Use **Larger boards** for an 820 px desktop view.
 
 ## API
 
@@ -48,7 +50,7 @@ Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and na
 
 ### Open an SGF
 
-In the [review demo](http://127.0.0.1:8768/examples/review.html), choose **Open SGF** to read a local file or select an **Example SGF**. Files stay in the browser. A failed import leaves the current position open.
+In the [Annotated review tab](http://127.0.0.1:8768/examples/#review), choose **Open SGF** to read a local file or select an **Example SGF**. Files stay in the browser. A failed import leaves the current position open.
 
 ```js
 import { importSgf } from './src/sgf.mjs';
@@ -99,7 +101,7 @@ With the example server running:
 
 ```sh
 playwright-cli -s=goban open --browser=chrome
-for check in browser background hover touch examples review sgf-browser phone scales resolution; do
+for check in browser background hover touch examples example-tabs review sgf-browser phone scales resolution; do
   playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
 done
 npx --yes --package typescript@5.9.3 tsc --project tsconfig.json

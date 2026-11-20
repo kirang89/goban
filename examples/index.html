@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Examples</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./gallery.css">
+</head>
+<body class="gallery">
+  <aside class="gallery-sidebar">
+    <h1 class="logo"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Goban</h1>
+    <div class="gallery-caption eyebrow" id="examples-label">Examples</div>
+    <div class="gallery-tabs" role="tablist" aria-labelledby="examples-label" aria-orientation="vertical">
+      <button type="button" role="tab" id="tab-play" aria-selected="true" aria-controls="demo-play">Two-player game</button>
+      <button type="button" role="tab" id="tab-review" aria-selected="false" aria-controls="demo-review" tabindex="-1">Annotated review</button>
+      <button type="button" role="tab" id="tab-scales" aria-selected="false" aria-controls="demo-scales" tabindex="-1">Size comparison</button>
+      <button type="button" role="tab" id="tab-backgrounds" aria-selected="false" aria-controls="demo-backgrounds" tabindex="-1">Background comparison</button>
+    </div>
+  </aside>
+  <main class="gallery-content">
+    <section role="tabpanel" id="demo-play" aria-labelledby="tab-play">
+      <iframe title="Two-player game" src="./two-player.html"></iframe>
+    </section>
+    <section role="tabpanel" id="demo-review" aria-labelledby="tab-review" hidden>
+      <iframe title="Annotated review" data-src="./review.html"></iframe>
+    </section>
+    <section role="tabpanel" id="demo-scales" aria-labelledby="tab-scales" hidden>
+      <iframe title="Size comparison" data-src="./scales.html"></iframe>
+    </section>
+    <section role="tabpanel" id="demo-backgrounds" aria-labelledby="tab-backgrounds" hidden>
+      <iframe title="Background comparison" data-src="./backgrounds.html"></iframe>
+    </section>
+  </main>
+  <script type="module" src="./gallery.mjs"></script>
+</body>
+</html>

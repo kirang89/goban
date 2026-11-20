@@ -1,0 +1,32 @@
+await page.goto('http://127.0.0.1:8768/examples/');
+const tabs = page.getByRole('tablist', { name: 'Examples' });
+const play = tabs.getByRole('tab', { name: 'Two-player game' });
+await play.waitFor({ timeout: 3000 });
+if (await play.getAttribute('aria-selected') !== 'true') throw new Error('Two-player game should open first');
+const demo = name => page.getByRole('tabpanel', { name }).frameLocator('iframe');
+const game = demo('Two-player game');
+await game.getByRole('button', { name: 'New game' }).waitFor();
+const board = game.getByRole('application');
+await board.press('Enter');
+await game.getByText('White to play', { exact: true }).waitFor();
+
+await tabs.getByRole('tab', { name: 'Annotated review' }).click();
+await demo('Annotated review').getByRole('button', { name: 'Open SGF' }).waitFor();
+if (await page.getByRole('tabpanel').count() !== 1) throw new Error('Only the selected demo should be visible');
+await tabs.getByRole('tab', { name: 'Size comparison' }).click();
+await demo('Size comparison').getByText('700 px', { exact: true }).waitFor();
+await tabs.getByRole('tab', { name: 'Background comparison' }).click();
+await demo('Background comparison').getByText('Transparent', { exact: true }).waitFor();
+await play.click();
+await game.getByText('White to play', { exact: true }).waitFor();
+
+await play.press('ArrowDown');
+await page.getByRole('tabpanel', { name: 'Annotated review' }).waitFor();
+await page.goto('http://127.0.0.1:8768/examples/#backgrounds');
+await demo('Background comparison').getByText('Transparent', { exact: true }).waitFor();
+await page.setViewportSize({ width: 375, height: 800 });
+const backgrounds = tabs.getByRole('tab', { name: 'Background comparison' });
+await backgrounds.press('ArrowRight');
+await page.getByRole('tabpanel', { name: 'Two-player game' }).waitFor();
+await game.getByText('White to play', { exact: true }).waitFor();
+return 'All four example tabs open, switching preserves the game, and keyboard and direct links work on desktop and phone';
