@@ -45,13 +45,17 @@ Verify with `node --test test/tree.test.mjs` and the browser review check (`test
 
 The SGF document owns the full tree, including properties replay does not use. The review demo downloads untouched input bytes as-is and saves new variations without dropping existing properties. A replay failure does not prevent saving. See the [corpus check](SGF-CORPUS.md) and `test/sgf-roundtrip-browser.js`.
 
+## Task 4: Edit move comments
+
+Review can add or edit a comment on any move, including moves in variations. The browser check saves and reopens both edits and checks that other SGF data stays the same.
+
 ## Next tasks
 
-1. **Position-only SGF export.** Export a setup diagram of the current position with its marks and comment. Keep it separate from whole-record save.
-2. **Annotations and edit history.** Add a typed command to edit a node’s comment and marks. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
+**Marks, labels, and edit history.** Add mark and label editing next. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
 
 ## Deferred
 
+- Position-only SGF export. Export the current position as a setup diagram with its marks and comment, separate from whole-record save.
 - Partial-board rendering. Keep all state and points in full-board coordinates so a crop can be added without changing the game API.
 - Engine requests and KataGo integration. For now, give agents the same serializable snapshot as any other caller, with no DOM dependency.
 - Territory and final scores. Define the ruleset, komi, and dead-stone input before publishing a scoring API.

@@ -95,6 +95,21 @@ test('distinguishes invalid syntax from a valid document with illegal moves', ()
   assert.deepEqual(parseSgf(document.toBytes()).nodes, document.nodes);
 });
 
+test('adds and edits comments on different variations without changing other properties', () => {
+  const source = '(;SZ[9]PB[Black];B[aa](;W[bb]XX[one][two])(;W[cc]C[Old]LB[cc:A]))';
+  const document = parseSgf(new TextEncoder().encode(source));
+  const changed = document.withComment(2, 'Add ] and \\ here\nNext line').withComment(3, 'New');
+  const reopened = parseSgf(changed.toBytes());
+  assert.deepEqual(reopened.nodes, parseSgf(String.raw`(;SZ[9]PB[Black];B[aa](;W[bb]XX[one][two]C[Add \] and \\ here
+Next line])(;W[cc]C[New]LB[cc:A]))`).nodes);
+  const game = replaySgf(reopened);
+  assert.equal(game.goTo(2).comment, 'Add ] and \\ here\nNext line');
+  assert.equal(game.goTo(3).comment, 'New');
+  assert.equal(replaySgf(document).goTo(3).comment, 'Old');
+  assert.equal(document.withComment(3, 'Old'), document);
+  assert.throws(() => document.withComment(99, 'Unknown'), RangeError);
+});
+
 test('reports a malformed or illegal record with useful context', () => {
   for (const source of ['(;SZ[9];B[aa];W[aa])', '(;SZ[9]C[missing)', '(;SZ[11])', '(;SZ[9](;B[aa]);B[ba])', '(;SZ[9])(;SZ[9])']) {
     assert.throws(() => importSgf(source), SgfError);

@@ -52,6 +52,8 @@ Types are in [`src/index.d.mts`](src/index.d.mts). Go rules, SGF parsing, and na
 
 In the [Annotated review tab](http://127.0.0.1:8768/examples/#review), choose **Open SGF** to read a local file or select an **Example SGF**. **Save SGF** downloads the whole document, including every variation, regardless of the selected move. Files stay in the browser.
 
+Select any move on any branch, then choose **Add comment** or **Edit comment** under Position notes. **Save comment** updates the review; **Save SGF** downloads the updated record. **Cancel** discards the draft.
+
 An untouched file downloads byte for byte. Adding a variation preserves the existing SGF properties, including ones the board cannot display. Edited files are formatted again as UTF-8; if the file declared another encoding, the export updates that declaration. A malformed upload leaves the current document open. If the document parses but cannot be replayed, the review shows why and still lets you save it.
 
 ```js
@@ -105,7 +107,7 @@ With the example server running:
 
 ```sh
 playwright-cli -s=goban open --browser=chrome
-for check in browser background hover touch examples example-tabs review sgf-browser sgf-roundtrip-browser phone scales resolution; do
+for check in browser background hover touch examples example-tabs review sgf-browser sgf-roundtrip-browser sgf-comments-browser phone scales resolution; do
   playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
 done
 npx --yes --package typescript@5.9.3 tsc --project tsconfig.json

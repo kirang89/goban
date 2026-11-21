@@ -92,7 +92,7 @@ function freezeNode(parentId, properties) {
 
 /** @param {SgfNode[]} nodes @param {Uint8Array} [original] @returns {SgfDocument} */
 function makeDocument(nodes, original) {
-  return Object.freeze({
+  const document = Object.freeze({
     nodes: Object.freeze(nodes),
     toBytes() {
       return original ? original.slice() : serializeUtf8(nodes);
@@ -113,7 +113,24 @@ function makeDocument(nodes, original) {
       }
       return makeDocument([...nodes, freezeNode(parentId, [{ name, values: [value] }])]);
     },
+    /** @param {number} id @param {string} text */
+    withComment(id, text) {
+      const node = nodes[id];
+      if (!Number.isInteger(id) || !node) throw new RangeError(`Unknown SGF node: ${id}`);
+      const index = node.properties.findIndex(property => property.name === 'C');
+      const current = node.properties[index];
+      if (text === (propertyValue(node.properties, 'C') ?? '')) return document;
+      const value = text.replace(/[\\\]]/g, '\\$&');
+      if (value.length >= MAX_VALUE) throw new SgfError('comment value is too large', id);
+      const properties = [...node.properties];
+      if (current) properties[index] = { name: 'C', values: [value, ...current.values.slice(1)] };
+      else properties.push({ name: 'C', values: [value] });
+      const updated = [...nodes];
+      updated[id] = freezeNode(node.parentId, properties);
+      return makeDocument(updated);
+    },
   });
+  return document;
 }
 
 /** @param {readonly SgfNode[]} nodes */

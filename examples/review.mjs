@@ -1,37 +1,16 @@
 import { createBoard } from '../src/index.mjs';
-import { createGame, IllegalMoveError } from '../src/game.mjs';
+import { IllegalMoveError } from '../src/game.mjs';
 import { MAX_SGF_NODES, parseSgf, replaySgf, SgfError, SgfReplayError } from '../src/sgf.mjs';
 import { renderMoveTree } from './move-tree.mjs';
 
-let game;
-let root;
-let fork;
-let labels;
+let record = parseSgf('(;FF[4]GM[1]SZ[9];B[cc];W[gg];B[gc];W[cg](;B[dc];W[fg];B[dd])(;B[dd];W[ed];B[de]))');
+let recordName = 'review-study.sgf';
+let game = replaySgf(record);
+let root = game.getNode().id;
+let fork = 4;
+const { children: [main, cut] } = game.goTo(fork);
+let labels = new Map([[main, 'Main line'], [cut, 'Sharp cut']]);
 let loadToken = 0;
-let record = null;
-let recordName = '';
-
-function createSeededGame() {
-  const seeded = createGame({ size: 9 });
-  const seededLabels = new Map();
-  const seededRoot = seeded.getNode().id;
-  for (const [x, y] of [[2, 2], [6, 6], [6, 2], [2, 6]]) seeded.play({ x, y });
-  const seededFork = seeded.getNode().id;
-  for (const [name, line] of [
-    ['Main line', [[3, 2], [5, 6], [3, 3]]],
-    ['Sharp cut', [[3, 3], [4, 3], [3, 4]]],
-  ]) {
-    seeded.goTo(seededFork);
-    for (const [index, [x, y]] of line.entries()) {
-      seeded.play({ x, y });
-      if (index === 0) seededLabels.set(seeded.getNode().id, name);
-    }
-  }
-  seeded.goTo(seededFork);
-  return { game: seeded, root: seededRoot, fork: seededFork, labels: seededLabels };
-}
-
-({ game, root, fork, labels } = createSeededGame());
 
 const status = document.querySelector('#status');
 const jump = document.querySelector('#jump');
@@ -44,6 +23,10 @@ const sgfFile = document.querySelector('#sgf-file');
 const saveSgf = document.querySelector('#save-sgf');
 const exampleSgf = document.querySelector('#example-sgf');
 const comment = document.querySelector('#comment');
+const editComment = document.querySelector('#edit-comment');
+const commentDialog = document.querySelector('#comment-dialog');
+const commentText = document.querySelector('#comment-text');
+const commentError = document.querySelector('#comment-error');
 let adding = false;
 
 const board = await createBoard(document.querySelector('#board'), {
@@ -62,7 +45,7 @@ const board = await createBoard(document.querySelector('#board'), {
     adding = false;
     const node = game.getNode();
     const existing = parent.children.includes(node.id);
-    if (!existing && record) record = record.withMove(parent.id, node.state.lastMove);
+    if (!existing) record = record.withMove(parent.id, node.state.lastMove);
     status.textContent = existing ? 'Opened existing continuation.' : 'Variation added.';
     render();
   },
@@ -73,6 +56,37 @@ next.addEventListener('click', () => navigate(() => game.next()));
 jump.addEventListener('change', () => navigate(() => game.goTo(Number(jump.value))));
 openSgf.addEventListener('click', () => sgfFile.click());
 saveSgf.addEventListener('click', downloadSgf);
+editComment.addEventListener('click', () => {
+  const node = game.getNode();
+  adding = false;
+  render();
+  document.querySelector('#comment-title').textContent = editComment.textContent;
+  document.querySelector('#comment-target').textContent = `Move ${node.state.moveNumber} · ${moveLabel(node)}`;
+  commentText.value = node.comment ?? '';
+  commentError.textContent = '';
+  commentDialog.showModal();
+});
+document.querySelector('#cancel-comment').addEventListener('click', () => commentDialog.close());
+document.querySelector('#comment-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const { id } = game.getNode();
+  try {
+    const updated = record.withComment(id, commentText.value);
+    if (updated !== record) {
+      // Rebuild the replay from the edited SGF; node indices and the cursor stay the same.
+      const replay = replaySgf(updated);
+      replay.goTo(id);
+      record = updated;
+      game = replay;
+      status.textContent = 'Comment updated. Use Save SGF to download your changes.';
+      render();
+    }
+    commentDialog.close();
+  } catch (error) {
+    if (!(error instanceof SgfError)) throw error;
+    commentError.textContent = error.message;
+  }
+});
 sgfFile.addEventListener('change', async () => {
   const file = sgfFile.files?.[0];
   sgfFile.value = '';
@@ -98,7 +112,7 @@ addVariation.addEventListener('click', () => {
   if (adding) document.querySelector('#board canvas').focus();
 });
 window.addEventListener('keydown', event => {
-  if (event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)) return;
+  if (commentDialog.open || event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)) return;
   if (event.key === 'ArrowLeft') previous.click();
   if (event.key === 'ArrowRight') next.click();
 });
@@ -131,6 +145,7 @@ async function loadSgf(name, read, filename = name) {
     if (!(error instanceof SgfReplayError)) throw error;
     status.textContent = `Opened ${name}. Cannot replay: ${error.message}. You can still save the file.`;
   }
+  if (commentDialog.open) commentDialog.close();
   record = parsed;
   recordName = filename;
   game = replay ?? null;
@@ -142,7 +157,6 @@ async function loadSgf(name, read, filename = name) {
 }
 
 function downloadSgf() {
-  if (!record) return;
   let bytes;
   try {
     bytes = record.toBytes();
@@ -188,9 +202,9 @@ function branchLabel(node) {
 }
 
 function render() {
-  saveSgf.disabled = !record;
+  saveSgf.disabled = false;
   jump.disabled = !game;
-  addVariation.disabled = !game || (record?.nodes.length ?? 0) >= MAX_SGF_NODES;
+  addVariation.disabled = !game || record.nodes.length >= MAX_SGF_NODES;
   if (!game) {
     document.querySelector('.board-wrap').hidden = true;
     document.querySelector('#position-notes').hidden = true;
@@ -217,6 +231,8 @@ function render() {
   });
   document.querySelector('#frame-label').textContent = `Move ${moveNumber} · ${node.id === fork ? 'fork' : moveLabel(node)}`;
   comment.textContent = node.comment ?? '';
+  comment.hidden = !node.comment;
+  editComment.textContent = node.comment ? 'Edit comment' : 'Add comment';
   document.querySelector('#move').textContent = moveNumber;
   document.querySelector('#branch-name').textContent = node.id === fork ? 'Fork' : branchLabel(node);
   document.querySelector('#mode').textContent = adding ? 'Adding a variation' : 'Read-only review';

@@ -28,6 +28,8 @@ export interface SgfDocument {
   toBytes(): Uint8Array;
   /** Return a new document with a move appended as the parent's last continuation. */
   withMove(parentId: number, move: LastMove): SgfDocument;
+  /** Return a new document with the comment set on one node. */
+  withComment(id: number, text: string): SgfDocument;
 }
 
 export const MAX_SGF_NODES: number;
