@@ -1,7 +1,7 @@
 import { createBoard } from '../src/index.mjs';
 import { IllegalMoveError } from '../src/game.mjs';
 import { MAX_SGF_NODES, parseSgf, replaySgf, SgfError, SgfReplayError } from '../src/sgf.mjs';
-import { renderMoveTree } from './move-tree.mjs';
+import { markMoveTree, renderMoveTree } from './move-tree.mjs';
 
 let record = parseSgf('(;FF[4]GM[1]SZ[9];B[cc];W[gg];B[gc];W[cg](;B[dc];W[fg];B[dd])(;B[dd];W[ed];B[de]))');
 let recordName = 'review-study.sgf';
@@ -11,6 +11,9 @@ let fork = 4;
 const { children: [main, cut] } = game.goTo(fork);
 let labels = new Map([[main, 'Main line'], [cut, 'Sharp cut']]);
 let loadToken = 0;
+// The game the move tree and jump list were last drawn for. Loading a file or
+// editing a comment replaces the game; adding a variation clears this.
+let drawnGame = null;
 
 const status = document.querySelector('#status');
 const jump = document.querySelector('#jump');
@@ -45,7 +48,10 @@ const board = await createBoard(document.querySelector('#board'), {
     adding = false;
     const node = game.getNode();
     const existing = parent.children.includes(node.id);
-    if (!existing) record = record.withMove(parent.id, node.state.lastMove);
+    if (!existing) {
+      record = record.withMove(parent.id, node.state.lastMove);
+      drawnGame = null;
+    }
     status.textContent = existing ? 'Opened existing continuation.' : 'Variation added.';
     render();
   },
@@ -215,6 +221,7 @@ function render() {
     next.disabled = true;
     tree.replaceChildren();
     jump.replaceChildren();
+    drawnGame = null;
     return;
   }
   document.querySelector('.board-wrap').hidden = false;
@@ -241,19 +248,25 @@ function render() {
   addVariation.setAttribute('aria-pressed', String(adding));
   addVariation.classList.toggle('active', adding);
 
-  renderMoveTree(tree, game, root, nodeLabel, id => navigate(() => game.goTo(id)));
-
-  jump.replaceChildren();
-  const pending = [{ id: root, depth: 0 }];
-  while (pending.length) {
-    const { id, depth } = pending.pop();
-    const entry = game.getNode(id);
-    jump.add(new Option(`${'  '.repeat(depth)}${nodeLabel(entry)}`, String(id)));
-    // Indent per variation, not per move: on a long main line, per-move indents
-    // grow every label with the move number and make each render quadratic.
-    for (let i = entry.children.length - 1; i >= 0; i--) {
-      pending.push({ id: entry.children[i], depth: i === 0 ? depth : depth + 1 });
+  if (drawnGame === game) {
+    // Only the cursor moved: rebuilding every node would make each step cost
+    // time in proportion to the length of the game.
+    markMoveTree(tree, game);
+  } else {
+    renderMoveTree(tree, game, root, nodeLabel, id => navigate(() => game.goTo(id)));
+    jump.replaceChildren();
+    const pending = [{ id: root, depth: 0 }];
+    while (pending.length) {
+      const { id, depth } = pending.pop();
+      const entry = game.getNode(id);
+      jump.add(new Option(`${'  '.repeat(depth)}${nodeLabel(entry)}`, String(id)));
+      // Indent per variation, not per move: on a long main line, per-move indents
+      // grow every label with the move number and make each render quadratic.
+      for (let i = entry.children.length - 1; i >= 0; i--) {
+        pending.push({ id: entry.children[i], depth: i === 0 ? depth : depth + 1 });
+      }
     }
+    drawnGame = game;
   }
   jump.value = String(node.id);
 }
