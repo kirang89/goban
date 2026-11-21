@@ -4,6 +4,7 @@ moreLeanArgs = ["-DwarningAsError=true"]
 
 [[lean_lib]]
 name = "GobanRef"
+globs = ["GobanRef.*"]
 
 [[lean_exe]]
 name = "goban-ref"
