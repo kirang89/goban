@@ -171,8 +171,9 @@ export async function createView(canvas, coordinates, redraw) {
       const step = spacing(size);
       const px = (event.clientX - rect.left) * width / rect.width - centerX;
       const py = (event.clientY - rect.top) * height / rect.height - centerY;
-      // Smaller boards space out the grid, not the wooden margin around it.
-      const limit = middle * step + pitch / 2;
+      // Each edge point owns half a space past the edge line, like interior points.
+      // Smaller boards space out the grid, so their edge stones reach further out.
+      const limit = (middle + 0.5) * step;
       if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
       return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
