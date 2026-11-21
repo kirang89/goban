@@ -4,11 +4,7 @@ A dependency-free browser renderer for a straight, wood-grain Go board with slat
 
 ## Try it
 
-From this directory:
-
-```sh
-python3 -m http.server 8768 --bind 127.0.0.1
-```
+From the repo root, run `just serve` to start the local server. If you don't have `just`, run `python3 -m http.server 8768 --bind 127.0.0.1` instead.
 
 Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in the sidebar. Switching tabs keeps each demo’s state.
 
@@ -103,18 +99,19 @@ See [rendering benchmarks](BENCHMARK.md) for measured draw times, artwork size, 
 
 ## Checks
 
-With the example server running:
+Run `just` to list recipes. Run `just check` for Lean, TypeScript, and Node tests. Put the Lean version pinned in `verify/lean-toolchain` on your PATH first. For TypeScript alone, use `just typecheck`.
+
+For browser checks, leave `just serve` running in a separate terminal. With Chrome and `playwright-cli` installed, run:
 
 ```sh
-playwright-cli -s=goban open --browser=chrome
-for check in browser background hover touch examples example-tabs review sgf-browser sgf-roundtrip-browser sgf-comments-browser phone scales resolution; do
-  playwright-cli -s=goban run-code "async page => { $(<test/$check.js) }"
-done
-npx --yes --package typescript@5.9.3 tsc --project tsconfig.json
+just browser-open
+just browser-test                         # Run the full suite
+just browser-test sgf-comments-browser    # Or run one check
+just browser-close
 ```
 
 ### Simulate a phone
 
 Open the two-player game in Chrome DevTools and toggle the device toolbar. Set the viewport to **390 × 844**, use **3× DPR** and touch input, then try portrait and landscape. In the Performance and Network panels, set **4× CPU slowdown** and a throttled network with cache disabled for a cold reload.
 
-The `phone` check above automates this with touch placement, rotation, and reset. It uses 150 ms latency and 1.6 Mbps download throughput. Chrome emulation does not reproduce a phone’s GPU, thermal limits, or iOS Safari; check those on a real device.
+`just browser-test phone` automates this with touch placement, rotation, and reset. It uses 150 ms latency and 1.6 Mbps download throughput. Chrome emulation does not reproduce a phone’s GPU, thermal limits, or iOS Safari; check those on a real device.
