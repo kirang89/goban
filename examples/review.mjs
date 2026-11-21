@@ -249,7 +249,11 @@ function render() {
     const { id, depth } = pending.pop();
     const entry = game.getNode(id);
     jump.add(new Option(`${'  '.repeat(depth)}${nodeLabel(entry)}`, String(id)));
-    for (const child of [...entry.children].reverse()) pending.push({ id: child, depth: depth + 1 });
+    // Indent per variation, not per move: on a long main line, per-move indents
+    // grow every label with the move number and make each render quadratic.
+    for (let i = entry.children.length - 1; i >= 0; i--) {
+      pending.push({ id: entry.children[i], depth: i === 0 ? depth : depth + 1 });
+    }
   }
   jump.value = String(node.id);
 }
