@@ -9,6 +9,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.22.2'
+      - name: Install just
+        shell: bash
+        run: |
+          version=1.59.0
+          archive="$RUNNER_TEMP/just.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/casey/just/releases/download/$version/just-$version-x86_64-unknown-linux-musl.tar.gz" \
+            --output "$archive"
+          echo "409044617b6f06517c1035e55ca38c8c856ff8b650e41bc2aa1ef82d5903a23e  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/just-bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/just-bin" just
+          echo "$RUNNER_TEMP/just-bin" >> "$GITHUB_PATH"
       - name: Install the pinned Lean release
         run: |
           set -o pipefail
@@ -18,12 +33,5 @@ jobs:
             "https://github.com/leanprover/lean4/releases/download/v${version}/lean-${version}-linux.tar.zst" |
             tar --zstd --strip-components=1 -xf - -C "$RUNNER_TEMP/lean"
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
-      - name: Check Lean proofs and examples
-        working-directory: verify
-        run: |
-          lake build GobanRef
-          lake env lean -DwarningAsError=true Test/Acceptance.lean
-      - name: Check types and compare rules
-        run: |
-          npx --yes --package typescript@5.9.3 tsc -p tsconfig.json
-          node --test test/*.test.mjs
+      - name: Run just check
+        run: just check

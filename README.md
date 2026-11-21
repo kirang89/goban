@@ -99,7 +99,7 @@ See [rendering benchmarks](BENCHMARK.md) for measured draw times, artwork size, 
 
 ## Checks
 
-Run `just` to list recipes. Run `just check` for Lean, TypeScript, and Node tests. Put the Lean version pinned in `verify/lean-toolchain` on your PATH first. For TypeScript alone, use `just typecheck`.
+Run `just` to list recipes. Run `just check` for Lean, TypeScript, and Node tests. The [GitHub workflow](.github/workflows/verify.yml) runs that same command on pushes and pull requests. Put the Lean version pinned in `verify/lean-toolchain` on your PATH first. For TypeScript alone, use `just typecheck`.
 
 For browser checks, leave `just serve` running in a separate terminal. With Chrome and `playwright-cli` installed, run:
 
