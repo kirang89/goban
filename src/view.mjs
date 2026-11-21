@@ -303,6 +303,10 @@ function drawSlab(ctx, wood, palette, grain) {
     ctx.clearRect(0, 0, width, height);
   }
   ctx.save();
+  // High-quality resampling of the large wood image costs 30-250 ms of raster
+  // work per redraw at 2-3x; medium is visually indistinguishable here.
+  // Stones keep the context's high quality: restore() undoes this.
+  ctx.imageSmoothingQuality = 'medium';
   ctx.shadowColor = palette.shadow;
   const scale = ctx.canvas.width / width;
   ctx.shadowBlur = 22 * scale;
