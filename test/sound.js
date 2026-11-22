@@ -1,0 +1,51 @@
+// Stone sound: a switch in the board's own controls, off until turned on, heard for every stone placed.
+await page.goto('http://127.0.0.1:8768/test/fixture.html');
+// Run in the page itself, so audio playback can be counted (some drivers evaluate in an isolated world).
+const inPage = code => page.evaluate(code => {
+  const script = document.createElement('script');
+  script.type = 'module';
+  script.textContent = code;
+  document.documentElement.append(script);
+  script.remove();
+}, code);
+await inPage(`
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    document.documentElement.dataset.plays = String(Number(document.documentElement.dataset.plays ?? 0) + 1);
+    return play.call(this).catch(() => {});
+  };
+  const { createBoard } = await import('../src/index.mjs');
+  window.board = await createBoard(document.querySelector('main'), { size: 9 });
+  document.documentElement.dataset.ready = '1';`);
+await page.waitForFunction(() => document.documentElement.dataset.ready === '1');
+const plays = () => page.evaluate(() => Number(document.documentElement.dataset.plays ?? 0));
+const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/stone-placement.wav')));
+const sound = page.getByRole('switch', { name: 'Stone sound' });
+const surface = page.getByRole('application');
+const box = await surface.boundingBox();
+const click = (fx, fy) => surface.click({ position: { x: box.width * fx, y: box.height * fy } });
+try {
+  if (await sound.isChecked()) throw new Error('Stone sound should start off');
+  await click(0.5, 0.5);
+  if (await plays() !== 0 || await loaded()) throw new Error('Sound played or loaded while switched off');
+  await sound.check();
+  await page.waitForTimeout(300);
+  await click(0.6, 0.5);
+  if (await plays() !== 1) throw new Error('A stone played by a person was silent');
+  await click(0.6, 0.5);
+  if (await plays() !== 1) throw new Error('A refused move made a sound');
+  // A move made by code is heard too.
+  await inPage(`window.board.act({ type: 'play', at: { x: 1, y: 1 } });`);
+  await page.waitForTimeout(200);
+  if (await plays() !== 2) throw new Error('A stone played by code was silent');
+  // Navigation and marks aren't placements.
+  await page.getByRole('button', { name: 'Previous move' }).click();
+  await page.getByRole('button', { name: 'Next move' }).click();
+  if (await plays() !== 2) throw new Error('Moving through the game made a sound');
+  await sound.uncheck();
+  await click(0.3, 0.3);
+  if (await plays() !== 2) throw new Error('Sound played after switching it off');
+} finally {
+  await inPage(`window.board.destroy();`);
+}
+return 'Stone sound starts off, loads only when switched on, sounds for every stone placed, and stays silent for refused moves, navigation, and when off';

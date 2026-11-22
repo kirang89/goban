@@ -17,7 +17,7 @@ board.onChange(listener);  // follow every change, by a person or by act
 - **Code** sends actions shaped like the controls: `play`, `pass`, `newGame`, `previous`, `next`, `goTo`, `mark`, `label`, `unmark`, `comment`, `loadSgf`, and `saveSgf`.
   - Every action goes through the same function as the UI, so code can't reach a state a person couldn't, and the board's panels update either way.
   - Rejected actions change nothing and return a reason, such as `occupied`, `ko` or `invalid-sgf`, instead of throwing.
-- **Settings** (`style`, `view`, `coordinates`, `background`, `stats`) change with `configure`, from code or from the board's own Renderer, View, Background, Coordinates, and FPS controls.
+- **Settings** (`style`, `view`, `coordinates`, `background`, `stats`) change with `configure`, from code or from the board's own Renderer, View, Background, Coordinates, and FPS controls. **Stone sound** is a switch for the person at the board only, off by default, with no API.
 
 Actions are plain data, so they map directly onto agent tool schemas and are easy to log, replay, and test. New features add action types, not new methods. Public API changes need approval before they're made.
 
