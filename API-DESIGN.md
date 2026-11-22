@@ -12,7 +12,8 @@ board.act(action);         // do what a control does, through the same code path
 board.onChange(listener);  // follow every change, by a person or by act
 ```
 
-- **People** get legal play, moves and variations with a move tree, marks and labels, comments, and SGF open/save, all as controls beside the board. They move under the board when the container is narrow.
+- **People** get legal play, moves and variations with a move tree, marks and labels, comments, undo and redo of edits, and SGF open/save, all as controls beside the board. They move under the board when the container is narrow.
+- **Undo and redo** belong to the board's controls (buttons, Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y). They reverse record edits, not navigation, keep the last 200 edits, and start afresh with New game or Open SGF. After undo the board shows the edited move, or its surviving parent if the move was removed. `act` refuses undo and redo, but `onChange` reports a person's undo and redo, so agents following the board stay in step.
 - **Code** sends actions shaped like the controls: `play`, `pass`, `newGame`, `previous`, `next`, `goTo`, `mark`, `label`, `unmark`, `comment`, `loadSgf`, and `saveSgf`.
   - Every action goes through the same function as the UI, so code can't reach a state a person couldn't, and the board's panels update either way.
   - Rejected actions change nothing and return a reason, such as `occupied`, `ko` or `invalid-sgf`, instead of throwing.
@@ -53,7 +54,6 @@ The board keeps the record and the game in step:
 
 ## Deferred
 
-- **Undo and redo of edits:** variations already keep every line, and marks and comments can be changed back.
 - **Position-only SGF export:** a setup diagram of the current position.
 - **Board-shaped options:** lines and arrows, dimmed points, and visibility masks (`LN`/`AR`/`DD`/`VW`).
 - **Scoring:** territory and final scores, once a ruleset, komi, and dead-stone input are defined.

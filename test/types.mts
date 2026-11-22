@@ -36,7 +36,11 @@ board.act({ type: 'label', at: { x: 0, y: 0 } });
 board.act({ type: 'mark', at: { x: 0, y: 0 }, kind: 'star' });
 const stop: () => void = board.onChange((event: ChangeEvent) => {
   const source: 'user' | 'api' = event.source;
+  // A person's undo and redo are reported too.
+  if (event.action.type === 'undo' || event.action.type === 'redo') return;
 });
+// @ts-expect-error Undo and redo come from the board's own controls only.
+board.act({ type: 'undo' });
 stop();
 
 const settings = await board.configure({ background: 'light', stats: true });

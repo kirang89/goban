@@ -106,7 +106,15 @@ export async function createBoard(container, {
     button(doc, 'New game', { variant: 'primary', onClick: () => perform({ type: 'newGame', size: /** @type {Size} */ (Number(newSize.value)) }, 'user') }),
     newSize,
   );
-  section(turn, captures, gameRow, message);
+  // Undo and redo reverse edits to the record (moves, marks, comments), not moving around it.
+  const undo = button(doc, 'Undo', { onClick: () => perform({ type: 'undo' }, 'user') });
+  const redo = button(doc, 'Redo', { onClick: () => perform({ type: 'redo' }, 'user') });
+  undo.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
+  redo.setAttribute('aria-keyshortcuts', 'Control+Shift+Z Meta+Shift+Z Control+Y');
+  const historyRow = doc.createElement('div');
+  historyRow.className = 'goban-row';
+  historyRow.append(undo, redo);
+  section(turn, captures, gameRow, historyRow, message);
 
   // Tools: play stones, or place and remove marks and labels.
   let tool = 'play';
@@ -321,6 +329,8 @@ export async function createBoard(container, {
     position.textContent = nodeLabel(node);
     previous.disabled = node.parentId === null;
     next.disabled = node.children.length === 0;
+    undo.disabled = !session.canUndo;
+    redo.disabled = !session.canRedo;
     if (drawnGame === session.game && drawnVersion === session.treeVersion) {
       markMoveTree(tree, session.game);
     } else {
@@ -346,7 +356,7 @@ export async function createBoard(container, {
 
   /**
    * The single path for every change: the board's controls and board.act both come here.
-   * @param {Action} action @param {'user'|'api'} source @returns {ActionResult}
+   * @param {Action | { type: 'undo' } | { type: 'redo' }} action @param {'user'|'api'} source @returns {ActionResult}
    */
   function perform(action, source) {
     if (events.signal.aborted) throw new Error('The board has been destroyed.');
@@ -427,9 +437,17 @@ export async function createBoard(container, {
     moveCursor();
   });
   // Left and right step through moves, unless something else, such as the board, uses the key.
+  // Ctrl/⌘+Z undoes and Ctrl/⌘+Shift+Z or Ctrl+Y redoes, except in text fields, which keep their own undo.
   listen(root, 'keydown', event => {
     const target = /** @type {HTMLElement} */ (event.target);
     if (event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+    const key = event.key.toLowerCase();
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && (key === 'z' || (key === 'y' && event.ctrlKey))) {
+      event.preventDefault();
+      const redoing = key === 'y' || event.shiftKey;
+      if (redoing ? session.canRedo : session.canUndo) perform({ type: redoing ? 'redo' : 'undo' }, 'user');
+      return;
+    }
     if (event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); perform({ type: 'previous' }, 'user'); }
     if (event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); perform({ type: 'next' }, 'user'); }
   });
@@ -440,7 +458,13 @@ export async function createBoard(container, {
   draw();
   return {
     getState: () => session.snapshot(),
-    act: action => perform(action, 'api'),
+    act(action) {
+      // Undo and redo belong to the board's own controls; code can't call them.
+      if (action?.type === /** @type {string} */ ('undo') || action?.type === /** @type {string} */ ('redo')) {
+        return Object.freeze({ ok: false, error: 'unknown-action', state: session.snapshot() });
+      }
+      return perform(action, 'api');
+    },
     onChange(listener) {
       if (typeof listener !== 'function') throw new TypeError('onChange needs a function.');
       listeners.add(listener);

@@ -115,3 +115,56 @@ test('labels count A to Z, then on in numbers', () => {
   const all = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((text, x) => ({ at: at(x % 19, 0), kind: 'label', text }));
   assert.equal(nextLabel(all), '1');
 });
+
+test('undo and redo reverse record edits and show the edited move', () => {
+  const session = createSession(9);
+  play(session, 2, 2); play(session, 6, 6);
+  // Undoing a new move removes it and shows where it was played from.
+  let state = session.apply({ type: 'undo' }).state;
+  assert.deepEqual([state.tree.length, state.node.id, state.moveNumber], [2, 1, 1]);
+  // Redo brings it back and shows it.
+  state = session.apply({ type: 'redo' }).state;
+  assert.deepEqual([state.tree.length, state.node.id], [3, 2]);
+  // Marks and comments undo too, one edit at a time.
+  session.apply({ type: 'mark', at: at(6, 6), kind: 'circle' });
+  session.apply({ type: 'comment', text: 'Hm' });
+  assert.equal(session.apply({ type: 'undo' }).state.node.comment, null);
+  assert.deepEqual(session.apply({ type: 'undo' }).state.node.marks, []);
+  assert.equal(session.apply({ type: 'redo' }).state.node.marks.length, 1);
+});
+
+test('navigation is not an edit, and a new edit clears redo', () => {
+  const session = createSession(9);
+  play(session, 2, 2); play(session, 6, 6);
+  session.apply({ type: 'previous' });
+  // Undo reverses the last edit (the move to G3), not the step back.
+  const state = session.apply({ type: 'undo' }).state;
+  assert.deepEqual([state.tree.length, state.node.id], [2, 1]);
+  assert.equal(session.canRedo, true);
+  play(session, 4, 4);
+  assert.equal(session.canRedo, false);
+  assert.equal(session.apply({ type: 'redo' }).error, 'unknown-action');
+  // Replaying an existing continuation and saving an unchanged comment are not edits.
+  session.apply({ type: 'previous' });
+  const before = session.snapshot().tree.length;
+  play(session, 4, 4);
+  session.apply({ type: 'comment', text: '' });
+  assert.equal(session.snapshot().tree.length, before);
+  assert.equal(session.apply({ type: 'undo' }).state.tree.length, before - 1);
+});
+
+test('a new game or an opened file starts a fresh history, which keeps 200 edits', () => {
+  const session = createSession(9);
+  play(session, 2, 2);
+  session.apply({ type: 'newGame' });
+  assert.equal(session.canUndo, false);
+  play(session, 2, 2);
+  session.apply({ type: 'loadSgf', text: '(;GM[1]SZ[9])' });
+  assert.equal(session.canUndo, false);
+  for (let i = 0; i < 205; i++) session.apply({ type: 'comment', text: String(i) });
+  let undone = 0;
+  while (session.canUndo) { session.apply({ type: 'undo' }); undone++; }
+  assert.equal(undone, 200);
+  assert.equal(session.snapshot().node.comment, '4');
+  assert.equal(session.apply({ type: 'undo' }).error, 'unknown-action');
+});
