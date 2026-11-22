@@ -1,5 +1,5 @@
 // The contract between the Board and the renderers that draw it. Internal: not exported from index.mjs.
-import type { Color, Mark, Point, Size, Stone } from '../index.mjs';
+import type { Color, Mark, Point, Size, Stone, View } from '../index.mjs';
 
 /** What sits behind the board. For a transparent board this is the page, sampled by the Board. */
 export type ResolvedBackground = 'dark' | 'light' | 'transparent-on-dark' | 'transparent-on-light';
@@ -35,6 +35,8 @@ export interface Renderer {
 
 export interface RendererOptions {
   coordinates: boolean;
+  /** The realistic renderer's camera. The classic renderer ignores it. */
+  view: View;
   /** The renderer can no longer draw, e.g. after WebGL context loss. The Board falls back to classic. */
   onFailure(error: Error): void;
 }

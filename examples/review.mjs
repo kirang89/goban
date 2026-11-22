@@ -1,4 +1,5 @@
 import { createBoard } from '../src/index.mjs';
+import { addRendererControl, initial } from './renderer-control.mjs';
 import { IllegalMoveError } from '../src/game.mjs';
 import { MAX_SGF_NODES, parseSgf, replaySgf, SgfError, SgfReplayError } from '../src/sgf.mjs';
 import { markMoveTree, renderMoveTree } from './move-tree.mjs';
@@ -35,6 +36,7 @@ let adding = false;
 const board = await createBoard(document.querySelector('#board'), {
   coordinates: true,
   label: 'Review Go board',
+  ...initial,
   onIntersection(point) {
     if (!game || !adding) return;
     const parent = game.getNode();
@@ -123,6 +125,7 @@ window.addEventListener('keydown', event => {
   if (event.key === 'ArrowRight') next.click();
 });
 render();
+addRendererControl(document.querySelector('.review-tools'), [board]);
 
 function navigate(action) {
   action();

@@ -11,6 +11,9 @@
     h1 { margin: 0; font: 400 clamp(32px, 5vw, 56px)/1.1 Georgia, serif; }
     p { margin: 8px 0 12px; color: #5d594f; }
     nav { margin-bottom: 24px; font-size: 14px; }
+    nav, .renderer-control { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .renderer-notice:empty { display: none; }
+    select { min-height: 36px; padding: 0 8px; border: 1px solid #b8b6ae; border-radius: 6px; background: white; font: inherit; }
     nav a { color: inherit; text-underline-offset: 3px; }
     main { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
     main.large { max-width: 820px; margin-inline: auto; grid-template-columns: minmax(0, 1fr); gap: 32px; }
@@ -32,6 +35,7 @@
   <script type="module">
     import { createBoard } from '../src/index.mjs';
     import { frame } from './study.mjs';
+    import { addRendererControl, initial } from './renderer-control.mjs';
 
     if (new URLSearchParams(location.search).get('view') === 'large') {
       document.querySelector('main').classList.add('large');
@@ -40,11 +44,13 @@
       link.textContent = 'Side-by-side view';
     }
 
-    await Promise.all([...document.querySelectorAll('[data-background]')].map(async host => {
+    const boards = await Promise.all([...document.querySelectorAll('[data-background]')].map(async host => {
       const background = host.dataset.background;
-      const board = await createBoard(host, { coordinates: true, background, label: `${background} Go board` });
+      const board = await createBoard(host, { coordinates: true, background, label: `${background} Go board`, ...initial });
       board.render(frame);
+      return board;
     }));
+    addRendererControl(document.querySelector('nav'), boards);
   </script>
 </body>
 </html>

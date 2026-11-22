@@ -12,6 +12,8 @@
     h1 { margin: 0; font: 400 clamp(28px, 4vw, 44px)/1.1 Georgia, serif; }
     p { margin: 6px 0 0; color: #5e5c52; }
     label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+    .controls, .renderer-control { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .renderer-notice:empty { display: none; }
     select { min-height: 40px; padding: 0 8px; border: 1px solid #b8b6ae; border-radius: 6px; background: white; color: inherit; font: inherit; }
     main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
     .small { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; width: min(100%, 504px); }
@@ -26,13 +28,15 @@
       <h1>Board at different sizes</h1>
       <p>One 19×19 position, four display widths.</p>
     </div>
-    <label>Background
-      <select id="background" disabled>
-        <option value="dark">Dark</option>
-        <option value="light">Light</option>
-        <option value="transparent">Transparent</option>
-      </select>
-    </label>
+    <div class="controls">
+      <label>Background
+        <select id="background" disabled>
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="transparent">Transparent</option>
+        </select>
+      </label>
+    </div>
   </header>
   <main>
     <div class="small">
@@ -46,11 +50,13 @@
     import { createBoard } from '../src/index.mjs';
 
     import { frame } from './study.mjs';
+    import { addRendererControl, initial } from './renderer-control.mjs';
 
     const background = document.querySelector('#background');
     const hosts = [...document.querySelectorAll('.board')];
     const boards = await Promise.all(hosts.map(host => createBoard(host, {
       coordinates: true,
+      ...initial,
       label: `19×19 position at ${host.previousElementSibling.textContent}`,
     })));
     function render() {
@@ -59,6 +65,7 @@
     render();
     background.addEventListener('change', render);
     background.disabled = false;
+    addRendererControl(document.querySelector('header .controls'), boards);
   </script>
 </body>
 </html>

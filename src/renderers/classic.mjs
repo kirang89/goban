@@ -5,6 +5,7 @@ import { watchSize } from './watch-size.mjs';
 /** @import { Color, Mark, Point, Size } from '../index.mjs' */
 /** @import { CreateRenderer, Cursor, ResolvedBackground, ResolvedFrame } from './types.d.mts' */
 /** @typedef {{ fill: string|null, ink: string, shadow: string, textShadow: string }} Palette */
+/** @typedef {{ project(size: Size, point: Point): [number, number], spacing(size: Size): number }} MarkLayout */
 
 const slab = { x: 240, y: 104, width: 1320, height: 1336 };
 const margin = 56;
@@ -15,7 +16,7 @@ const centerY = art.origin[1] - slab.y + margin;
 const dark = { fill: '#222322', ink: '#e1ded6', shadow: '#0009', textShadow: '#000c' };
 const light = { fill: '#f7f6f2', ink: '#46423b', shadow: '#30200e44', textShadow: '#30200e44' };
 /** @type {Record<ResolvedBackground, Palette>} */
-const palettes = {
+export const palettes = {
   dark,
   light,
   'transparent-on-dark': { ...dark, fill: null, ink: '#fff' },
@@ -23,6 +24,13 @@ const palettes = {
 };
 
 const pitch = art.axisX[0];
+/** Width over height of the classic board, coordinates margin included. */
+export const aspectRatio = width / height;
+/** Fractions of the frame between the grid's outer lines and the frame's edges, for matching framing. */
+export const gridInset = {
+  left: (centerX - 9 * pitch) / width, right: (width - centerX - 9 * pitch) / width,
+  top: (centerY - 9 * pitch) / height, bottom: (height - centerY - 9 * pitch) / height,
+};
 const maxBackingWidth = 2048;
 
 const loadStones = (/** @type {typeof art.stones} */ sources) => Promise.all([
@@ -76,6 +84,9 @@ function project(size, { x, y }) {
   const middle = (size - 1) / 2;
   return [centerX + (x - middle) * spacing(size), centerY + (y - middle) * spacing(size)];
 }
+
+/** @type {MarkLayout} */
+const classicLayout = { project, spacing };
 
 /** @param {Size} size @param {Point} point @returns {{x: number, y: number, edge: number, seed: number}} */
 function stonePlacement(size, point) {
@@ -185,8 +196,8 @@ export async function createClassicRenderer(container, { coordinates }) {
     if (!cachedFrame) drawStones(ctx, frame);
     const { previewStone, focus } = cursor;
     if (previewStone) drawStone(ctx, size, previewStone, previewStone.color, 0.5);
-    if (lastMove) drawMark(ctx, frame, { at: lastMove, kind: 'circle' });
-    for (const mark of marks) drawMark(ctx, frame, mark);
+    if (lastMove) drawMark(ctx, frame, { at: lastMove, kind: 'circle' }, classicLayout);
+    for (const mark of marks) drawMark(ctx, frame, mark, classicLayout);
     if (focus) {
       const [x, y] = project(size, focus);
       const radius = spacing(size) * 0.43;
@@ -330,8 +341,11 @@ function drawGrid(ctx, size, palette) {
   ctx.restore();
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {Mark} mark */
-function drawMark(ctx, frame, mark) {
+/**
+ * Draws a mark in the layout's units. The realistic renderer reuses this for its mark decals.
+ * @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {Mark} mark @param {MarkLayout} layout
+ */
+export function drawMark(ctx, frame, mark, { project, spacing }) {
   const { at, kind } = mark;
   const color = stoneAt(frame, at);
   const [x, y] = project(frame.size, at);

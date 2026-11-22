@@ -23,6 +23,9 @@
     }
     #board { width: 100%; }
     canvas { border-radius: 6px; }
+    .renderer-control { display: contents; }
+    .renderer-control label { display: inline-flex; align-items: center; gap: 6px; }
+    .renderer-notice:empty { display: none; }
     #controls {
       display: flex;
       align-items: center;
@@ -58,7 +61,7 @@
       background: #fff;
       color: #1e211d;
     }
-    button:focus-visible, select:focus-visible, input:focus-visible, canvas:focus-visible {
+    button:focus-visible, select:focus-visible, input:focus-visible, [role="application"]:focus-visible {
       outline: 2px solid #8a5a24;
       outline-offset: 3px;
     }
@@ -91,6 +94,7 @@
   <script type="module">
     import { createBoard } from '../src/index.mjs';
     import { createGame, IllegalMoveError } from '../src/game.mjs';
+    import { addRendererControl, initial } from './renderer-control.mjs';
 
     const notice = document.querySelector('#notice');
     const reset = document.querySelector('#reset');
@@ -101,6 +105,7 @@
     const board = await createBoard(document.querySelector('#board'), {
       background: background.value,
       coordinates: true,
+      ...initial,
       onIntersection(point) {
         try {
           game.play(point);
@@ -142,6 +147,7 @@
       render();
     });
     render();
+    addRendererControl(document.querySelector('#controls'), [board]);
     reset.disabled = background.disabled = sound.disabled = false;
   </script>
 </body>
