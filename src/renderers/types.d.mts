@@ -37,6 +37,8 @@ export interface RendererOptions {
   coordinates: boolean;
   /** The realistic renderer's camera. The classic renderer ignores it. */
   view: View;
+  /** Show frame rate and sampling progress. Only the realistic renderer has them. */
+  stats: boolean;
   /** The renderer can no longer draw, e.g. after WebGL context loss. The Board falls back to classic. */
   onFailure(error: Error): void;
 }

@@ -39,6 +39,16 @@ const result = await page.evaluate(async () => {
     let rejected = false;
     try { await board.configure({ coordinates: 'yes' }); } catch { rejected = true; }
     if (!rejected || !board.coordinates) return 'configure accepted a non-boolean coordinates value';
+
+    // The frame-rate readout appears only on realistic boards with stats on.
+    await board.configure({ style: 'realistic', view: 'top' });
+    if (host.querySelector('.goban-stats')) return 'Stats showed without being asked for';
+    await board.configure({ stats: true });
+    await new Promise(r => setTimeout(r, 600));
+    if (!/fps|idle/.test(host.querySelector('.goban-stats')?.textContent ?? '')) return 'Stats did not show the frame rate';
+    await board.configure({ style: 'classic' });
+    if (host.querySelector('.goban-stats') || !board.stats) return 'Classic should keep the setting but show no readout';
+    await board.configure({ stats: false });
   } finally {
     board.destroy();
   }

@@ -30,6 +30,8 @@ uniform int uBackground;       // 0 dark, 1 light, 2 transparent
 uniform bool uResetAll;
 uniform int uResetCount;
 uniform vec4 uReset[16];       // pixel rectangles to start again: x0, y0, x1, y1
+uniform int uStride;           // trace one in this many 8x8 blocks this pass, to bound frame time
+uniform int uPhase;            // which of those blocks
 layout(location = 0) out vec4 outAccum;
 layout(location = 1) out vec4 outCoverage;
 
@@ -379,6 +381,15 @@ void main() {
     if (gl_FragCoord.x >= r.x && gl_FragCoord.x <= r.z && gl_FragCoord.y >= r.y && gl_FragCoord.y <= r.w) fresh = true;
   }
   if (fresh) { prev = vec4(0); prevCover = 0.0; }
+  // Skip the blocks outside this pass's share; they keep their current mean. Whole 8x8 blocks
+  // keep neighbouring GPU threads together. Restarted pixels are always traced, so they never
+  // show up empty.
+  ivec2 block = pixel >> 3;
+  if (!fresh && uStride > 1 && (block.x + block.y * 7) % uStride != uPhase) {
+    outAccum = prev;
+    outCoverage = vec4(prevCover, 0.0, 0.0, 1.0);
+    return;
+  }
 
   seed = pcg(uint(pixel.x) * 1973u + uint(pixel.y) * 9277u + uint(uFrame) * 26699u);
   vec2 px = gl_FragCoord.xy + vec2(rnd(), rnd()) - 0.5;
@@ -397,7 +408,6 @@ void main() {
   vec3 c = radiance(ro, dir, 2.0 * uTanHalf / uRes.y, covered);
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
   if (lum > 24.0) c *= 24.0 / lum;
-  // Running means keep half-float buffers precise.
   float n = prev.a + 1.0;
   outAccum = vec4(mix(prev.rgb, c, 1.0 / n), n);
   outCoverage = vec4(mix(prevCover, covered, 1.0 / n), 0.0, 0.0, 1.0);

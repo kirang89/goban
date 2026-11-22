@@ -38,6 +38,8 @@ export interface BoardOptions {
   style?: Style;
   /** Defaults to 'top'. */
   view?: View;
+  /** Shows the realistic style's frame rate and sampling progress in a corner. Defaults to false. */
+  stats?: boolean;
 }
 
 /** Board settings that can change after creation. */
@@ -45,18 +47,21 @@ export interface BoardSettings {
   style: Style;
   view: View;
   coordinates: boolean;
+  /** Frame rate and sampling progress, shown by the realistic style only. */
+  stats: boolean;
 }
 
 export interface Board {
   render(frame: Frame): void;
   /**
-   * Changes any of style, view and coordinates in place, keeping the frame, hover and focus.
+   * Changes any of style, view, coordinates and stats in place, keeping the frame, hover and focus.
    * Resolves to the settings in use: a 'realistic' request falls back to 'classic' without WebGL2.
    */
   configure(changes: Partial<BoardSettings>): Promise<BoardSettings>;
   readonly style: Style;
   readonly view: View;
   readonly coordinates: boolean;
+  readonly stats: boolean;
   destroy(): void;
 }
 

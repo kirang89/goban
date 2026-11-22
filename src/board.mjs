@@ -13,14 +13,15 @@ const directions = {
 
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
 export async function createBoard(container, {
-  coordinates = false, onIntersection, label = 'Go board', background = 'dark', style = 'classic', view = 'top',
+  coordinates = false, onIntersection, label = 'Go board', background = 'dark', style = 'classic', view = 'top', stats = false,
 } = {}) {
   if (container?.nodeType !== 1) throw new TypeError('A board needs an HTML container.');
   if (onIntersection !== undefined && typeof onIntersection !== 'function') {
     throw new TypeError('onIntersection must be a function.');
   }
   coordinates = Boolean(coordinates);
-  checkSettings({ style, view, coordinates });
+  stats = Boolean(stats);
+  checkSettings({ style, view, coordinates, stats });
   const initialFrame = { size: /** @type {const} */ (19), background };
   let frame = readFrame(initialFrame);
   const doc = container.ownerDocument;
@@ -42,7 +43,7 @@ export async function createBoard(container, {
    * @param {BoardSettings} wanted
    * @returns {Promise<{ renderer: Renderer, style: Style, token: object }>}
    */
-  async function mount({ style: wantedStyle, view: wantedView, coordinates: wantedCoordinates }) {
+  async function mount({ style: wantedStyle, view: wantedView, coordinates: wantedCoordinates, stats: wantedStats }) {
     const token = {};
     /** @param {Error} error */
     const onFailure = error => {
@@ -50,7 +51,7 @@ export async function createBoard(container, {
       console.warn('Goban lost the realistic style; switching to classic.', error);
       configure({ style: 'classic' }).catch(failure => console.error('Goban could not switch to classic:', failure));
     };
-    const options = { coordinates: wantedCoordinates, view: wantedView, onFailure };
+    const options = { coordinates: wantedCoordinates, view: wantedView, stats: wantedStats, onFailure };
     if (wantedStyle === 'realistic') {
       try {
         const { createRealisticRenderer } = await import('./renderers/realistic.mjs');
@@ -62,14 +63,14 @@ export async function createBoard(container, {
     return { renderer: await createClassicRenderer(surface, options), style: 'classic', token };
   }
 
-  /** @type {{ renderer: Renderer, style: Style, view: View, coordinates: boolean, token: object }} */
-  const current = { ...(await mount({ style, view, coordinates })), view, coordinates };
+  /** @type {{ renderer: Renderer, style: Style, view: View, coordinates: boolean, stats: boolean, token: object }} */
+  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, stats };
   let switching = Promise.resolve();
   /** @returns {BoardSettings} */
-  const settings = () => ({ style: current.style, view: current.view, coordinates: current.coordinates });
+  const settings = () => ({ style: current.style, view: current.view, coordinates: current.coordinates, stats: current.stats });
 
   /**
-   * Changes any of style, view and coordinates in place. Calls run in order.
+   * Changes any of style, view, coordinates and stats in place. Calls run in order.
    * @param {Partial<BoardSettings>} changes @returns {Promise<BoardSettings>}
    */
   function configure(changes = {}) {
@@ -77,7 +78,8 @@ export async function createBoard(container, {
       if (events.signal.aborted) throw new Error('The board has been destroyed.');
       const wanted = { ...settings(), ...changes };
       checkSettings(wanted);
-      if (wanted.style === current.style && wanted.view === current.view && wanted.coordinates === current.coordinates) {
+      if (wanted.style === current.style && wanted.view === current.view &&
+        wanted.coordinates === current.coordinates && wanted.stats === current.stats) {
         return settings();
       }
       const next = await mount(wanted);
@@ -86,7 +88,7 @@ export async function createBoard(container, {
         throw new Error('The board has been destroyed.');
       }
       current.renderer.destroy();
-      Object.assign(current, next, { view: wanted.view, coordinates: wanted.coordinates });
+      Object.assign(current, next, { view: wanted.view, coordinates: wanted.coordinates, stats: wanted.stats });
       current.renderer.setFrame(resolve(frame), cursor());
       return settings();
     });
@@ -212,6 +214,7 @@ export async function createBoard(container, {
     get style() { return current.style; },
     get view() { return current.view; },
     get coordinates() { return current.coordinates; },
+    get stats() { return current.stats; },
     destroy() {
       events.abort();
       current.renderer.destroy();
@@ -220,9 +223,10 @@ export async function createBoard(container, {
   };
 }
 
-/** @param {{ style?: unknown, view?: unknown, coordinates?: unknown }} settings */
-function checkSettings({ style, view, coordinates }) {
+/** @param {{ style?: unknown, view?: unknown, coordinates?: unknown, stats?: unknown }} settings */
+function checkSettings({ style, view, coordinates, stats }) {
   if (style !== 'classic' && style !== 'realistic') throw new TypeError('Style must be classic or realistic.');
   if (view !== 'top' && view !== 'seated') throw new TypeError('View must be top or seated.');
   if (typeof coordinates !== 'boolean') throw new TypeError('Coordinates must be true or false.');
+  if (typeof stats !== 'boolean') throw new TypeError('Stats must be true or false.');
 }
