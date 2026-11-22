@@ -1,5 +1,6 @@
 await page.goto('http://127.0.0.1:8768/examples/two-player.html');
-const canvas = page.getByRole('application');
+const board = page.getByRole('application');
+const picture = board.locator('canvas');
 const sound = page.getByRole('checkbox', { name: 'Stone sound' });
 await sound.waitFor({ timeout: 3000 });
 if (await sound.isChecked()) throw new Error('Stone sound should be off by default');
@@ -7,15 +8,15 @@ await page.evaluate(() => {
   window.placementsHeard = 0;
   document.addEventListener('play', () => window.placementsHeard++, true);
 });
-await canvas.press('Enter');
+await board.press('Enter');
 if (await page.evaluate(() => window.placementsHeard) !== 0) throw new Error('Muted placement played a sound');
 await sound.check();
-await canvas.press('Enter');
+await board.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Occupied point accepted');
 const background = page.getByRole('combobox', { name: 'Background' });
 await background.selectOption('light');
 await background.selectOption('transparent');
-await canvas.press('Enter');
+await board.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Switching background cleared the stone');
 await background.selectOption('dark');
 if (await page.evaluate(() => window.placementsHeard) !== 0) throw new Error('Controls or a rejected move played a sound');
@@ -28,16 +29,16 @@ if (await page.getByRole('heading').count() || await page.getByRole('complementa
   throw new Error('The play demo still has a heading or sidebar');
 }
 await page.getByRole('button',{name:'New game'}).click();
-await canvas.press('Enter');
+await board.press('Enter');
 if (!(await page.locator('#notice').textContent()).includes('White to play')) {
   throw new Error('New game did not clear the board and restore Black’s turn');
 }
 
 await page.getByRole('button', { name: 'New game' }).click();
-const box = await canvas.boundingBox();
+const box = await board.boundingBox();
 const corner = (x, y) => ({ x: box.width * (0.078 + x * 0.0469), y: box.height * (0.076 + y * 0.0464) });
-const clickPoint = (x, y) => canvas.click({ position: corner(x, y) });
-const blue = (x, y) => canvas.evaluate((element, [fx, fy]) =>
+const clickPoint = (x, y) => board.click({ position: corner(x, y) });
+const blue = (x, y) => picture.evaluate((element, [fx, fy]) =>
   element.getContext('2d').getImageData(Math.round(fx * element.width), Math.round(fy * element.height), 1, 1).data[2],
   [corner(x, y).x / box.width, corner(x, y).y / box.height]);
 const emptyCorner = await blue(0, 0);
@@ -61,7 +62,7 @@ if (await page.evaluate(() => window.placementsHeard) !== 1) throw new Error('Tu
 const viewport = page.viewportSize();
 try {
   await page.setViewportSize({width:390,height:320});
-  const box = await canvas.boundingBox();
+  const box = await board.boundingBox();
   if (box.width < 320 || box.width > 390) throw new Error('The play board is cramped in a short window');
 } finally {
   await page.setViewportSize(viewport);

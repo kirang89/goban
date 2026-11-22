@@ -1,8 +1,9 @@
-import art from './plate-assets.mjs';
-import { columnName, stoneAt } from './frame.mjs';
+import art from '../plate-assets.mjs';
+import { columnName } from '../frame.mjs';
+import { watchSize } from './watch-size.mjs';
 
-/** @import { Background, Color, Mark, Point, Size } from './index.mjs' */
-/** @typedef {import('./frame.mjs').RenderFrame} RenderFrame */
+/** @import { Color, Mark, Point, Size } from '../index.mjs' */
+/** @import { CreateRenderer, Cursor, ResolvedBackground, ResolvedFrame } from './types.d.mts' */
 /** @typedef {{ fill: string|null, ink: string, shadow: string, textShadow: string }} Palette */
 
 const slab = { x: 240, y: 104, width: 1320, height: 1336 };
@@ -11,13 +12,16 @@ const width = slab.width + 2 * margin;
 const height = slab.height + 2 * margin;
 const centerX = art.origin[0] - slab.x + margin;
 const centerY = art.origin[1] - slab.y + margin;
-/** @type {Record<Exclude<Background, 'transparent'>, Palette>} */
-const backgrounds = {
-  dark: { fill: '#222322', ink: '#e1ded6', shadow: '#0009', textShadow: '#000c' },
-  light: { fill: '#f7f6f2', ink: '#46423b', shadow: '#30200e44', textShadow: '#30200e44' },
+const dark = { fill: '#222322', ink: '#e1ded6', shadow: '#0009', textShadow: '#000c' };
+const light = { fill: '#f7f6f2', ink: '#46423b', shadow: '#30200e44', textShadow: '#30200e44' };
+/** @type {Record<ResolvedBackground, Palette>} */
+const palettes = {
+  dark,
+  light,
+  'transparent-on-dark': { ...dark, fill: null, ink: '#fff' },
+  'transparent-on-light': { ...light, fill: null, ink: '#000' },
 };
 
-export const aspectRatio = width / height;
 const pitch = art.axisX[0];
 const maxBackingWidth = 2048;
 
@@ -29,7 +33,7 @@ const loadStones = (/** @type {typeof art.stones} */ sources) => Promise.all([
 /** @type {ReturnType<typeof loadStones>|undefined} */
 let hdStones;
 function loadHDStones() {
-  return hdStones ??= import('./stones-hd.mjs').then(module => loadStones(module.default)).catch(error => {
+  return hdStones ??= import('../stones-hd.mjs').then(module => loadStones(module.default)).catch(error => {
     hdStones = undefined;
     throw error;
   });
@@ -79,50 +83,43 @@ function stonePlacement(size, point) {
   return { x, y, edge: art.spriteSize * spacing(size) / pitch, seed: point.x * 13 + point.y * 29 };
 }
 
-/**
- * @param {HTMLCanvasElement} canvas
- * @param {boolean} coordinates
- * @param {() => void} redraw
- * @returns {Promise<{pointAt(event: MouseEvent, size: Size): Point|undefined, draw(frame: RenderFrame, preview: Point|undefined, focus: Point|undefined, pointerOnly?: boolean): void}>}
- */
-export async function createView(canvas, coordinates, redraw) {
+/** @param {ResolvedFrame} frame @param {Point} point */
+function stoneAt({ size, stones }, { x, y }) {
+  return stones[y * size + x];
+}
+
+/** The Canvas 2D renderer: photographed wood and pre-rendered stone sprites. @type {CreateRenderer} */
+export async function createClassicRenderer(container, { coordinates }) {
   const [wood, black, white] = await loadArtwork();
+  const doc = container.ownerDocument;
+  const canvas = doc.createElement('canvas');
+  canvas.style.cssText = `display:block;width:100%;height:auto;aspect-ratio:${width / height}`;
+  canvas.textContent = 'A browser with Canvas 2D support is required.';
+  container.append(canvas);
   /** @type {Record<Color, HTMLImageElement[]>} */
   const sprites = { black, white };
   /** @type {Record<Color, HTMLImageElement[]>|undefined} */
   let hdSprites;
   let requestedHD = false;
+  let destroyed = false;
   const ctx = context2D(canvas);
-  const base = canvas.ownerDocument.createElement('canvas');
+  const base = doc.createElement('canvas');
   const background = context2D(base);
   /** @type {Size|undefined} */
   let gridSize;
   /** @type {Palette|undefined} */
   let gridPalette;
-  /** @type {RenderFrame|undefined} */
+  /** @type {ResolvedFrame|undefined} */
   let cachedFrame;
-  /** @type {RenderFrame|undefined} */
-  let transparentFrame;
-  /** @type {Palette|undefined} */
-  let transparentPalette;
-  /** @type {CanvasRenderingContext2D|undefined} */
-  let sample;
   /** @type {CanvasPattern|undefined} */
   let grain;
-
-  /** @param {RenderFrame} frame @returns {Palette} */
-  function paletteFor(frame) {
-    if (frame.background !== 'transparent') return backgrounds[frame.background];
-    if (transparentFrame !== frame) {
-      sample ??= createSample(canvas.ownerDocument);
-      transparentPalette = transparentPalettes[pageIsDark(canvas, sample) ? 'dark' : 'light'];
-      transparentFrame = frame;
-    }
-    return transparentPalette ?? transparentPalettes.light;
-  }
+  /** @type {ResolvedFrame|undefined} */
+  let frame;
+  /** @type {Cursor} */
+  let cursor = {};
 
   function resize() {
-    const ratio = canvas.ownerDocument.defaultView?.devicePixelRatio || 1;
+    const ratio = doc.defaultView?.devicePixelRatio || 1;
     const w = Math.min(maxBackingWidth, Math.round(canvas.clientWidth * ratio));
     if (w < 1) return false;
     if (gridSize && w === canvas.width) return true;
@@ -146,7 +143,7 @@ export async function createView(canvas, coordinates, redraw) {
       loadHDStones().then(([black, white]) => {
         hdSprites = { black, white };
         if (cachedFrame) gridSize = cachedFrame = undefined;
-        redraw();
+        paint();
       }, error => console.warn('Goban could not load high-resolution stones:', error));
     }
     const images = (needsHD && hdSprites ? hdSprites : sprites)[color];
@@ -157,111 +154,83 @@ export async function createView(canvas, coordinates, redraw) {
     ctx.globalAlpha = 1;
   }
 
-  /** @param {CanvasRenderingContext2D} ctx @param {RenderFrame} frame */
-  function drawStones(ctx, { size, grid }) {
-    for (const [i, color] of grid.entries()) {
+  /** @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame */
+  function drawStones(ctx, { size, stones }) {
+    for (const [i, color] of stones.entries()) {
       if (color) drawStone(ctx, size, { x: i % size, y: Math.floor(i / size) }, color);
     }
   }
 
+  /** @param {boolean} [cursorOnly] Only the cursor changed since the last paint. */
+  function paint(cursorOnly = false) {
+    if (destroyed || !frame || !resize()) return;
+    const { size, lastMove, marks } = frame;
+    const palette = palettes[frame.background];
+    if (gridSize !== size || gridPalette !== palette || (cachedFrame && cachedFrame !== frame)) {
+      if (palette.fill) grain ??= createGrain(background);
+      drawSlab(background, wood, palette, grain);
+      drawGrid(background, size, coordinates ? palette : undefined);
+      gridSize = size;
+      gridPalette = palette;
+      cachedFrame = undefined;
+    }
+    // Reuse the grid canvas for settled stones only when the cursor moves.
+    if (cursorOnly && !cachedFrame) {
+      drawStones(background, frame);
+      cachedFrame = frame;
+    }
+    // A transparent copy won't cover pixels left by the previous frame.
+    if (!palette.fill) ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(base, 0, 0, width, height);
+    if (!cachedFrame) drawStones(ctx, frame);
+    const { previewStone, focus } = cursor;
+    if (previewStone) drawStone(ctx, size, previewStone, previewStone.color, 0.5);
+    if (lastMove) drawMark(ctx, frame, { at: lastMove, kind: 'circle' });
+    for (const mark of marks) drawMark(ctx, frame, mark);
+    if (focus) {
+      const [x, y] = project(size, focus);
+      const radius = spacing(size) * 0.43;
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#27190f';
+      ctx.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#ffe5a6';
+      ctx.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
+    }
+  }
+
+  const stopWatching = watchSize(canvas, () => paint());
+
   return {
-    pointAt(event, size) {
+    setFrame(next, nextCursor) {
+      frame = next;
+      cursor = nextCursor;
+      paint();
+    },
+    setCursor(next) {
+      cursor = next;
+      paint(true);
+    },
+    intersectionAt(x, y) {
+      if (!frame) return;
+      const { size } = frame;
       const rect = canvas.getBoundingClientRect();
       const middle = (size - 1) / 2;
       const step = spacing(size);
-      const px = (event.clientX - rect.left) * width / rect.width - centerX;
-      const py = (event.clientY - rect.top) * height / rect.height - centerY;
+      const px = x * width / rect.width - centerX;
+      const py = y * height / rect.height - centerY;
       // Each edge point owns half a space past the edge line, like interior points.
       // Smaller boards space out the grid, so their edge stones reach further out.
       const limit = (middle + 0.5) * step;
       if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
       return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
-    /** @param {RenderFrame} frame @param {Point|undefined} preview @param {Point|undefined} focus @param {boolean} [pointerOnly] */
-    draw(frame, preview, focus, pointerOnly = false) {
-      if (!resize()) return;
-      const { size, lastMove, marks } = frame;
-      const palette = paletteFor(frame);
-      if (gridSize !== size || gridPalette !== palette || (cachedFrame && cachedFrame !== frame)) {
-        if (palette.fill) grain ??= createGrain(background);
-        drawSlab(background, wood, palette, grain);
-        drawGrid(background, size, coordinates ? palette : undefined);
-        gridSize = size;
-        gridPalette = palette;
-        cachedFrame = undefined;
-      }
-      // Reuse the grid canvas for settled stones only when the pointer moves.
-      if (pointerOnly && !cachedFrame) {
-        drawStones(background, frame);
-        cachedFrame = frame;
-      }
-      // A transparent copy won't cover pixels left by the previous frame.
-      if (!palette.fill) ctx.clearRect(0, 0, width, height);
-      ctx.drawImage(base, 0, 0, width, height);
-      if (!cachedFrame) drawStones(ctx, frame);
-      if (preview && frame.preview && !stoneAt(frame, preview)) drawStone(ctx, size, preview, frame.preview, 0.5);
-      if (lastMove && !marks.some(mark => mark.at.x === lastMove.x && mark.at.y === lastMove.y)) {
-        drawMark(ctx, frame, { at: lastMove, kind: 'circle' });
-      }
-      for (const mark of marks) drawMark(ctx, frame, mark);
-      if (focus) {
-        const [x, y] = project(size, focus);
-        const radius = spacing(size) * 0.43;
-        ctx.lineWidth = 7;
-        ctx.strokeStyle = '#27190f';
-        ctx.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
-        ctx.lineWidth = 4;
-        ctx.strokeStyle = '#ffe5a6';
-        ctx.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
-      }
+    destroy() {
+      destroyed = true;
+      stopWatching();
+      canvas.remove();
     },
   };
-}
-
-const transparentPalettes = {
-  dark: { ...backgrounds.dark, fill: null, ink: '#fff' },
-  light: { ...backgrounds.light, fill: null, ink: '#000' },
-};
-
-/** @param {Document} doc @returns {CanvasRenderingContext2D} */
-function createSample(doc) {
-  const canvas = doc.createElement('canvas');
-  canvas.width = canvas.height = 1;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Canvas 2D is required.');
-  ctx.globalCompositeOperation = 'destination-over';
-  return ctx;
-}
-
-/** @param {HTMLCanvasElement} canvas @param {CanvasRenderingContext2D} sample */
-function pageIsDark(canvas, sample) {
-  const window = canvas.ownerDocument.defaultView;
-  if (!window) return false;
-  sample.clearRect(0, 0, 1, 1);
-  for (let element = /** @type {Element|null} */ (canvas); element;) {
-    sample.fillStyle = window.getComputedStyle(element).backgroundColor;
-    sample.fillRect(0, 0, 1, 1);
-    const parent = element.parentElement;
-    if (parent) {
-      element = parent;
-    } else {
-      const root = element.getRootNode();
-      element = root instanceof ShadowRoot ? root.host : null;
-    }
-  }
-  const scheme = window.getComputedStyle(canvas.ownerDocument.documentElement).colorScheme.split(' ');
-  const dark = scheme.includes('dark') &&
-    (!scheme.includes('light') || window.matchMedia('(prefers-color-scheme: dark)').matches);
-  sample.fillStyle = dark ? '#121212' : '#fff';
-  sample.fillRect(0, 0, 1, 1);
-
-  const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
-  /** @param {number} value */
-  const linear = (value) => {
-    const channel = value / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.179;
 }
 
 /** @param {CanvasRenderingContext2D} ctx */
@@ -361,7 +330,7 @@ function drawGrid(ctx, size, palette) {
   ctx.restore();
 }
 
-/** @param {CanvasRenderingContext2D} ctx @param {RenderFrame} frame @param {Mark} mark */
+/** @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {Mark} mark */
 function drawMark(ctx, frame, mark) {
   const { at, kind } = mark;
   const color = stoneAt(frame, at);

@@ -12,6 +12,8 @@ window.profile = async (workload, count = 90) => {
   const board = await createBoard(host, { onIntersection() {} });
   const mounted = performance.now();
   const canvas = host.querySelector('canvas');
+  // Synthetic pointer events don't bubble, so send them to the element that takes input.
+  const surface = host.querySelector('[role="application"]');
   const rect = canvas.getBoundingClientRect();
   const nextFrame = () => new Promise(requestAnimationFrame);
   await nextFrame();
@@ -29,7 +31,7 @@ window.profile = async (workload, count = 90) => {
   }));
   const hover = i => {
     const { x, y } = positions[(i * 151) % positions.length];
-    canvas.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
+    surface.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
   };
   const render = workload === 'replay' ? i => board.render(frames[i % frames.length]) : hover;
   board.render(frame(workload === 'sparse' ? 24 : 220));

@@ -6,8 +6,9 @@ if (result !== 'ok') throw new Error(result);
 const markers = await page.evaluate(() => window.checkMarkers());
 if (markers !== 'ok') throw new Error(markers);
 const board = page.getByRole('group', {name:'Test Go board'});
-await board.locator('canvas').press('ArrowRight');
-await board.locator('canvas').press('Enter');
+const surface = board.getByRole('application');
+await surface.press('ArrowRight');
+await surface.press('Enter');
 if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":5,"y":4}') throw new Error('Keyboard point mismatch');
 await page.setViewportSize({width:390,height:840});
 try {
@@ -23,7 +24,7 @@ try {
   if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":0,"y":4}') throw new Error('Edge intersection cannot be clicked');
   count++;
   await page.evaluate(() => window.board.render({size:9,interactive:false}));
-  if (await canvas.getAttribute('aria-description')) throw new Error('Read-only board advertises keyboard controls');
+  if (await board.locator('[aria-description]').count()) throw new Error('Read-only board advertises keyboard controls');
   await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
   if (await page.evaluate(() => window.points.length) !== count) throw new Error('Read-only frame emitted a click');
 } finally {
