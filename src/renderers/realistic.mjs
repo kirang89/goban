@@ -1,4 +1,4 @@
-import { vertexShader, traceShader, displayShader } from './realistic-shaders.mjs';
+import { vertexShader, traceShader, displayShader, woodShader, tableShader } from './realistic-shaders.mjs';
 import { aspectRatio as classicAspect, drawMark, palettes } from './classic.mjs';
 import { columnName } from '../frame.mjs';
 import { watchSize } from './watch-size.mjs';
@@ -18,6 +18,19 @@ const maxBackingPixels = 2.4e6;
 const decalScale = 67.16417910447761 / SPACING_19.x;
 const decalResolution = 1.5;
 const exposure = 1.25;
+// The pre-rendered board top: about 48 texels per centimetre, finer than any screen pixel.
+const woodSize = 2048;
+// The table around the board, pre-rendered as a square this many centimetres across.
+const tableSpan = 64;
+const tableSize = 2048;
+
+// GPU time per frame for refining, shared by every realistic board still refining on the page.
+// While the player is moving the pointer or a stone was just played, about 12 ms keeps frames
+// at 60 fps so the preview follows smoothly. Otherwise 20 ms keeps the GPU busy, so the image
+// finishes sooner, without dropping far below 60 fps.
+const frameBudget = { busy: 12, idle: 20 };
+/** @type {Set<object>} */
+const refining = new Set();
 
 /** @param {Size} size */
 function spacing(size) {
@@ -191,6 +204,47 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   const decalCtx = /** @type {CanvasRenderingContext2D} */ (decal.getContext('2d'));
   const decalTex = texture(gl.RGBA8, gl.RGBA, 1, 1, new Uint8Array(4), gl.LINEAR, gl.UNSIGNED_BYTE);
 
+  /**
+   * Renders a texture once with a one-off shader, then builds its mipmaps.
+   * @param {string} source @param {WebGLTexture} target @param {number} size
+   * @param {(u: Record<string, WebGLUniformLocation>) => void} uniforms
+   */
+  function prerender(source, target, size, uniforms) {
+    const pre = program(gl, source);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
+    gl.viewport(0, 0, size, size);
+    gl.useProgram(pre.p);
+    gl.uniform2f(pre.u.uSize, size, size);
+    uniforms(pre.u);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.deleteProgram(pre.p);
+    gl.bindTexture(gl.TEXTURE_2D, target);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  }
+
+  // The board top's wood and the table around it never change, so render them once. Sampling
+  // a texture costs one read where the noise cost dozens of hash evaluations, for every sample
+  // and every bounce that lands there.
+  const woodTex = texture(gl.RGBA8, gl.RGBA, woodSize, woodSize, null, gl.LINEAR, gl.UNSIGNED_BYTE);
+  prerender(woodShader, woodTex, woodSize, () => {});
+  const tableTex = texture(gl.RGBA8, gl.RGBA, tableSize, tableSize, null, gl.LINEAR, gl.UNSIGNED_BYTE);
+  /** @type {number|undefined} which background the table texture shows */
+  let tableBackground;
+  /** @param {number} background 0 dark walnut, 1 light linen */
+  function prerenderTable(background) {
+    if (background === tableBackground || background === 2) return;
+    tableBackground = background;
+    prerender(tableShader, tableTex, tableSize, u => {
+      gl.uniform1f(u.uHalf, tableSpan / 2);
+      gl.uniform1i(u.uBackground, background);
+    });
+  }
+
   /** @type {{ fb: WebGLFramebuffer, accum: WebGLTexture, cover: WebGLTexture }[]} */
   let targets = [];
   let W = 0, H = 0;
@@ -202,6 +256,19 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   let stride = 1;
   let lastTick = 0;
   let interval = 0;
+  // When the player last moved the cursor or the frame changed. Right after, frames aim for
+  // 60 fps so the preview stone follows the pointer smoothly; once things settle they aim
+  // for 30 fps, which spends more of each frame refining the image.
+  let lastActivity = 0;
+  // With GPU timer queries, steer each frame's work by its measured GPU time instead of by
+  // frame intervals, which snap to the display's refresh and can't show spare time.
+  const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  /** @type {{ query: WebGLQuery, passes: number, stride: number }[]} */
+  const pendingQueries = [];
+  let frameMs = 0;
+  let samples = 0;
+  let passesPerFrame = 1;
+  const token = {};
   /** @type {number[]} */
   const frameTimes = [];
   let hudUpdated = 0;
@@ -374,6 +441,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   }
 
   function schedule() {
+    if (!destroyed && visible && remaining > 0) refining.add(token); else refining.delete(token);
     if (!raf && !destroyed && visible && remaining > 0) raf = requestAnimationFrame(tick);
     if (!raf) lastTick = 0;
   }
@@ -382,6 +450,37 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     raf = 0;
     if (destroyed || !frame || !resize()) return;
     if (gl.isContextLost()) return;
+    // Before this frame's framebuffer and program are bound: the table pre-render changes both.
+    prerenderTable(frame.background === 'dark' ? 0 : frame.background === 'light' ? 1 : 2);
+    readTimers();
+    if (timer) plan(); else adapt();
+    /** @type {WebGLQuery|null} */
+    const query = timer ? gl.createQuery() : null;
+    if (timer && query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+    let passes = 0;
+    let dst = targets[pass & 1];
+    while (passes < passesPerFrame && remaining > 0) { dst = tracePass(); passes++; }
+    if (timer && query) {
+      gl.endQuery(timer.TIME_ELAPSED_EXT);
+      pendingQueries.push({ query, passes, stride });
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(display.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.accum);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dst.cover);
+    gl.uniform1i(display.u.uAccum, 0); gl.uniform1i(display.u.uCoverage, 1);
+    gl.uniform1f(display.u.uExposure, exposure);
+    gl.uniform1i(display.u.uTransparent, frame.background.startsWith('transparent') ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    updateHud();
+    schedule();
+  }
+
+  /** Traces one refinement pass into the next accumulation buffer, and returns that buffer. */
+  function tracePass() {
+    if (!frame) return targets[0];
     const src = targets[pass & 1], dst = targets[(pass + 1) & 1];
     const s = spacing(frame.size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
@@ -392,6 +491,12 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src.cover);
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, stoneTex);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, decalTex);
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, woodTex);
+    gl.uniform1i(U.uWood, 4);
+    gl.uniform1f(U.uWoodTexels, woodSize / (2 * HX));
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tableTex);
+    gl.uniform1i(U.uTable, 5);
+    gl.uniform1f(U.uTableHalf, tableSpan / 2);
     gl.uniform1i(U.uAccum, 0); gl.uniform1i(U.uCoverage, 1); gl.uniform1i(U.uStones, 2); gl.uniform1i(U.uDecal, 3);
     gl.uniform4f(U.uDecalMap, 1 / (2 * HX), 0.5, 1 / (2 * HZ), 0.5);
     gl.uniform2f(U.uRes, W, H);
@@ -410,7 +515,6 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     gl.uniform1i(U.uBackground, frame.background === 'dark' ? 0 : frame.background === 'light' ? 1 : 2);
     gl.uniform1i(U.uResetAll, resetAll ? 1 : 0);
     gl.uniform1i(U.uResetCount, Math.min(resets.length, 16));
-    adapt();
     gl.uniform1i(U.uStride, stride);
     gl.uniform1i(U.uPhase, pass % stride);
     if (resets.length) gl.uniform4fv(U.uReset, resets.slice(0, 16).flat());
@@ -419,18 +523,46 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     resets = [];
     pass++;
     remaining = Math.max(0, remaining - 1 / stride);
+    return dst;
+  }
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, W, H);
-    gl.useProgram(display.p);
-    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.accum);
-    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dst.cover);
-    gl.uniform1i(display.u.uAccum, 0); gl.uniform1i(display.u.uCoverage, 1);
-    gl.uniform1f(display.u.uExposure, exposure);
-    gl.uniform1i(display.u.uTransparent, frame.background.startsWith('transparent') ? 1 : 0);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    updateHud();
-    schedule();
+  /** Collects finished GPU timings for frames traced with the current settings. */
+  function readTimers() {
+    if (!timer) return;
+    while (pendingQueries.length) {
+      const { query, passes, stride: used } = pendingQueries[0];
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+      pendingQueries.shift();
+      // Results arrive a few frames late: only count frames traced with today's settings, and
+      // skip disjoint ones (a power state change, another app), whose timing is meaningless.
+      if (passes === passesPerFrame && used === stride && !gl.getParameter(timer.GPU_DISJOINT_EXT)) {
+        const ms = gl.getQueryParameter(query, gl.QUERY_RESULT) / 1e6;
+        frameMs = samples ? frameMs * 0.7 + ms * 0.3 : ms;
+        samples++;
+      }
+      gl.deleteQuery(query);
+    }
+  }
+
+  /**
+   * Keeps this board's GPU time per frame near its share of the budget: fewer passes or a
+   * smaller share of the image when over, a larger share or more passes when well under.
+   * Each change waits for a few timings taken with the new settings.
+   */
+  function plan() {
+    if (samples < 3) return;
+    const busy = performance.now() - lastActivity < 600;
+    const budget = (busy ? frameBudget.busy : frameBudget.idle) / Math.max(1, refining.size);
+    if (frameMs > budget * 1.15) {
+      if (passesPerFrame > 1) passesPerFrame--;
+      else stride = Math.min(16, Math.max(stride + 1, Math.ceil(stride * frameMs / budget)));
+    } else if (frameMs < budget * 0.6) {
+      if (stride > 1) stride = Math.max(1, Math.floor(stride * frameMs / (budget * 0.85)));
+      else passesPerFrame = Math.min(4, passesPerFrame + 1);
+    } else {
+      return;
+    }
+    samples = 0;
   }
 
   /** Adjusts how much of the image each pass traces from the measured frame interval. */
@@ -441,10 +573,12 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     lastTick = now;
     if (!gap || gap > 250) return;
     interval = interval ? interval * 0.8 + gap * 0.2 : gap;
+    const busy = now - lastActivity < 600;
+    const slow = busy ? 18 : 30, fast = busy ? 12 : 20;
     // Grow the skip in proportion to the overrun, so a heavy page settles within a few frames;
     // shrink it one step at a time, so it doesn't swing back past the target.
-    if (interval > 30 && stride < 16) { stride = Math.min(16, Math.max(stride + 1, Math.ceil(stride * interval / 26))); interval = 0; }
-    else if (interval < 20 && stride > 1) { stride--; interval = 0; }
+    if (interval > slow && stride < 16) { stride = Math.min(16, Math.max(stride + 1, Math.ceil(stride * interval / (slow - 4)))); interval = 0; }
+    else if (interval < fast && stride > 1) { stride--; interval = 0; }
   }
 
   /** Frames per second over the last second, and samples done out of the budget. */
@@ -457,8 +591,9 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     hudUpdated = now;
     const span = now - frameTimes[0];
     const fps = frameTimes.length > 1 && span > 0 ? Math.round((frameTimes.length - 1) * 1000 / span) : 0;
-    const share = stride > 1 ? ` · 1/${stride}` : '';
-    hud.textContent = remaining > 0 ? `${fps} fps · ${Math.floor(target - remaining)}/${target}${share}` : `idle · ${target} samples`;
+    const share = stride > 1 ? ` · 1/${stride}` : passesPerFrame > 1 ? ` · ×${passesPerFrame}` : '';
+    const gpu = timer && frameMs ? ` · gpu ${frameMs.toFixed(1)} ms` : '';
+    hud.textContent = remaining > 0 ? `${fps} fps · ${Math.floor(target - remaining)}/${target}${share}${gpu}` : `idle · ${target} samples`;
     if (remaining === 0) { frameTimes.length = 0; lastTick = 0; }
   }
 
@@ -479,6 +614,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
 
   /** @param {Cursor} next */
   function setCursor(next) {
+    lastActivity = performance.now();
     const before = cursor.previewStone, after = next.previewStone;
     cursor = next;
     if (before && !(after && samePoint(before, after) && before.color === after.color)) refreshAround(before);
@@ -523,6 +659,8 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     },
     destroy() {
       destroyed = true;
+      refining.delete(token);
+      for (const { query } of pendingQueries) gl.deleteQuery(query);
       if (raf) cancelAnimationFrame(raf);
       stopWatching();
       intersection.disconnect();
