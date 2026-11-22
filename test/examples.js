@@ -1,7 +1,7 @@
 await page.goto('http://127.0.0.1:8768/examples/two-player.html');
 const board = page.getByRole('application');
 const picture = board.locator('canvas');
-const sound = page.getByRole('checkbox', { name: 'Stone sound' });
+const sound = page.getByRole('switch', { name: 'Stone sound' });
 await sound.waitFor({ timeout: 3000 });
 if (await sound.isChecked()) throw new Error('Stone sound should be off by default');
 await page.evaluate(() => {
@@ -13,21 +13,36 @@ if (await page.evaluate(() => window.placementsHeard) !== 0) throw new Error('Mu
 await sound.check();
 await board.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Occupied point accepted');
-const background = page.getByRole('combobox', { name: 'Background' });
-await background.selectOption('light');
-await background.selectOption('transparent');
+const background = page.getByRole('radiogroup', { name: 'Background' });
+await background.getByRole('radio', { name: 'Light' }).check();
+await background.getByRole('radio', { name: 'Transparent' }).check();
 await board.press('Enter');
 if (!(await page.locator('#notice').innerText()).match(/occupied/i)) throw new Error('Switching background cleared the stone');
-await background.selectOption('dark');
+await background.getByRole('radio', { name: 'Dark' }).check();
 if (await page.evaluate(() => window.placementsHeard) !== 0) throw new Error('Controls or a rejected move played a sound');
 await sound.uncheck();
-const buttons = page.getByRole('button');
-if (await buttons.count() !== 1 || await buttons.first().innerText() !== 'New game') {
-  throw new Error('The play demo should show only the New game button');
+// The sidebar holds the move graph and every board control; navigation sits under the board.
+const sidebar = page.getByRole('complementary', { name: 'Game' });
+for (const name of ['Renderer', 'View', 'Background']) {
+  if (!await sidebar.getByRole('radiogroup', { name }).count()) throw new Error(`The sidebar has no ${name} control`);
 }
-if (await page.getByRole('heading').count() || await page.getByRole('complementary').count()) {
-  throw new Error('The play demo still has a heading or sidebar');
-}
+if (!await sidebar.getByRole('switch', { name: 'Coordinates' }).isChecked()) throw new Error('Coordinates should be on by default');
+const tree = sidebar.getByRole('region', { name: 'Move tree' });
+const previous = page.getByRole('button', { name: 'Previous move' });
+const next = page.getByRole('button', { name: 'Next move' });
+const boardBox = await board.boundingBox(), previousBox = await previous.boundingBox();
+if (previousBox.y < boardBox.y + boardBox.height) throw new Error('Navigation should sit under the board');
+if (await tree.getByRole('button').count() !== 2) throw new Error('The move graph should show the start and the one move');
+await previous.click();
+if (await page.locator('#notice').textContent() !== 'Black to play' || !await next.isEnabled()) throw new Error('Previous did not step back');
+await board.evaluate(element => element.focus());
+await board.press('ArrowLeft');
+await board.press('Enter');
+if (await page.locator('#notice').textContent() !== 'White to play') throw new Error('Could not play from an earlier move');
+if (await tree.getByRole('button').count() !== 3) throw new Error('Playing from an earlier move should add a variation');
+await previous.click();
+await next.click();
+if (await page.locator('#notice').textContent() !== 'White to play') throw new Error('Next did not step forward');
 await page.getByRole('button',{name:'New game'}).click();
 await board.press('Enter');
 if (!(await page.locator('#notice').textContent()).includes('White to play')) {

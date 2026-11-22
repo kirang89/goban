@@ -1,0 +1,98 @@
+/* Shared controls for the examples: one size, one radius, one set of colours.
+   Everything is a native button, radio, or checkbox underneath, so keyboard and
+   screen reader behaviour comes from the browser. */
+:root {
+  --ink: #1e211d;
+  --muted: #6f7469;
+  --line: #d6d2c6;
+  --field: #ffffff;
+  --track: #e6e2d7;
+  --accent: #26392f;
+  --accent-hover: #34503f;
+  --focus: #b0742c;
+  --control-height: 34px;
+  --radius: 8px;
+}
+
+/* A control with a small label above it. */
+.field { display: grid; gap: 6px; min-width: 0; }
+.field-label {
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Buttons. */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: var(--control-height); padding: 0 14px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--field); color: var(--ink);
+  font: 500 13px/1 system-ui, sans-serif; cursor: pointer;
+  transition: background-color .12s, border-color .12s;
+}
+.btn:hover:not(:disabled) { border-color: #b9b4a6; background: #faf9f5; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+.btn.primary:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
+.btn.icon { width: var(--control-height); padding: 0; font-size: 16px; }
+.btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+/* Segmented control: a radio group drawn as one pill. */
+.segmented {
+  display: inline-flex; padding: 3px; gap: 2px;
+  border-radius: calc(var(--radius) + 1px); background: var(--track);
+}
+.segmented label { position: relative; display: flex; flex: 1; }
+.segmented input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented span {
+  flex: 1; display: grid; place-items: center;
+  height: calc(var(--control-height) - 6px); padding: 0 12px;
+  border-radius: 6px; color: var(--muted);
+  font: 500 13px/1 system-ui, sans-serif; white-space: nowrap;
+  transition: background-color .12s, color .12s, box-shadow .12s;
+}
+.segmented label:hover span { color: var(--ink); }
+.segmented input:checked + span { background: var(--field); color: var(--ink); box-shadow: 0 1px 2px #0000001f, 0 0 0 1px #0000000d; }
+.segmented input:disabled { cursor: default; }
+.segmented:has(input:disabled) { opacity: .5; }
+.segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Switch: a checkbox with role="switch". */
+.switch { display: inline-flex; align-items: center; gap: 10px; min-height: var(--control-height); cursor: pointer; font: 500 13px system-ui, sans-serif; color: var(--ink); }
+.switch input {
+  appearance: none; flex: none; position: relative; margin: 0;
+  width: 32px; height: 18px; border-radius: 9px; background: #c9c4b7; cursor: pointer;
+  transition: background-color .15s;
+}
+.switch input::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s;
+}
+.switch input:checked { background: var(--accent); }
+.switch input:checked::after { transform: translateX(14px); }
+.switch input:disabled { opacity: .5; cursor: default; }
+
+/* Native selects, matched to the buttons. */
+.select {
+  height: var(--control-height); padding: 0 30px 0 10px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236f7469' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 11px center;
+  color: var(--ink); font: 500 13px system-ui, sans-serif; appearance: none; cursor: pointer;
+}
+
+.btn:focus-visible, .select:focus-visible, .switch input:focus-visible, [role="application"]:focus-visible {
+  outline: 2px solid var(--focus); outline-offset: 2px;
+}
+
+/* The board settings every example shares. */
+.board-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 14px 20px; }
+.board-controls.stacked { display: grid; gap: 14px; }
+.board-controls.stacked .segmented { display: flex; }
+.board-controls-notice { flex-basis: 100%; font-size: 12px; color: #8b4b31; }
+.board-controls-notice:empty { display: none; }
+
+/* Previous / position / Next under a board. */
+.step-row { display: flex; align-items: center; gap: 10px; }
+.step-row output, .step-row .frame-readout { flex: 1; text-align: center; font: 500 12px ui-monospace, monospace; color: var(--muted); }

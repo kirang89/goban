@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Goban · Two player</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./controls.css">
+  <link rel="stylesheet" href="./move-tree.css">
   <style>
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       padding: 16px;
@@ -14,106 +17,92 @@
       font-family: system-ui, sans-serif;
     }
     main {
-      /* Prefer scrolling to shrinking the intersections in a short window. */
-      width: min(100%, clamp(320px, calc(100dvh - 96px), 760px));
-      margin: 0 auto;
+      /* The board column prefers scrolling to shrinking the intersections in a short window. */
+      --board: clamp(320px, calc(100dvh - 140px), 760px);
       display: grid;
-      gap: 16px;
-      justify-items: center;
+      grid-template-columns: minmax(0, var(--board)) minmax(240px, 300px);
+      justify-content: center;
+      align-items: start;
+      gap: 28px;
+      margin: 0 auto;
     }
+    .board-column { display: grid; gap: 12px; min-width: 0; }
     #board { width: 100%; }
     canvas { border-radius: 6px; }
-    .renderer-control { display: contents; }
-    .renderer-control label { display: inline-flex; align-items: center; gap: 6px; }
-    .renderer-notice:empty { display: none; }
-    #controls {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 10px;
-      width: 100%;
-    }
-    #sound-control {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height: 44px;
-      cursor: pointer;
-    }
-    button, select {
-      min-height: 44px;
-      border-radius: 6px;
-      font: inherit;
-    }
-    button {
-      padding: 10px 20px;
-      border: 0;
-      background: #26392f;
-      color: white;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    button:hover { background: #364f41; }
-    select {
-      padding: 0 10px;
-      border: 1px solid #b8b6ae;
-      background: #fff;
-      color: #1e211d;
-    }
-    button:focus-visible, select:focus-visible, input:focus-visible, [role="application"]:focus-visible {
-      outline: 2px solid #8a5a24;
-      outline-offset: 3px;
-    }
-    #notice {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+    aside { display: grid; gap: 20px; min-width: 0; }
+    aside section { display: grid; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+    aside section:first-child { padding-top: 0; border-top: 0; }
+    aside h2 { margin: 0; }
+    .move-tree { margin-top: 0; max-height: min(320px, 40dvh); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+    #notice { margin: 0; font: 600 15px system-ui, sans-serif; }
+    /* Narrow screens: the sidebar moves under the board. */
+    @media (max-width: 760px) {
+      body { padding: 12px; }
+      main { grid-template-columns: minmax(0, 1fr); max-width: var(--board); gap: 20px; }
     }
   </style>
 </head>
 <body>
   <main>
-    <div id="board"></div>
-    <div id="controls">
-      <button id="reset" type="button" disabled>New game</button>
-      <label for="background">Background</label>
-      <select id="background" disabled>
-        <option value="dark" selected>Dark</option>
-        <option value="light">Light</option>
-        <option value="transparent">Transparent</option>
-      </select>
-      <label id="sound-control"><input id="sound" type="checkbox" autocomplete="off" disabled> Stone sound</label>
+    <div class="board-column">
+      <div id="board"></div>
+      <div class="step-row">
+        <button class="btn icon" id="previous" type="button" aria-label="Previous move" disabled>←</button>
+        <output id="position">Start</output>
+        <button class="btn icon" id="next" type="button" aria-label="Next move" disabled>→</button>
+      </div>
     </div>
+    <aside aria-label="Game">
+      <section>
+        <p id="notice" role="status"></p>
+        <div class="row">
+          <button class="btn primary" id="reset" type="button" disabled>New game</button>
+          <label class="switch"><input id="sound" type="checkbox" role="switch" autocomplete="off" disabled> Stone sound</label>
+        </div>
+      </section>
+      <section>
+        <h2 class="field-label">Moves</h2>
+        <div class="move-tree" id="move-tree" role="region" aria-label="Move tree" tabindex="0"></div>
+      </section>
+      <section id="settings">
+      </section>
+    </aside>
     <audio id="placement" src="./audio/stone-placement.wav" preload="auto"></audio>
-    <span id="notice" role="status"></span>
   </main>
   <script type="module">
     import { createBoard } from '../src/index.mjs';
     import { createGame, IllegalMoveError } from '../src/game.mjs';
-    import { addRendererControl, initial } from './renderer-control.mjs';
+    import { addBoardControls, initial } from './board-controls.mjs';
+    import { markMoveTree, renderMoveTree } from './move-tree.mjs';
 
     const notice = document.querySelector('#notice');
     const reset = document.querySelector('#reset');
-    const background = document.querySelector('#background');
     const sound = document.querySelector('#sound');
     const placement = document.querySelector('#placement');
+    const previous = document.querySelector('#previous');
+    const next = document.querySelector('#next');
+    const position = document.querySelector('#position');
+    const tree = document.querySelector('#move-tree');
+    const columns = 'ABCDEFGHJKLMNOPQRST';
     let game = createGame();
+    let treeIsCurrent = false;
+    let controls;
+
     const board = await createBoard(document.querySelector('#board'), {
-      background: background.value,
-      coordinates: true,
-      ...initial,
+      coordinates: initial.coordinates,
+      style: initial.style,
+      view: initial.view,
       onIntersection(point) {
         try {
+          // Playing from an earlier move keeps both continuations in the tree.
           game.play(point);
         } catch (error) {
           if (!(error instanceof IllegalMoveError)) throw error;
           notice.textContent = error.message;
           return;
         }
+        treeIsCurrent = false;
         render();
         if (sound.checked) {
           placement.currentTime = 0;
@@ -124,31 +113,67 @@
       },
     });
 
+    function moveName(node) {
+      const move = node.state.lastMove;
+      if (!move) return 'Start';
+      const color = move.color === 'black' ? 'Black' : 'White';
+      if (move.kind === 'pass') return `${color} passes`;
+      return `${color} ${columns[move.point.x]}${node.state.size - move.point.y}`;
+    }
+    const nodeLabel = node => node.parentId === null ? 'Start' : `Move ${node.state.moveNumber} · ${moveName(node)}`;
+    const background = () => {
+      const value = controls?.background ?? initial.background;
+      return value === 'light' || value === 'transparent' ? value : 'dark';
+    };
+
     function render() {
-      const position = game.getState();
-      const color = position.next;
+      const node = game.getNode();
+      const { size, stones, next: color, lastMove } = node.state;
       board.render({
-        size: position.size,
-        stones: position.stones,
-        lastMove: position.lastMove?.kind === 'play' ? position.lastMove.point : undefined,
+        size,
+        stones,
+        lastMove: lastMove?.kind === 'play' ? lastMove.point : undefined,
         preview: color,
-        background: background.value,
+        background: background(),
       });
       notice.textContent = color === 'black' ? 'Black to play' : 'White to play';
+      position.textContent = nodeLabel(node);
+      previous.disabled = node.parentId === null;
+      next.disabled = node.children.length === 0;
+      if (treeIsCurrent) {
+        markMoveTree(tree, game);
+      } else {
+        renderMoveTree(tree, game, root(), nodeLabel, id => { game.goTo(id); render(); });
+        treeIsCurrent = true;
+      }
     }
 
-    background.addEventListener('change', render);
+    function root() {
+      let node = game.getNode();
+      while (node.parentId !== null) node = game.getNode(node.parentId);
+      return node.id;
+    }
+
+    previous.addEventListener('click', () => { game.previous(); render(); });
+    next.addEventListener('click', () => { game.next(); render(); });
+    // Left and right step through moves unless something else, such as the board, uses the key.
+    window.addEventListener('keydown', event => {
+      if (event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)) return;
+      if (event.key === 'ArrowLeft' && !previous.disabled) previous.click();
+      if (event.key === 'ArrowRight' && !next.disabled) next.click();
+    });
     sound.addEventListener('change', () => {
       if (!sound.checked) placement.pause();
     });
-
     reset.addEventListener('click', () => {
       game = createGame();
+      treeIsCurrent = false;
       render();
     });
+
     render();
-    addRendererControl(document.querySelector('#controls'), [board]);
-    reset.disabled = background.disabled = sound.disabled = false;
+    controls = addBoardControls(document.querySelector('#settings'), [board], { background: background(), stacked: true, onBackground: render });
+    reset.disabled = sound.disabled = false;
   </script>
 </body>
 </html>

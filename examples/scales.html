@@ -5,16 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Goban · Board at different sizes</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./controls.css">
   <style>
     body { margin: 0; padding: 24px 16px 40px; background: #f6f4ef; color: #24251f; font-family: system-ui, sans-serif; }
     header, main { max-width: 1228px; margin-inline: auto; }
-    header { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 24px; }
-    h1 { margin: 0; font: 400 clamp(28px, 4vw, 44px)/1.1 Georgia, serif; }
-    p { margin: 6px 0 0; color: #5e5c52; }
-    label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-    .controls, .renderer-control { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-    .renderer-notice:empty { display: none; }
-    select { min-height: 40px; padding: 0 8px; border: 1px solid #b8b6ae; border-radius: 6px; background: white; color: inherit; font: inherit; }
+    .toolbar { margin-bottom: 24px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
     main { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
     .small { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; width: min(100%, 504px); }
     figure { width: min(100%, var(--width)); margin: 0; }
@@ -23,21 +18,7 @@
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>Board at different sizes</h1>
-      <p>One 19×19 position, four display widths.</p>
-    </div>
-    <div class="controls">
-      <label>Background
-        <select id="background" disabled>
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
-          <option value="transparent">Transparent</option>
-        </select>
-      </label>
-    </div>
-  </header>
+  <header class="toolbar"></header>
   <main>
     <div class="small">
       <figure style="--width: 180px"><figcaption>180 px</figcaption><div class="board"></div></figure>
@@ -50,22 +31,23 @@
     import { createBoard } from '../src/index.mjs';
 
     import { frame } from './study.mjs';
-    import { addRendererControl, initial } from './renderer-control.mjs';
+    import { addBoardControls, initial } from './board-controls.mjs';
 
-    const background = document.querySelector('#background');
     const hosts = [...document.querySelectorAll('.board')];
     const boards = await Promise.all(hosts.map(host => createBoard(host, {
-      coordinates: true,
-      ...initial,
+      coordinates: initial.coordinates,
+      style: initial.style,
+      view: initial.view,
       label: `19×19 position at ${host.previousElementSibling.textContent}`,
     })));
+    const pick = value => value === 'light' || value === 'transparent' ? value : 'dark';
+    let controls;
     function render() {
-      for (const board of boards) board.render({ ...frame, background: background.value });
+      const background = pick(controls?.background ?? initial.background);
+      for (const board of boards) board.render({ ...frame, background });
     }
     render();
-    background.addEventListener('change', render);
-    background.disabled = false;
-    addRendererControl(document.querySelector('header .controls'), boards);
+    controls = addBoardControls(document.querySelector('.toolbar'), boards, { background: pick(initial.background), onBackground: render });
   </script>
 </body>
 </html>

@@ -4,7 +4,7 @@ const result = await page.evaluate(async () => {
   const host = document.querySelector('main');
   const points = [];
   const frame = { size: 19, stones: [{ x: 3, y: 3, color: 'black' }], preview: 'white' };
-  const board = await createBoard(host, { onIntersection: point => points.push(point), style: 'realistic' });
+  const board = await createBoard(host, { onIntersection: point => points.push(point), style: 'realistic', coordinates: true });
   try {
     if (board.style !== 'realistic' || board.view !== 'top') return `Expected realistic/top, got ${board.style}/${board.view}`;
     board.render(frame);
@@ -17,16 +17,28 @@ const result = await page.evaluate(async () => {
 
     // Switching keeps the frame and keyboard focus; classic pixels survive a round trip.
     surface.focus();
-    if (await board.setStyle('classic') !== 'classic') return 'Could not switch to classic';
+    if ((await board.configure({ style: 'classic' })).style !== 'classic') return 'Could not switch to classic';
     const classic = host.querySelector('canvas').toDataURL();
-    if (await board.setStyle('realistic', { view: 'seated' }) !== 'realistic' || board.view !== 'seated') return 'Could not switch to seated';
+    const seated = await board.configure({ style: 'realistic', view: 'seated' });
+    if (seated.style !== 'realistic' || seated.view !== 'seated' || board.view !== 'seated') return 'Could not switch to seated';
     if (document.activeElement !== surface) return 'Switching style lost keyboard focus';
     if (host.querySelectorAll('canvas').length !== 2) return 'Realistic boards draw a WebGL canvas and an overlay';
     const gl = host.querySelector('canvas').getContext('webgl2');
-    await board.setStyle('classic');
+    await board.configure({ style: 'classic' });
     if (!gl.isContextLost()) return 'Switching away did not release the WebGL context';
     if (host.querySelector('canvas').toDataURL() !== classic) return 'The classic picture changed after a round trip';
     if (host.querySelectorAll('canvas').length !== 1) return 'Switching left an old canvas behind';
+
+    // Coordinates switch in place too, keeping focus, and switching back restores the picture.
+    const plain = await board.configure({ coordinates: false });
+    if (plain.coordinates || board.coordinates) return 'Coordinates did not turn off';
+    if (host.querySelector('canvas').toDataURL() === classic) return 'Turning coordinates off did not change the picture';
+    if (document.activeElement !== surface) return 'Turning coordinates off lost keyboard focus';
+    await board.configure({ coordinates: true });
+    if (host.querySelector('canvas').toDataURL() !== classic) return 'Coordinates did not come back the same';
+    let rejected = false;
+    try { await board.configure({ coordinates: 'yes' }); } catch { rejected = true; }
+    if (!rejected || !board.coordinates) return 'configure accepted a non-boolean coordinates value';
   } finally {
     board.destroy();
   }
@@ -51,4 +63,4 @@ const result = await page.evaluate(async () => {
   return 'ok';
 });
 if (result !== 'ok') throw new Error(result);
-return 'Realistic style: picking, margin clicks, switching with focus and context release, classic round trip, and fallback passed';
+return 'Realistic style: picking, margin clicks, switching with focus and context release, classic round trip, live coordinates, and fallback passed';
