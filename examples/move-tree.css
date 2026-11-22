@@ -1,0 +1,17 @@
+/* The move graph shared by the review and two-player examples. */
+.move-tree { overflow: auto; max-height: 240px; margin-top: 14px; border: 1px solid #d8d4c9; border-radius: 8px; background: #eeece4; }
+.move-graph { position: relative; }
+.move-graph svg { position: absolute; inset: 0; pointer-events: none; }
+.move-graph path { fill: none; stroke: #a5a18e; stroke-width: 1.5; }
+.move-graph path.active { stroke: #536955; stroke-width: 2.5; }
+.move-node {
+  position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px;
+  display: grid; place-items: center; padding: 0; border: 1px solid #aba698;
+  border-radius: 50%; background: #fffdf5; color: #262821; cursor: pointer;
+  font: 600 11px system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+.move-node.black { background: #2c302a; border-color: #2c302a; color: #fffdf5; }
+.move-node.root { background: #e0ddd0; }
+.move-node[aria-current="step"] { outline: 2px solid #5a765a; outline-offset: 3px; }
+.move-node:focus-visible { outline: 2px dashed #925e32; outline-offset: 4px; }
+.move-node:hover { box-shadow: 0 0 0 3px #a5ad9a; }

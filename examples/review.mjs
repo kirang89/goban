@@ -1,5 +1,5 @@
 import { createBoard } from '../src/index.mjs';
-import { addRendererControl, initial } from './renderer-control.mjs';
+import { addBoardControls, initial } from './board-controls.mjs';
 import { IllegalMoveError } from '../src/game.mjs';
 import { MAX_SGF_NODES, parseSgf, replaySgf, SgfError, SgfReplayError } from '../src/sgf.mjs';
 import { markMoveTree, renderMoveTree } from './move-tree.mjs';
@@ -32,11 +32,14 @@ const commentDialog = document.querySelector('#comment-dialog');
 const commentText = document.querySelector('#comment-text');
 const commentError = document.querySelector('#comment-error');
 let adding = false;
+/** @type {ReturnType<typeof addBoardControls>|undefined} */
+let controls;
 
 const board = await createBoard(document.querySelector('#board'), {
-  coordinates: true,
+  coordinates: initial.coordinates,
   label: 'Review Go board',
-  ...initial,
+  style: initial.style,
+  view: initial.view,
   onIntersection(point) {
     if (!game || !adding) return;
     const parent = game.getNode();
@@ -125,7 +128,8 @@ window.addEventListener('keydown', event => {
   if (event.key === 'ArrowRight') next.click();
 });
 render();
-addRendererControl(document.querySelector('.review-tools'), [board]);
+controls = addBoardControls(document.querySelector('.review-tools'), [board], { stacked: true, background: initial.background === 'light' || initial.background === 'transparent' ? initial.background : 'dark', onBackground: render });
+render();
 
 function navigate(action) {
   action();
@@ -239,6 +243,7 @@ function render() {
   board.render({
     size, stones, lastMove: lastMove?.kind === 'play' ? lastMove.point : undefined,
     interactive: adding, preview: adding ? color : undefined,
+    background: controls?.background === 'light' || controls?.background === 'transparent' ? controls.background : 'dark',
     marks: node.id === fork && !adding ? [
       { at: { x: 3, y: 2 }, kind: 'label', text: 'A' },
       { at: { x: 3, y: 3 }, kind: 'label', text: 'B' },

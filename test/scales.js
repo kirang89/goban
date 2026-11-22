@@ -1,5 +1,5 @@
 await page.goto('http://127.0.0.1:8768/examples/scales.html');
-await page.getByRole('heading', { name: 'Board at different sizes' }).waitFor({ timeout: 3000 });
+await page.getByRole('radiogroup', { name: 'Background' }).waitFor({ timeout: 5000 });
 const boards = page.locator('main canvas');
 await boards.nth(3).waitFor();
 const original = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
@@ -15,7 +15,7 @@ try {
     }
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw new Error('Comparison page overflows');
   }
-  await page.getByRole('combobox', { name: 'Background' }).selectOption('light');
+  await page.getByRole('radiogroup', { name: 'Background' }).getByRole('radio', { name: 'Light' }).check();
   const corners = await boards.evaluateAll(canvases => canvases.map(canvas =>
     canvas.getContext('2d').getImageData(0, 0, 1, 1).data[0]));
   if (corners.some(red => red < 225)) throw new Error('Not all boards changed background');

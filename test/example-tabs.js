@@ -16,14 +16,14 @@ if (await page.getByRole('tabpanel').count() !== 1) throw new Error('Only the se
 await tabs.getByRole('tab', { name: 'Size comparison' }).click();
 await demo('Size comparison').getByText('700 px', { exact: true }).waitFor();
 await tabs.getByRole('tab', { name: 'Background comparison' }).click();
-await demo('Background comparison').getByText('Transparent', { exact: true }).waitFor();
+await demo('Background comparison').locator('figcaption').getByText('Transparent', { exact: true }).waitFor();
 await play.click();
 await game.getByText('White to play', { exact: true }).waitFor();
 
 await play.press('ArrowDown');
 await page.getByRole('tabpanel', { name: 'Annotated review' }).waitFor();
 await page.goto('http://127.0.0.1:8768/examples/#backgrounds');
-await demo('Background comparison').getByText('Transparent', { exact: true }).waitFor();
+await demo('Background comparison').locator('figcaption').getByText('Transparent', { exact: true }).waitFor();
 await page.setViewportSize({ width: 375, height: 800 });
 const backgrounds = tabs.getByRole('tab', { name: 'Background comparison' });
 await backgrounds.press('ArrowRight');

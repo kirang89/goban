@@ -40,12 +40,23 @@ export interface BoardOptions {
   view?: View;
 }
 
+/** Board settings that can change after creation. */
+export interface BoardSettings {
+  style: Style;
+  view: View;
+  coordinates: boolean;
+}
+
 export interface Board {
   render(frame: Frame): void;
-  /** Switches style or view in place, keeping the frame and focus. Resolves to the style in use. */
-  setStyle(style: Style, options?: { view?: View }): Promise<Style>;
+  /**
+   * Changes any of style, view and coordinates in place, keeping the frame, hover and focus.
+   * Resolves to the settings in use: a 'realistic' request falls back to 'classic' without WebGL2.
+   */
+  configure(changes: Partial<BoardSettings>): Promise<BoardSettings>;
   readonly style: Style;
   readonly view: View;
+  readonly coordinates: boolean;
   destroy(): void;
 }
 
