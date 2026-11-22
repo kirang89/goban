@@ -6,7 +6,8 @@ let groups = 0;
 
 /**
  * Board settings named in the page URL, e.g. `?renderer=webgl&camera=seated&coordinates=off&background=light&fps=off`.
- * Pages pass `style`, `view`, `coordinates` and `stats` to createBoard and use `background` in their frames.
+ * Pages pass `style`, `view` and `coordinates` to createBoard and use `background` in their frames.
+ * The FPS readout is switched on by addBoardControls, through configure.
  */
 export const initial = {
   style: /** @type {Style} */ (params.get('renderer') === 'webgl' ? 'realistic' : 'classic'),
@@ -98,7 +99,7 @@ export function addBoardControls(parent, boards, { background, each = false, sta
     ...(each ? /** @type {[string, string][]} */ ([['each', 'Each']]) : []), ['dark', 'Dark'], ['light', 'Light'], ['transparent', 'Transparent'],
   ], startBackground, () => { onBackground(); remember(); });
   const coordinates = switchControl(doc, 'Coordinates', boards[0]?.coordinates ?? initial.coordinates, () => configure());
-  const fps = switchControl(doc, 'FPS', boards[0]?.stats ?? initial.stats, () => configure());
+  const fps = switchControl(doc, 'FPS', initial.stats, () => configure());
   const notice = doc.createElement('p');
   notice.className = 'board-controls-notice';
   notice.setAttribute('role', 'status');
@@ -136,6 +137,8 @@ export function addBoardControls(parent, boards, { background, each = false, sta
 
   parent.append(control);
   syncCamera();
+  // Stats can only be switched on through configure, which applies them without a rebuild.
+  if (initial.stats) for (const board of boards) board.configure({ stats: true });
   return {
     element: control,
     /** The chosen background, or 'each' to leave every board on its own. */

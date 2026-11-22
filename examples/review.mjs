@@ -36,7 +36,7 @@ let adding = false;
 let controls;
 
 const board = await createBoard(document.querySelector('#board'), {
-  coordinates: initial.coordinates, stats: initial.stats,
+  coordinates: initial.coordinates,
   label: 'Review Go board',
   style: initial.style,
   view: initial.view,

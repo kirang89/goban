@@ -38,8 +38,6 @@ export interface BoardOptions {
   style?: Style;
   /** Defaults to 'top'. */
   view?: View;
-  /** Shows the realistic style's frame rate and sampling progress in a corner. Defaults to false. */
-  stats?: boolean;
 }
 
 /** Board settings that can change after creation. */
@@ -47,7 +45,10 @@ export interface BoardSettings {
   style: Style;
   view: View;
   coordinates: boolean;
-  /** Frame rate and sampling progress, shown by the realistic style only. */
+  /**
+   * Shows the realistic style's frame rate and sampling progress in a caption under the board.
+   * Set through configure only; boards start with it off. The classic style shows nothing.
+   */
   stats: boolean;
 }
 
@@ -61,7 +62,6 @@ export interface Board {
   readonly style: Style;
   readonly view: View;
   readonly coordinates: boolean;
-  readonly stats: boolean;
   destroy(): void;
 }
 

@@ -43,12 +43,22 @@ const result = await page.evaluate(async () => {
     // The frame-rate readout appears only on realistic boards with stats on.
     await board.configure({ style: 'realistic', view: 'top' });
     if (host.querySelector('.goban-stats')) return 'Stats showed without being asked for';
+    const canvas = host.querySelector('canvas');
     await board.configure({ stats: true });
+    if (host.querySelector('canvas') !== canvas) return 'Turning stats on rebuilt the renderer';
     await new Promise(r => setTimeout(r, 600));
     if (!/fps|idle/.test(host.querySelector('.goban-stats')?.textContent ?? '')) return 'Stats did not show the frame rate';
     await board.configure({ style: 'classic' });
-    if (host.querySelector('.goban-stats') || !board.stats) return 'Classic should keep the setting but show no readout';
+    if (host.querySelector('.goban-stats') || !(await board.configure({})).stats) return 'Classic should keep the setting but show no readout';
     await board.configure({ stats: false });
+    // Stats are set through configure only: createBoard has no such option.
+    const spare = document.createElement('div');
+    host.after(spare);
+    const ignored = await createBoard(spare, { style: 'realistic', stats: true });
+    const shown = spare.querySelector('.goban-stats');
+    ignored.destroy();
+    spare.remove();
+    if (shown) return 'createBoard should not accept stats';
   } finally {
     board.destroy();
   }
