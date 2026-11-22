@@ -176,7 +176,15 @@ export async function createBoard(container, {
     value => configure({ background: /** @type {Background} */ (value) }));
   const coordinatesControl = toggle(doc, 'Coordinates', coordinates, on => configure({ coordinates: on }));
   const fpsControl = toggle(doc, 'FPS', stats, on => configure({ stats: on }));
-  section(rendererControl.field, viewControl.field, backgroundControl.field, coordinatesControl.element, fpsControl.element);
+  // Stone sound is a setting for the person at the board only: it is off until they turn it on,
+  // and the clip loads only then. Take 1 of GoStoneSounds by billhails2 (CC0, freesound.org/s/588317).
+  /** @type {HTMLAudioElement|null} */
+  let placement = null;
+  const soundControl = toggle(doc, 'Stone sound', false, on => {
+    if (on) placement ??= Object.assign(new Audio(new URL('./assets/stone-placement.wav', import.meta.url).href), { preload: 'auto' });
+    else placement?.pause();
+  });
+  section(rendererControl.field, viewControl.field, backgroundControl.field, coordinatesControl.element, fpsControl.element, soundControl.element);
 
   layout.append(main, side);
   root.append(layout);
@@ -366,6 +374,13 @@ export async function createBoard(container, {
     if (!result.ok || action.type === 'saveSgf') return result;
     if (result.state.size !== before) hover = focus = undefined;
     draw();
+    // Every stone placed is heard, whether a person or code played it.
+    if (action.type === 'play' && placement && soundControl.input.checked) {
+      placement.currentTime = 0;
+      placement.play().catch(error => {
+        if (error.name !== 'AbortError') console.warn('Goban could not play the stone sound:', error);
+      });
+    }
     /** @type {ChangeEvent} */
     const event = Object.freeze({ action, state: result.state, source });
     for (const listener of [...listeners]) {
@@ -477,6 +492,7 @@ export async function createBoard(container, {
     destroy() {
       events.abort();
       listeners.clear();
+      placement?.pause();
       current.renderer.destroy();
       root.remove();
     },

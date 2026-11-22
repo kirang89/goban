@@ -16,6 +16,7 @@ Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in t
   - **Comment** saves a note on the current move.
   - **Open SGF** and **Save SGF** read and write files. An untouched file saves byte for byte.
   - **Renderer**, **View**, **Background**, **Coordinates** and **FPS** change how the board looks.
+  - **Stone sound** (off by default) plays a placement sound for every stone placed, whether a person or code played it. It's a setting for the person at the board only; there is no API for it. The clip is take 1 from [GoStoneSounds by billhails2](https://freesound.org/people/billhails2/sounds/588317/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), and it loads only once the switch is turned on.
 - [Agent API](http://127.0.0.1:8768/examples/#agent): code drives the same board with `board.act()`, reads it with `board.getState()`, and follows every change, a person's or its own, with `board.onChange()`.
 
 ## API
