@@ -39,6 +39,14 @@ test('Lean and Goban agree on ko rejection and recapture after passes', () => {
   assert.deepEqual(trace.at(-1).state.captures, { black: 1, white: 1 });
 });
 
+test('Lean and Goban agree that a snapback recapture is legal', () => {
+  // Black throws in at A9, White captures at A8, and Black retakes three stones at A9.
+  const moves = [[2, 0], [1, 0], [2, 1], [1, 1], [1, 2], [8, 8], [0, 2], [8, 7], [0, 0], [0, 1], [0, 0]];
+  const trace = compare(9, moves.map(p => point(...p)));
+  assert.equal(trace.at(-1).error, undefined);
+  assert.deepEqual(trace.at(-1).state.captures, { black: 3, white: 1 });
+});
+
 for (const size of [9, 13, 19]) {
   test(`Lean and Goban agree on seeded ${size}×${size} games`, () => {
     for (const seed of [19, 1971, 8219]) {

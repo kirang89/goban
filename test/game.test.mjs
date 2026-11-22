@@ -105,6 +105,30 @@ test('simple ko rejects an immediate recapture but allows a legal intervening mo
   assert.equal(game.play({ x: 2, y: 2 }).captures.white, 1);
 });
 
+test('snapback: an immediate recapture that takes more than one stone is not ko', () => {
+  const game = createGame({ size: 9 });
+  // White B9 and B8 are walled in by black C9, C8, B7 and A7. Moves elsewhere are tenuki.
+  for (const point of [
+    { x: 2, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 1 }, { x: 1, y: 1 },
+    { x: 1, y: 2 }, { x: 8, y: 8 }, { x: 0, y: 2 }, { x: 8, y: 7 },
+  ]) game.play(point);
+
+  // Black throws in at A9; White captures it at A8, leaving its three stones one liberty.
+  game.play({ x: 0, y: 0 });
+  const captured = game.play({ x: 0, y: 1 });
+  assert.equal(captured.captures.white, 1);
+  assert.equal(stonesAt(captured).includes('0,0:black'), false);
+
+  // Black plays straight back at A9. This takes three stones, so the board is new: not ko.
+  const snapback = game.play({ x: 0, y: 0 });
+  assert.equal(snapback.captures.black, 3);
+  for (const point of ['1,0', '1,1', '0,1']) {
+    assert.equal(stonesAt(snapback).some(stone => stone.startsWith(`${point}:`)), false);
+  }
+  assert.equal(stonesAt(snapback).includes('0,0:black'), true);
+  assert.equal(snapback.next, 'white');
+});
+
 test('snapshots remain deeply isolated from later actions and mutation attempts', () => {
   const game = createGame({ size: 9 });
   const first = game.play({ x: 2, y: 2 });
