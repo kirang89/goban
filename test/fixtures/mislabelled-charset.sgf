@@ -1,0 +1,1 @@
+(;GM[1]FF[4]CA[UTF-8]SZ[9]GN[Mislabelled encoding]PB[René Lefèvre]PW[Jürgen Müller]C[This file says CA[UTF-8\] but was saved as Latin-1 (ISO-8859-1), as some older game servers did. Goban reads it as Windows-1252 instead and says so.];B[cc];W[gg];B[gc]C[The moves are plain ASCII, so the game replays normally.];W[cg];B[ee])

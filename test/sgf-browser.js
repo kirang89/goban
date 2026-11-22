@@ -23,6 +23,16 @@ const played = await picture();
 await chooseFile('broken.sgf', '(;SZ[9]C[broken');
 await page.getByText(/Could not open broken.sgf/).waitFor();
 if (played !== await picture()) throw new Error('Failed import replaced the current board');
+// A file that declares UTF-8 but is saved as Latin-1 opens with a notice instead of failing.
+await page.locator('#sgf-file').evaluate(async input => {
+  const bytes = await (await fetch('/test/fixtures/mislabelled-charset.sgf')).arrayBuffer();
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([bytes], 'mislabelled-charset.sgf', { type: 'application/x-go-sgf' }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+});
+await page.getByText(/Opened mislabelled-charset\.sgf\. Its declared character set, UTF-8, could not be used, so it was read as WINDOWS-1252\./).waitFor();
+await page.getByRole('img', { name: '9 by 9 Go grid' }).waitFor();
 await examples.selectOption('./sgf/capture.sgf');
 await page.getByText('White is surrounded with one liberty.', { exact: true }).waitFor();
 const before = await picture();
@@ -37,4 +47,4 @@ await page.getByRole('img', { name: '19 by 19 Go grid' }).waitFor();
 await next.click();
 await page.getByRole('region', { name: 'Move tree' }).getByRole('button', { name: 'Move 2 · White R17' }).click();
 await page.getByText('White keeps the corner.', { exact: true }).waitFor();
-return 'SGF upload, invalid-file recovery, all three examples, and imported branch navigation passed';
+return 'SGF upload, invalid-file recovery, a mislabelled charset, all three examples, and imported branch navigation passed';

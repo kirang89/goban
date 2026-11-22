@@ -144,12 +144,17 @@ async function loadSgf(name, read, filename = name) {
     return;
   }
   let replay;
+  const { decoding } = parsed;
+  // Say when the declared character set could not be used, so garbled names have an explanation.
+  const decoded = decoding?.fallback
+    ? ` Its declared character set, ${decoding.declared}, could not be used, so it was read as ${decoding.encoding.toUpperCase()}. Names and comments may show the wrong characters.`
+    : '';
   try {
     replay = replaySgf(parsed);
-    status.textContent = `Opened ${name}.`;
+    status.textContent = `Opened ${name}.${decoded}`;
   } catch (error) {
     if (!(error instanceof SgfReplayError)) throw error;
-    status.textContent = `Opened ${name}. Cannot replay: ${error.message}. You can still save the file.`;
+    status.textContent = `Opened ${name}.${decoded} Cannot replay: ${error.message}. You can still save the file.`;
   }
   if (commentDialog.open) commentDialog.close();
   record = parsed;

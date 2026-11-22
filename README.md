@@ -69,7 +69,7 @@ board.render({
 commentElement.textContent = comment ?? '';
 ```
 
-`parseSgf` accepts bytes or decoded text. It retains collections, empty nodes, and properties the game does not interpret. For byte input it uses a BOM or the first root’s encoding declaration when present; otherwise it tries UTF-8, then Windows-1252. `replaySgf` supports one 9×9, 13×13, or 19×19 Go game and uses Goban’s strict rules. If it cannot project the record, it throws `SgfReplayError` without changing the document. `importSgf` remains shorthand for parsing and replaying in one call. See the [public-file compatibility checks](SGF-CORPUS.md).
+`parseSgf` accepts bytes or decoded text. It retains collections, empty nodes, and properties the game does not interpret. For byte input it uses a BOM or the first root’s encoding declaration when present; otherwise it tries UTF-8, then Windows-1252. If the declaration names an unknown encoding or does not fit the bytes, it falls back the same way instead of failing. `document.decoding` reports the encoding used, the declared one, and whether it fell back; the review demo says so when a file was read with a fallback. `replaySgf` supports one 9×9, 13×13, or 19×19 Go game and uses Goban’s strict rules. If it cannot project the record, it throws `SgfReplayError` without changing the document. `importSgf` remains shorthand for parsing and replaying in one call. See the [public-file compatibility checks](SGF-CORPUS.md).
 
 ### Local game rules and review
 

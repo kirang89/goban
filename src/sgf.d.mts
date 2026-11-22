@@ -21,9 +21,21 @@ export class SgfReplayError extends SgfError {}
 export type SgfProperty = Readonly<{ name: string; values: readonly string[] }>;
 export type SgfNode = Readonly<{ parentId: number | null; properties: readonly SgfProperty[] }>;
 
+/** How a file's bytes were turned into text. */
+export type SgfDecoding = Readonly<{
+  /** The encoding used, as `TextDecoder` names it, e.g. `utf-8`, `windows-1252`, `gbk`. */
+  encoding: string;
+  /** The root's `CA` value, or `null` if the file has none or starts with a byte-order mark. */
+  declared: string | null;
+  /** The declared encoding was unknown or did not fit the bytes, so UTF-8 or Windows-1252 was used. */
+  fallback: boolean;
+}>;
+
 export interface SgfDocument {
   /** Node IDs are array indices. Values keep their original SGF escapes. */
   readonly nodes: readonly SgfNode[];
+  /** Present for documents parsed from bytes; edited documents and text input have none. */
+  readonly decoding?: SgfDecoding;
   /** Original bytes for untouched byte input; edited documents use UTF-8. */
   toBytes(): Uint8Array;
   /** Return a new document with a move appended as the parent's last continuation. */

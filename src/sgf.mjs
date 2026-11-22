@@ -3,7 +3,7 @@
 import { createRecord } from './game.mjs';
 /** @import { Color, Mark, Point, Size } from './index.mjs' */
 /** @import { Game, LastMove } from './game.mjs' */
-/** @import { RecordEntry, SgfDocument, SgfNode, SgfProperty } from './sgf.d.mts' */
+/** @import { RecordEntry, SgfDecoding, SgfDocument, SgfNode, SgfProperty } from './sgf.d.mts' */
 
 const MAX_TEXT = 16 * 1024 * 1024;
 export const MAX_SGF_NODES = 75_000;
@@ -38,7 +38,8 @@ export function parseSgf(source) {
   if (source.length > MAX_TEXT) throw new SgfError('file is too large (maximum 16 MiB of input)');
   if (typeof source === 'string') return makeDocument(parseNodes(source));
   const original = new Uint8Array(source);
-  return makeDocument(parseNodes(decodeFile(original)), original);
+  const { text, decoding } = decodeFile(original);
+  return makeDocument(parseNodes(text), original, decoding);
 }
 
 /** Build a strict Go replay without changing the document.
@@ -90,10 +91,11 @@ function freezeNode(parentId, properties) {
     Object.freeze({ name, values: Object.freeze([...values]) }))) });
 }
 
-/** @param {SgfNode[]} nodes @param {Uint8Array} [original] @returns {SgfDocument} */
-function makeDocument(nodes, original) {
+/** @param {SgfNode[]} nodes @param {Uint8Array} [original] @param {SgfDecoding} [decoding] @returns {SgfDocument} */
+function makeDocument(nodes, original, decoding) {
   const document = Object.freeze({
     nodes: Object.freeze(nodes),
+    ...(decoding && { decoding: Object.freeze(decoding) }),
     toBytes() {
       return original ? original.slice() : serializeUtf8(nodes);
     },
@@ -175,12 +177,12 @@ function isUtf8(label) {
   catch { return false; }
 }
 
-/** @param {Uint8Array} bytes */
+/** @param {Uint8Array} bytes @returns {{ text: string, decoding: SgfDecoding }} */
 function decodeFile(bytes) {
   const bom = bytes[0] === 255 && bytes[1] === 254 ? 'utf-16le'
     : bytes[0] === 254 && bytes[1] === 255 ? 'utf-16be'
     : bytes[0] === 239 && bytes[1] === 187 && bytes[2] === 191 ? 'utf-8' : null;
-  if (bom) return decodeAs(bytes, bom);
+  if (bom) return { text: decodeAs(bytes, bom), decoding: { encoding: bom, declared: null, fallback: false } };
 
   // Read the ASCII charset declaration from the root before decoding comments.
   const header = new Parser(new TextDecoder('windows-1252').decode(bytes));
@@ -188,10 +190,21 @@ function decodeFile(bytes) {
   header.take('(');
   header.skipSpace();
   header.take(';');
-  const encoding = propertyValue(header.parseNode(null).properties, 'CA')?.trim();
-  if (encoding) return decodeAs(bytes, encoding);
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-  catch { return new TextDecoder('windows-1252').decode(bytes); }
+  const declared = propertyValue(header.parseNode(null).properties, 'CA')?.trim() || null;
+  if (declared) {
+    // Many older records carry a label that is unknown or does not match their bytes.
+    // Fall back as for an unlabelled file rather than refusing to open it.
+    try {
+      const decoder = new TextDecoder(declared, { fatal: true });
+      return { text: decoder.decode(bytes), decoding: { encoding: decoder.encoding, declared, fallback: false } };
+    } catch {}
+  }
+  const fallback = declared !== null;
+  try {
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(bytes), decoding: { encoding: 'utf-8', declared, fallback } };
+  } catch {
+    return { text: new TextDecoder('windows-1252').decode(bytes), decoding: { encoding: 'windows-1252', declared, fallback } };
+  }
 }
 
 /** @param {Uint8Array} bytes @param {string} encoding */

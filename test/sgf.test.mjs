@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { importSgf, parseSgf, replaySgf, SgfError, SgfReplayError } from '../src/sgf.mjs';
 
@@ -86,6 +87,59 @@ test('keeps legacy input bytes and exports edited text with a matching charset',
   const output = edited.toBytes();
   assert.equal(new TextDecoder('utf-8', { fatal: true }).decode(output), '(;FF[4]CA[UTF-8]SZ[9]PB[René];B[cc])');
   assert.deepEqual(parseSgf(output).nodes[0].properties.at(-1), { name: 'PB', values: ['René'] });
+});
+
+test('opens a file whose charset label is unknown and reports the fallback', () => {
+  const input = new TextEncoder().encode('(;FF[4]CA[bogus]SZ[9]PB[René];B[cc])');
+  const document = parseSgf(input);
+  assert.deepEqual(document.decoding, { encoding: 'utf-8', declared: 'bogus', fallback: true });
+  assert.deepEqual(document.nodes[0].properties.at(-1), { name: 'PB', values: ['René'] });
+  assert.deepEqual(document.toBytes(), input);
+  assert.equal(replaySgf(document).next().state.lastMove.point.x, 2);
+  const edited = document.withMove(1, { kind: 'pass', color: 'white' }).toBytes();
+  assert.equal(new TextDecoder('utf-8', { fatal: true }).decode(edited), '(;FF[4]CA[UTF-8]SZ[9]PB[René];B[cc];W[])');
+});
+
+test('opens a file whose bytes do not match its charset label', () => {
+  const source = '(;FF[4]CA[UTF-8]SZ[9]PB[René])';
+  const input = Uint8Array.from(source, char => char.charCodeAt(0));
+  const document = parseSgf(input);
+  assert.deepEqual(document.decoding, { encoding: 'windows-1252', declared: 'UTF-8', fallback: true });
+  assert.deepEqual(document.nodes[0].properties.at(-1), { name: 'PB', values: ['René'] });
+  assert.deepEqual(document.toBytes(), input);
+  const edited = document.withComment(0, 'Read').toBytes();
+  assert.equal(new TextDecoder('utf-8', { fatal: true }).decode(edited), '(;FF[4]CA[UTF-8]SZ[9]PB[René]C[Read])');
+});
+
+test('opens the mislabelled fixture: declared UTF-8, saved as Latin-1', () => {
+  const input = new Uint8Array(readFileSync(new URL('fixtures/mislabelled-charset.sgf', import.meta.url)));
+  assert.throws(() => new TextDecoder('utf-8', { fatal: true }).decode(input), TypeError);
+  const document = parseSgf(input);
+  assert.deepEqual(document.decoding, { encoding: 'windows-1252', declared: 'UTF-8', fallback: true });
+  const names = document.nodes[0].properties.filter(({ name }) => name === 'PB' || name === 'PW');
+  assert.deepEqual(names.map(({ values }) => values[0]), ['René Lefèvre', 'Jürgen Müller']);
+  assert.deepEqual(document.toBytes(), input);
+  const game = replaySgf(document);
+  let moves = 0;
+  while (game.getNode().children.length) { game.next(); moves += 1; }
+  assert.equal(moves, 5);
+});
+
+test('decodes correctly labelled legacy encodings as declared', () => {
+  const bytes = (head, name, tail) => Uint8Array.from([...head].map(c => c.charCodeAt(0)).concat(name, [...tail].map(c => c.charCodeAt(0))));
+  const gb = parseSgf(bytes('(;FF[4]CA[GB2312]SZ[9]PB[', [0xba, 0xda], '])'));
+  assert.deepEqual(gb.decoding, { encoding: 'gbk', declared: 'GB2312', fallback: false });
+  assert.deepEqual(gb.nodes[0].properties.at(-1), { name: 'PB', values: ['黑'] });
+  const sjis = parseSgf(bytes('(;FF[4]CA[Shift_JIS]SZ[9]PB[', [0x8d, 0x95], '])'));
+  assert.deepEqual(sjis.decoding, { encoding: 'shift_jis', declared: 'Shift_JIS', fallback: false });
+  assert.deepEqual(sjis.nodes[0].properties.at(-1), { name: 'PB', values: ['黒'] });
+});
+
+test('describes decoding only for byte input', () => {
+  const unlabelled = parseSgf(new TextEncoder().encode('(;SZ[9]PB[René])'));
+  assert.deepEqual(unlabelled.decoding, { encoding: 'utf-8', declared: null, fallback: false });
+  assert.equal(parseSgf('(;SZ[9])').decoding, undefined);
+  assert.equal(unlabelled.withComment(0, 'Edited').decoding, undefined);
 });
 
 test('distinguishes invalid syntax from a valid document with illegal moves', () => {
