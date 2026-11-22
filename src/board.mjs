@@ -111,9 +111,20 @@ export async function createBoard(container, {
   }
 
   const observer = new ResizeObserver(() => draw());
+  // The observer sees CSS size changes only. Moving the window to a display with another
+  // pixel density changes devicePixelRatio without a resize, so watch the resolution too.
+  const win = doc.defaultView;
+  const watchDensity = () => {
+    if (!win?.matchMedia || events.signal.aborted) return;
+    win.matchMedia(`(resolution: ${win.devicePixelRatio}dppx)`).addEventListener('change', () => {
+      draw();
+      watchDensity();
+    }, { once: true, signal: events.signal });
+  };
   container.append(group);
   render(initialFrame);
   observer.observe(canvas);
+  watchDensity();
   return {
     render,
     destroy() {
