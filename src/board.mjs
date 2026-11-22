@@ -1,47 +1,181 @@
 import { createClassicRenderer } from './renderers/classic.mjs';
-import { readFrame, pointName, stoneAt } from './frame.mjs';
+import { columnName, pointName } from './frame.mjs';
 import { pageIsDark } from './page-tone.mjs';
+import { createSession, nextLabel } from './session.mjs';
+import { installStyles } from './ui/styles.mjs';
+import { button, fieldLabel, segmented, select, toggle } from './ui/controls.mjs';
+import { markMoveTree, renderMoveTree } from './ui/move-tree.mjs';
 
-/** @import { Board, BoardOptions, BoardSettings, Frame, Point, Style, View } from './index.mjs' */
+/** @import { Action, ActionResult, Background, Board, BoardOptions, BoardSettings, BoardState, ChangeEvent, Mark, Point, Size, Style, View } from './index.mjs' */
 /** @import { Cursor, Renderer, ResolvedFrame } from './renderers/types.d.mts' */
-/** @typedef {import('./frame.mjs').RenderFrame} RenderFrame */
+/** @import { GameNode } from './game.mjs' */
 
 /** @type {Partial<Record<string, [number, number]>>} */
 const directions = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
 
+/** @type {[tool: string, symbol: string, name: string][]} */
+const TOOLS = [
+  ['play', '●', 'Play stones'], ['circle', '○', 'Circle'], ['triangle', '△', 'Triangle'], ['square', '□', 'Square'],
+  ['cross', '×', 'Cross'], ['selection', '•', 'Dot'], ['label', 'A', 'Label'],
+];
+
+/** What a rejected action means, for the board's message line. */
+const MESSAGES = /** @type {Record<string, string>} */ ({
+  occupied: 'That point already has a stone.',
+  suicide: 'That move would capture its own stones.',
+  ko: 'Ko: that recapture has to wait a move.',
+  'out-of-bounds': 'That point is off the board.',
+  'invalid-sgf': 'That file isn’t a valid SGF record.',
+  'unreplayable-sgf': 'That SGF record can’t be played through on this board.',
+});
+
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
 export async function createBoard(container, {
-  coordinates = false, onIntersection, label = 'Go board', background = 'dark', style = 'classic', view = 'top',
+  size = 19, label = 'Go board', style = 'classic', view = 'top', coordinates = true, background = 'dark',
 } = {}) {
   if (container?.nodeType !== 1) throw new TypeError('A board needs an HTML container.');
-  if (onIntersection !== undefined && typeof onIntersection !== 'function') {
-    throw new TypeError('onIntersection must be a function.');
-  }
+  if (![9, 13, 19].includes(size)) throw new RangeError('Board size must be 9, 13, or 19.');
   coordinates = Boolean(coordinates);
-  // Stats are only switched on through configure.
+  // Stats are only switched on through configure or the board's FPS switch.
   const stats = false;
-  checkSettings({ style, view, coordinates, stats });
-  const initialFrame = { size: /** @type {const} */ (19), background };
-  let frame = readFrame(initialFrame);
+  checkSettings({ style, view, coordinates, background, stats });
   const doc = container.ownerDocument;
+  installStyles(doc);
+  const session = createSession(/** @type {Size} */ (size));
+  const events = new AbortController();
+  /** @type {Set<(event: ChangeEvent) => void>} */
+  const listeners = new Set();
+
+  // Layout: the board with move navigation under it, and the controls beside it, or under it
+  // when the container is narrow.
+  const root = doc.createElement('div');
+  root.className = 'goban';
+  const layout = doc.createElement('div');
+  layout.className = 'goban-layout';
+  const main = doc.createElement('div');
+  main.className = 'goban-main';
   const group = doc.createElement('div');
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', label);
   // The surface takes focus and input, and outlives any renderer drawn inside it.
   const surface = doc.createElement('div');
-  surface.style.cssText = 'display:block;touch-action:manipulation';
+  surface.style.cssText = 'display:block;touch-action:manipulation;cursor:crosshair';
+  surface.setAttribute('role', 'application');
+  surface.setAttribute('aria-description', 'Use the arrow keys to move, then Enter or Space to select.');
+  surface.tabIndex = 0;
   const status = doc.createElement('span');
   status.setAttribute('role', 'status');
-  status.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
+  status.className = 'goban-visually-hidden';
   group.append(surface, status);
 
-  const events = new AbortController();
+  const steps = doc.createElement('div');
+  steps.className = 'goban-steps';
+  const previous = button(doc, '←', { variant: 'icon', label: 'Previous move', onClick: () => perform({ type: 'previous' }, 'user') });
+  const position = doc.createElement('output');
+  const next = button(doc, '→', { variant: 'icon', label: 'Next move', onClick: () => perform({ type: 'next' }, 'user') });
+  steps.append(previous, position, next);
+  main.append(group, steps);
+
+  const side = doc.createElement('aside');
+  side.className = 'goban-side';
+  side.setAttribute('aria-label', `${label} controls`);
+  /** @param {...Node} children */
+  const section = (...children) => {
+    const element = doc.createElement('section');
+    element.className = 'goban-section';
+    element.append(...children);
+    side.append(element);
+    return element;
+  };
+
+  // Game: whose turn, captures, pass and new game.
+  const turn = doc.createElement('p');
+  turn.className = 'goban-status';
+  const captures = doc.createElement('span');
+  captures.className = 'goban-captures';
+  const message = doc.createElement('p');
+  message.className = 'goban-message';
+  message.setAttribute('role', 'status');
+  const newSize = select(doc, 'New game size', [['19', '19×19'], ['13', '13×13'], ['9', '9×9']], String(size), () => {});
+  const gameRow = doc.createElement('div');
+  gameRow.className = 'goban-row';
+  gameRow.append(
+    button(doc, 'Pass', { onClick: () => perform({ type: 'pass' }, 'user') }),
+    button(doc, 'New game', { variant: 'primary', onClick: () => perform({ type: 'newGame', size: /** @type {Size} */ (Number(newSize.value)) }, 'user') }),
+    newSize,
+  );
+  section(turn, captures, gameRow, message);
+
+  // Tools: play stones, or place and remove marks and labels.
+  let tool = 'play';
+  const tools = segmented(doc, 'Tool', TOOLS.map(([value, symbol, name]) => [value, symbol, name]), tool, value => {
+    tool = value;
+    moveCursor();
+  });
+  section(tools.field);
+
+  // Moves: the game tree. Select any move to go there; play from it to start a variation.
+  const tree = doc.createElement('div');
+  tree.className = 'goban-tree';
+  tree.setAttribute('role', 'region');
+  tree.setAttribute('aria-label', 'Move tree');
+  tree.tabIndex = 0;
+  section(fieldLabel(doc, 'Moves'), tree);
+
+  // Comment on the current move, saved when the field loses focus.
+  const commentId = `goban-comment-${Math.random().toString(36).slice(2)}`;
+  const commentLabel = doc.createElement('label');
+  commentLabel.className = 'goban-label';
+  commentLabel.htmlFor = commentId;
+  commentLabel.textContent = 'Comment';
+  const comment = doc.createElement('textarea');
+  comment.className = 'goban-comment';
+  comment.id = commentId;
+  comment.rows = 3;
+  comment.addEventListener('change', () => perform({ type: 'comment', text: comment.value }, 'user'), { signal: events.signal });
+  section(commentLabel, comment);
+
+  // Files: open and save SGF. Untouched files save byte for byte.
+  let fileName = 'game.sgf';
+  const fileInput = doc.createElement('input');
+  fileInput.type = 'file';
+  fileInput.accept = '.sgf,application/x-go-sgf,text/plain';
+  fileInput.className = 'goban-visually-hidden';
+  fileInput.tabIndex = -1;
+  fileInput.setAttribute('aria-hidden', 'true');
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = '';
+    if (!file) return;
+    const result = perform({ type: 'loadSgf', text: new Uint8Array(await file.arrayBuffer()) }, 'user');
+    if (result.ok) fileName = file.name;
+  }, { signal: events.signal });
+  const fileRow = doc.createElement('div');
+  fileRow.className = 'goban-row';
+  fileRow.append(
+    button(doc, 'Open SGF', { onClick: () => fileInput.click() }),
+    button(doc, 'Save SGF', { onClick: save }),
+    fileInput,
+  );
+  section(fieldLabel(doc, 'File'), fileRow);
+
+  // Board settings.
+  const rendererControl = segmented(doc, 'Renderer', [['classic', 'Classic'], ['realistic', 'WebGL']], style, value => configure({ style: /** @type {Style} */ (value) }));
+  const viewControl = segmented(doc, 'View', [['top', 'Top'], ['seated', 'Seated']], view, value => configure({ view: /** @type {View} */ (value) }));
+  const backgroundControl = segmented(doc, 'Background', [['dark', 'Dark'], ['light', 'Light'], ['transparent', 'Transparent']], background,
+    value => configure({ background: /** @type {Background} */ (value) }));
+  const coordinatesControl = toggle(doc, 'Coordinates', coordinates, on => configure({ coordinates: on }));
+  const fpsControl = toggle(doc, 'FPS', stats, on => configure({ stats: on }));
+  section(rendererControl.field, viewControl.field, backgroundControl.field, coordinatesControl.element, fpsControl.element);
+
+  layout.append(main, side);
+  root.append(layout);
 
   /**
    * Starts a renderer in the surface. The realistic style falls back to classic when WebGL2 can't start.
-   * @param {BoardSettings} wanted
+   * @param {Omit<BoardSettings, 'background'>} wanted
    * @returns {Promise<{ renderer: Renderer, style: Style, token: object }>}
    */
   async function mount({ style: wantedStyle, view: wantedView, coordinates: wantedCoordinates, stats: wantedStats }) {
@@ -64,14 +198,27 @@ export async function createBoard(container, {
     return { renderer: await createClassicRenderer(surface, options), style: 'classic', token };
   }
 
-  /** @type {{ renderer: Renderer, style: Style, view: View, coordinates: boolean, stats: boolean, token: object }} */
-  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, stats };
+  /** @type {{ renderer: Renderer, style: Style, view: View, coordinates: boolean, background: Background, stats: boolean, token: object }} */
+  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, background, stats };
   let switching = Promise.resolve();
   /** @returns {BoardSettings} */
-  const settings = () => ({ style: current.style, view: current.view, coordinates: current.coordinates, stats: current.stats });
+  const settings = () => ({
+    style: current.style, view: current.view, coordinates: current.coordinates, background: current.background, stats: current.stats,
+  });
+
+  /** Brings the settings controls in line with what is in use. */
+  function syncSettings() {
+    rendererControl.value = current.style;
+    viewControl.value = current.view;
+    backgroundControl.value = current.background;
+    coordinatesControl.input.checked = current.coordinates;
+    fpsControl.input.checked = current.stats;
+    // View and FPS only apply to the WebGL renderer.
+    viewControl.disabled = fpsControl.input.disabled = current.style !== 'realistic';
+  }
 
   /**
-   * Changes any of style, view, coordinates and stats in place. Calls run in order.
+   * Changes any of style, view, coordinates, background and stats in place. Calls run in order.
    * @param {Partial<BoardSettings>} changes @returns {Promise<BoardSettings>}
    */
   function configure(changes = {}) {
@@ -80,11 +227,17 @@ export async function createBoard(container, {
       const wanted = { ...settings(), ...changes };
       checkSettings(wanted);
       if (wanted.style === current.style && wanted.view === current.view && wanted.coordinates === current.coordinates) {
-        // Stats alone only show or hide a caption, so the renderer and its image stay.
+        // Stats and background don't need a new renderer: the image keeps refining.
         if (wanted.stats !== current.stats) {
           current.stats = wanted.stats;
           current.renderer.showStats(wanted.stats);
         }
+        // Asking for 'transparent' again re-reads the page's colours, for after a theme change.
+        if (wanted.background !== current.background || changes.background === 'transparent') {
+          current.background = wanted.background;
+          draw();
+        }
+        syncSettings();
         return settings();
       }
       const next = await mount(wanted);
@@ -93,57 +246,143 @@ export async function createBoard(container, {
         throw new Error('The board has been destroyed.');
       }
       current.renderer.destroy();
-      Object.assign(current, next, { view: wanted.view, coordinates: wanted.coordinates, stats: wanted.stats });
-      current.renderer.setFrame(resolve(frame), cursor());
+      Object.assign(current, next, { view: wanted.view, coordinates: wanted.coordinates, background: wanted.background, stats: wanted.stats });
+      draw();
+      syncSettings();
       return settings();
     });
-    switching = result.then(() => {}, () => {});
+    switching = result.then(() => {}, () => { syncSettings(); });
     return result;
   }
+
   /**
    * @template {keyof HTMLElementEventMap} EventName
-   * @param {EventName} name
+   * @param {EventTarget} target @param {EventName} name
    * @param {(event: HTMLElementEventMap[EventName]) => void} fn
    */
-  const listen = (name, fn) => surface.addEventListener(name, fn, { signal: events.signal });
+  const listen = (target, name, fn) => target.addEventListener(name, /** @type {EventListener} */ (fn), { signal: events.signal });
   /** @type {Point|undefined} */
   let hover;
   /** @type {Point|undefined} */
   let focus;
-  const enabled = () => Boolean(onIntersection && frame.interactive);
+
+  /** @param {Point} point */
+  const stoneAt = point => session.snapshot().stones.find(stone => stone.x === point.x && stone.y === point.y)?.color ?? null;
 
   /** @returns {Cursor} */
   function cursor() {
     const point = hover ?? focus;
-    const color = enabled() ? frame.preview : undefined;
+    // Only the play tool previews a stone; mark tools leave the board as it is.
+    const color = tool === 'play' ? session.snapshot().next : undefined;
     return {
-      previewStone: point && color && !stoneAt(frame, point) ? { ...point, color } : undefined,
+      previewStone: point && color && !stoneAt(point) ? { ...point, color } : undefined,
       focus,
     };
   }
 
-  /** @param {RenderFrame} frame @returns {ResolvedFrame} */
-  function resolve({ size, grid, marks, lastMove, background }) {
-    const covered = lastMove && marks.some(mark => mark.at.x === lastMove.x && mark.at.y === lastMove.y);
+  /** @param {BoardState} state @returns {ResolvedFrame} */
+  function resolve(state) {
+    /** @type {(import('./index.mjs').Color|null)[]} */
+    const stones = Array(state.size * state.size).fill(null);
+    for (const stone of state.stones) stones[stone.y * state.size + stone.x] = stone.color;
+    const last = state.lastMove?.kind === 'play' ? state.lastMove.point : undefined;
+    const covered = last && state.node.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
     return {
-      size,
-      stones: grid,
-      marks,
-      lastMove: covered ? undefined : lastMove,
-      background: background === 'transparent'
+      size: state.size,
+      stones,
+      marks: state.node.marks,
+      lastMove: covered ? undefined : last,
+      background: current.background === 'transparent'
         ? (pageIsDark(surface) ? 'transparent-on-dark' : 'transparent-on-light')
-        : background,
+        : current.background,
     };
   }
 
+  /** @param {GameNode} node */
+  function nodeLabel(node) {
+    const move = node.state.lastMove;
+    if (node.parentId === null) return 'Start';
+    if (!move) return `Move ${node.state.moveNumber}`;
+    const color = move.color === 'black' ? 'Black' : 'White';
+    const what = move.kind === 'pass' ? `${color} passes` : `${color} ${columnName(move.point.x)}${node.state.size - move.point.y}`;
+    return `Move ${node.state.moveNumber} · ${what}`;
+  }
+
+  let drawnGame = /** @type {unknown} */ (null);
+  let drawnVersion = -1;
+
+  /** Draws the board and brings every panel in line with the game. */
+  function draw() {
+    const state = session.snapshot();
+    current.renderer.setFrame(resolve(state), cursor());
+    turn.textContent = state.next === 'black' ? 'Black to play' : 'White to play';
+    captures.textContent = `Captures: Black ${state.captures.black} · White ${state.captures.white}`;
+    const node = session.game.getNode();
+    position.textContent = nodeLabel(node);
+    previous.disabled = node.parentId === null;
+    next.disabled = node.children.length === 0;
+    if (drawnGame === session.game && drawnVersion === session.treeVersion) {
+      markMoveTree(tree, session.game);
+    } else {
+      renderMoveTree(tree, session.game, 0, nodeLabel, id => perform({ type: 'goTo', node: id }, 'user'));
+      drawnGame = session.game;
+      drawnVersion = session.treeVersion;
+    }
+    if (doc.activeElement !== comment) comment.value = state.node.comment ?? '';
+    surface.setAttribute('aria-label', `${state.size} by ${state.size} Go grid`);
+    announce();
+  }
+
   function announce() {
-    const message = focus ? `${pointName(frame.size, focus)}, ${stoneAt(frame, focus) ?? 'empty'}` : '';
-    if (status.textContent !== message) status.textContent = message;
+    const size = session.snapshot().size;
+    const text = focus ? `${pointName(size, focus)}, ${stoneAt(focus) ?? 'empty'}` : '';
+    if (status.textContent !== text) status.textContent = text;
   }
 
   function moveCursor() {
     current.renderer.setCursor(cursor());
     announce();
+  }
+
+  /**
+   * The single path for every change: the board's controls and board.act both come here.
+   * @param {Action} action @param {'user'|'api'} source @returns {ActionResult}
+   */
+  function perform(action, source) {
+    if (events.signal.aborted) throw new Error('The board has been destroyed.');
+    const before = session.snapshot().size;
+    const result = session.apply(action);
+    if (source === 'user') message.textContent = result.ok ? '' : MESSAGES[result.error] ?? '';
+    if (!result.ok || action.type === 'saveSgf') return result;
+    if (result.state.size !== before) hover = focus = undefined;
+    draw();
+    /** @type {ChangeEvent} */
+    const event = Object.freeze({ action, state: result.state, source });
+    for (const listener of [...listeners]) {
+      try { listener(event); } catch (error) { console.error('Goban onChange listener failed:', error); }
+    }
+    return result;
+  }
+
+  /** What a click or Enter does at a point, depending on the tool. @param {Point} at */
+  function choose(at) {
+    if (tool === 'play') return perform({ type: 'play', at }, 'user');
+    const marks = session.snapshot().node.marks;
+    const existing = marks.find(mark => mark.at.x === at.x && mark.at.y === at.y);
+    // Clicking a point that already has this tool's mark takes it off.
+    if (existing?.kind === tool) return perform({ type: 'unmark', at }, 'user');
+    if (tool === 'label') return perform({ type: 'label', at, text: nextLabel(marks) }, 'user');
+    return perform({ type: 'mark', at, kind: /** @type {Exclude<Mark['kind'], 'label'>} */ (tool) }, 'user');
+  }
+
+  function save() {
+    const bytes = session.toBytes();
+    const url = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (bytes)], { type: 'application/x-go-sgf' }));
+    const link = doc.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   /** @param {{clientX: number, clientY: number}} event */
@@ -152,85 +391,81 @@ export async function createBoard(container, {
     return current.renderer.intersectionAt(clientX - rect.left, clientY - rect.top);
   }
 
-  listen('pointermove', event => {
-    if (!enabled() || event.pointerType === 'touch') return;
+  listen(surface, 'pointermove', event => {
+    if (event.pointerType === 'touch') return;
     const point = intersectionAt(event);
     if (point?.x === hover?.x && point?.y === hover?.y && !focus) return;
     hover = point;
     focus = undefined;
     moveCursor();
   });
-  listen('pointerleave', () => {
+  listen(surface, 'pointerleave', () => {
     if (!hover) return;
     hover = undefined;
     moveCursor();
   });
-  listen('blur', () => { focus = undefined; moveCursor(); });
-  listen('click', event => {
-    if (!onIntersection || !enabled()) return;
+  listen(surface, 'blur', () => { focus = undefined; moveCursor(); });
+  listen(surface, 'click', event => {
     const point = intersectionAt(event);
-    if (point) onIntersection(point);
+    if (point) choose(point);
   });
-  listen('keydown', event => {
-    if (!onIntersection || !enabled()) return;
+  listen(surface, 'keydown', event => {
     const direction = directions[event.key];
     if (!direction && event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     hover = undefined;
-    const center = Math.floor(frame.size / 2);
+    const size = session.snapshot().size;
+    const center = Math.floor(size / 2);
     focus ??= { x: center, y: center };
     if (direction) {
       /** @param {number} n */
-      const clamp = n => Math.max(0, Math.min(frame.size - 1, n));
+      const clamp = n => Math.max(0, Math.min(size - 1, n));
       focus = { x: clamp(focus.x + direction[0]), y: clamp(focus.y + direction[1]) };
     } else {
-      onIntersection({ ...focus });
+      choose({ ...focus });
     }
     moveCursor();
   });
+  // Left and right step through moves, unless something else, such as the board, uses the key.
+  listen(root, 'keydown', event => {
+    const target = /** @type {HTMLElement} */ (event.target);
+    if (event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+    if (event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); perform({ type: 'previous' }, 'user'); }
+    if (event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); perform({ type: 'next' }, 'user'); }
+  });
 
-  /** @param {Frame} input */
-  function render(input) {
-    if (events.signal.aborted) throw new Error('The board has been destroyed.');
-    const next = readFrame({ ...input, background: input.background ?? background });
-    if (next.size !== frame?.size || !next.interactive) hover = focus = undefined;
-    frame = next;
-    const interactive = enabled();
-    if (interactive) {
-      surface.setAttribute('aria-description', 'Use the arrow keys to move, then Enter or Space to select.');
-      surface.tabIndex = 0;
-    } else {
-      surface.removeAttribute('aria-description');
-      surface.removeAttribute('tabindex');
-    }
-    surface.setAttribute('role', interactive ? 'application' : 'img');
-    surface.setAttribute('aria-label', `${frame.size} by ${frame.size} Go grid`);
-    surface.style.cursor = interactive ? 'crosshair' : '';
-    current.renderer.setFrame(resolve(frame), cursor());
-    announce();
-  }
-
-  // Attach before the first frame so a transparent board can sample the page behind it.
-  container.append(group);
-  render(initialFrame);
+  // Attach before the first draw so a transparent board can sample the page behind it.
+  container.append(root);
+  syncSettings();
+  draw();
   return {
-    render,
+    getState: () => session.snapshot(),
+    act: action => perform(action, 'api'),
+    onChange(listener) {
+      if (typeof listener !== 'function') throw new TypeError('onChange needs a function.');
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     configure,
     get style() { return current.style; },
     get view() { return current.view; },
     get coordinates() { return current.coordinates; },
     destroy() {
       events.abort();
+      listeners.clear();
       current.renderer.destroy();
-      group.remove();
+      root.remove();
     },
   };
 }
 
-/** @param {{ style?: unknown, view?: unknown, coordinates?: unknown, stats?: unknown }} settings */
-function checkSettings({ style, view, coordinates, stats }) {
+/** @param {{ style?: unknown, view?: unknown, coordinates?: unknown, background?: unknown, stats?: unknown }} settings */
+function checkSettings({ style, view, coordinates, background, stats }) {
   if (style !== 'classic' && style !== 'realistic') throw new TypeError('Style must be classic or realistic.');
   if (view !== 'top' && view !== 'seated') throw new TypeError('View must be top or seated.');
   if (typeof coordinates !== 'boolean') throw new TypeError('Coordinates must be true or false.');
+  if (background !== 'dark' && background !== 'light' && background !== 'transparent') {
+    throw new TypeError('Background must be dark, light, or transparent.');
+  }
   if (typeof stats !== 'boolean') throw new TypeError('Stats must be true or false.');
 }

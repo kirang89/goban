@@ -3,29 +3,29 @@ await page.evaluate(async () => {
   const { createBoard } = await import('../src/index.mjs');
   const host = document.querySelector('main');
   const before = Object.assign(document.createElement('button'), { textContent: 'Before' });
-  const after = Object.assign(document.createElement('button'), { textContent: 'After' });
   host.before(before);
-  host.after(after);
   // A tall page, so unhandled arrow keys would scroll it.
   document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' }));
   window.unhandledKeys = [];
   addEventListener('keydown', event => { if (!event.defaultPrevented) window.unhandledKeys.push(event.key); });
-  window.points = [];
-  window.board = await createBoard(host, { label: 'Keyboard board', onIntersection: point => window.points.push(point) });
-  window.board.render({ size: 9, stones: [{ x: 4, y: 4, color: 'black' }] });
+  window.board = await createBoard(host, { size: 9, label: 'Keyboard board' });
+  window.board.act({ type: 'play', at: { x: 4, y: 4 } });
   before.focus();
 });
 const board = page.getByRole('group', { name: 'Keyboard board' });
-const capture = () => board.locator('canvas').evaluate(canvas => canvas.toDataURL());
 const status = () => board.getByRole('status').textContent();
-const resting = await capture();
+// The focus box is drawn in a light yellow (#ffe5a6) that nothing else on the board uses.
+const focusBoxShown = () => board.locator('canvas').first().evaluate(canvas => {
+  const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+  for (let i = 0; i < data.length; i += 4) if (data[i] > 245 && data[i + 1] > 220 && data[i + 1] < 238 && data[i + 2] > 155 && data[i + 2] < 178) return true;
+  return false;
+});
 try {
   await page.keyboard.press('Tab');
-  if (await page.evaluate(() => document.activeElement?.getAttribute('role')) !== 'application') {
-    throw new Error('Tab does not reach the board');
-  }
+  if (await page.evaluate(() => document.activeElement?.getAttribute('role')) !== 'application') throw new Error('Tab does not reach the board');
+  if (await focusBoxShown()) throw new Error('A focus box showed before any arrow key');
   await page.keyboard.press('ArrowRight');
-  if (await capture() === resting) throw new Error('Arrow keys do not draw a focus box');
+  if (!await focusBoxShown()) throw new Error('Arrow keys do not draw a focus box');
   if (await status() !== 'F5, empty') throw new Error(`Focus is not announced: "${await status()}"`);
   await page.keyboard.press('ArrowLeft');
   if (await status() !== 'E5, black') throw new Error('Occupied focus is not announced');
@@ -33,16 +33,14 @@ try {
   await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(400); // scrolling is smooth, so give it time to start
   if (await page.evaluate(() => scrollY) !== 0) throw new Error('Arrow keys scrolled the page');
-  if (await page.evaluate(() => window.unhandledKeys.some(key => key.startsWith('Arrow')))) {
-    throw new Error('The board did not claim its arrow keys');
-  }
+  if (await page.evaluate(() => window.unhandledKeys.some(key => key.startsWith('Arrow')))) throw new Error('The board did not claim its arrow keys');
   await page.keyboard.press('Enter');
-  if (await page.evaluate(() => JSON.stringify(window.points)) !== '[{"x":4,"y":6}]') throw new Error('Enter did not select the focused point');
+  if (await page.evaluate(() => JSON.stringify(window.board.getState().lastMove?.point)) !== '{"x":4,"y":6}') throw new Error('Enter did not play the focused point');
   await page.keyboard.press('Tab');
-  if (await page.evaluate(() => document.activeElement?.textContent) !== 'After') throw new Error('Tab did not leave the board');
-  if (await capture() !== resting) throw new Error('The focus box stayed after leaving the board');
+  if (await page.evaluate(() => document.activeElement?.getAttribute('role')) === 'application') throw new Error('Tab did not leave the board');
+  if (await focusBoxShown()) throw new Error('The focus box stayed after leaving the board');
   if (await status() !== '') throw new Error('Status kept the old focus after leaving the board');
 } finally {
   await page.evaluate(() => window.board.destroy());
 }
-return 'Tab, focus box, announcements, no page scroll, Enter, and leaving the board passed';
+return 'Tab, focus box, announcements, no page scroll, Enter plays, and leaving the board passed';

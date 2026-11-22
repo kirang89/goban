@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Board</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; padding: 16px; background: #f6f4ef; }
+    #board { max-width: 1120px; margin: 0 auto; }
+  </style>
+</head>
+<body>
+  <div id="board"></div>
+  <script type="module">
+    import { createBoard } from '../src/index.mjs';
+
+    // That's all: the board handles play, moves, marks, comments, and files itself.
+    await createBoard(document.querySelector('#board'));
+  </script>
+</body>
+</html>

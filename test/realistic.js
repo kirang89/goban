@@ -2,18 +2,18 @@ await page.goto('http://127.0.0.1:8768/test/fixture.html');
 const result = await page.evaluate(async () => {
   const { createBoard } = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  const points = [];
-  const frame = { size: 19, stones: [{ x: 3, y: 3, color: 'black' }], preview: 'white' };
-  const board = await createBoard(host, { onIntersection: point => points.push(point), style: 'realistic', coordinates: true });
+  const board = await createBoard(host, { style: 'realistic', coordinates: true });
+  const played = () => board.getState().moveNumber;
   try {
     if (board.style !== 'realistic' || board.view !== 'top') return `Expected realistic/top, got ${board.style}/${board.view}`;
-    board.render(frame);
+    board.act({ type: 'play', at: { x: 3, y: 3 } });
     const surface = host.querySelector('[role="application"]');
     const rect = surface.getBoundingClientRect();
     surface.dispatchEvent(new MouseEvent('click', { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.494, bubbles: true }));
-    if (JSON.stringify(points.at(-1)) !== '{"x":9,"y":9}') return `Top view centre click gave ${JSON.stringify(points.at(-1))}`;
+    const centre = board.getState().lastMove?.point;
+    if (JSON.stringify(centre) !== '{"x":9,"y":9}') return `Top view centre click gave ${JSON.stringify(centre)}`;
     surface.dispatchEvent(new MouseEvent('click', { clientX: rect.left + 3, clientY: rect.top + rect.height / 2, bubbles: true }));
-    if (points.length !== 1) return 'A click on the table margin reported an intersection';
+    if (played() !== 2) return 'A click on the table margin played a move';
 
     // Switching keeps the frame and keyboard focus; classic pixels survive a round trip.
     surface.focus();
@@ -73,7 +73,7 @@ const result = await page.evaluate(async () => {
   try {
     const fallback = await createBoard(host, { style: 'realistic' });
     const style = fallback.style;
-    fallback.render({ size: 9 });
+    fallback.act({ type: 'newGame', size: 9 });
     fallback.destroy();
     if (style !== 'classic') return 'Realistic style did not fall back to classic without WebGL2';
   } finally {

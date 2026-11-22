@@ -6,10 +6,9 @@ await page.evaluate(async () => {
   const canvas = host.querySelector('canvas');
   const ctx = canvas.getContext('2d');
   const rgb = (x, y) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)].join(',');
-  const frame = { size: 19, stones: [{ x: 9, y: 9, color: 'black' }] };
   const isLight = () => ctx.getImageData(0, 0, 1, 1).data[0] > 225;
   if (!isLight()) throw new Error('Mount did not use the light background');
-  board.render(frame);
+  board.act({ type: 'play', at: { x: 9, y: 9 } });
   const center = () => rgb(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2));
   const stone = center();
   const hasGrain = () => {
@@ -17,7 +16,7 @@ await page.evaluate(async () => {
     return new Set(pixels.filter((_, i) => i % 4 === 0)).size > 2;
   };
   if (!hasGrain()) throw new Error('The light margin needs a visible grain');
-  board.render({ ...frame, background: 'dark' });
+  await board.configure({ background: 'dark' });
   if (!hasGrain()) throw new Error('The dark margin needs a visible grain');
   if (ctx.getImageData(0, 0, 1, 1).data[0] > 50 || center() !== stone) throw new Error('Redraw must change the backdrop without changing the stone');
   const topMargin = ctx.getImageData(0, 0, canvas.width, Math.floor(canvas.height * 0.03)).data;
@@ -25,8 +24,8 @@ await page.evaluate(async () => {
   if (!red.some(value => value > 180) || !red.some(value => value < 29)) {
     throw new Error('Charcoal coordinates need both bright lettering and a visible shadow');
   }
-  board.render(frame);
-  if (!isLight()) throw new Error('Omitting background must restore the mount default');
+  await board.configure({ background: 'light' });
+  if (!isLight()) throw new Error('Switching back did not restore the light background');
   const row = Math.floor(canvas.height * 0.25);
   const leftEdge = Array.from({ length: canvas.width }, (_, x) => rgb(x, row)).findIndex(pixel => {
     const [r, g, b] = pixel.split(',').map(Number);
@@ -44,7 +43,7 @@ await page.evaluate(async () => {
   };
   for (const [background, lightInk] of [['#181919', true], ['#f6f3ed', false]]) {
     host.style.backgroundColor = background;
-    board.render({ ...frame, background: 'transparent' });
+    await board.configure({ background: 'transparent' });
     if (ctx.getImageData(0, 0, 1, 1).data[3] !== 0) throw new Error('Canvas hides the page background');
     if ((sample() > 127) !== lightInk) throw new Error('Coordinate ink does not contrast with the page');
   }
@@ -52,7 +51,7 @@ await page.evaluate(async () => {
   host.style.backgroundColor = '';
   document.documentElement.style.colorScheme = 'dark';
   try {
-    board.render({ ...frame, background: 'transparent' });
+    await board.configure({ background: 'transparent' });
     if (sample() <= 127) throw new Error('Coordinate ink ignores a dark colour scheme');
   } finally {
     document.documentElement.style.colorScheme = '';

@@ -8,8 +8,9 @@ await page.evaluate(async () => {
   const host = document.querySelector('main');
   // Wide enough for the full 768-sample budget, so leftover noise stays well under the limit.
   host.style.maxWidth = '480px';
-  window.board = await createBoard(host, { style: 'realistic', onIntersection() {} });
-  window.board.render({ size: 19, stones: [{ x: 3, y: 3, color: 'black' }], preview: 'white' });
+  window.board = await createBoard(host, { style: 'realistic' });
+  // Black at D16; White to play, so hovering previews a white stone.
+  window.board.act({ type: 'play', at: { x: 3, y: 3 } });
   const canvas = host.querySelector('canvas');
   window.brightness = (fx, fy) => {
     const c = document.createElement('canvas');

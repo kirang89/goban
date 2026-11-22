@@ -1,33 +1,43 @@
-// Run from goban/ with: playwright-cli -s=goban run-code "async page => { $(<test/browser.js) }"
+// Mounting, clicks that play, the margin, refused moves, mark tools, and cleanup.
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
-await page.waitForFunction(() => typeof window.check === 'function');
-const result = await page.evaluate(() => window.check());
-if (result !== 'ok') throw new Error(result);
-const markers = await page.evaluate(() => window.checkMarkers());
-if (markers !== 'ok') throw new Error(markers);
-const board = page.getByRole('group', {name:'Test Go board'});
-const surface = board.getByRole('application');
-await surface.press('ArrowRight');
-await surface.press('Enter');
-if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":5,"y":4}') throw new Error('Keyboard point mismatch');
-await page.setViewportSize({width:390,height:840});
+const setup = await page.evaluate(async () => {
+  const { createBoard } = await import('../src/index.mjs');
+  const host = document.querySelector('main');
+  const first = await createBoard(host, { size: 9 });
+  first.destroy();
+  if (host.children.length) return 'Destroy left DOM behind';
+  window.board = await createBoard(host, { size: 9, label: 'Test Go board' });
+  return 'ok';
+});
+if (setup !== 'ok') throw new Error(setup);
+const group = page.getByRole('group', { name: 'Test Go board' });
+const surface = group.getByRole('application');
+const box = await surface.boundingBox();
+const last = () => page.evaluate(() => JSON.stringify(window.board.getState().lastMove?.point ?? null));
+const moves = () => page.evaluate(() => window.board.getState().moveNumber);
+const marks = () => page.evaluate(() => JSON.stringify(window.board.getState().node.marks));
 try {
-  const canvas = board.locator('canvas');
-  const box = await canvas.boundingBox();
-  if (box.width >= 390) throw new Error('Board did not resize');
-  await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
-  if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":4,"y":4}') throw new Error('Pointer did not report occupied center');
-  let count = await page.evaluate(() => window.points.length);
-  await canvas.click({ position: { x: box.width * 0.015, y: box.height / 2 } });
-  if (await page.evaluate(() => window.points.length) !== count) throw new Error('The backdrop reported an edge intersection');
-  await canvas.click({ position: { x: box.width * 0.078, y: box.height / 2 } });
-  if (await page.evaluate(() => JSON.stringify(window.points.at(-1))) !== '{"x":0,"y":4}') throw new Error('Edge intersection cannot be clicked');
-  count++;
-  await page.evaluate(() => window.board.render({size:9,interactive:false}));
-  if (await board.locator('[aria-description]').count()) throw new Error('Read-only board advertises keyboard controls');
-  await canvas.click({ position: { x: box.width / 2, y: box.height / 2 } });
-  if (await page.evaluate(() => window.points.length) !== count) throw new Error('Read-only frame emitted a click');
+  await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  if (await last() !== '{"x":4,"y":4}') throw new Error('A click on the centre did not play there');
+  await surface.click({ position: { x: box.width * 0.015, y: box.height / 2 } });
+  if (await moves() !== 1) throw new Error('A click on the backdrop played a move');
+  await surface.click({ position: { x: box.width * 0.078, y: box.height / 2 } });
+  if (await last() !== '{"x":0,"y":4}') throw new Error('An edge intersection cannot be clicked');
+  await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  if (await moves() !== 2) throw new Error('An occupied point accepted a stone');
+  if (!/already has a stone/.test(await page.locator('.goban-message').textContent())) throw new Error('A refused move gave no reason');
+  // With a mark tool, clicks mark instead of playing, and a second click takes the mark off.
+  await page.getByRole('radio', { name: 'Triangle' }).check();
+  await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  if (await marks() !== '[{"at":{"x":4,"y":4},"kind":"triangle"}]' || await moves() !== 2) throw new Error('The triangle tool did not mark the point');
+  await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  if (await marks() !== '[]') throw new Error('A second click did not take the mark off');
+  await page.getByRole('radio', { name: 'Label' }).check();
+  await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
+  await surface.click({ position: { x: box.width * 0.078, y: box.height / 2 } });
+  if (await page.evaluate(() => window.board.getState().node.marks.map(m => m.text).join()) !== 'A,B') throw new Error('Labels did not count A, B');
 } finally {
-  await page.setViewportSize({width:1280,height:800});
+  await page.evaluate(() => window.board.destroy());
 }
-return 'Frame replacement, marker alignment, input, read-only frames, and cleanup passed';
+if (await page.locator('main').evaluate(main => main.children.length)) throw new Error('Destroy left DOM behind');
+return 'Clicks play, the margin is ignored, refused moves say why, mark and label tools work, and destroy cleans up';

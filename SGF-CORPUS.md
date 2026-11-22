@@ -26,4 +26,4 @@ curl -fsSL https://raw.githubusercontent.com/akitaonrails/frank_go/main/data/jos
 node test/sgf-corpus.mjs tmp/public-sgf
 ```
 
-The downloaded files can also be opened with **Open SGF** in the review demo. The corpus check compares the untouched output bytes and reparsed trees for all ten files. For the browser save and reopen check, run `test/sgf-roundtrip-browser.js` using the [README browser commands](README.md#checks). Lean checks replayed positions, not SGF syntax, markup, or encodings.
+The downloaded files can also be opened with **Open SGF** on the board. The corpus check compares the untouched output bytes and reparsed trees for all ten files. For the browser save and reopen check, run `test/sgf-board.js` using the [README browser commands](README.md#checks). Lean checks replayed positions, not SGF syntax, markup, or encodings.
