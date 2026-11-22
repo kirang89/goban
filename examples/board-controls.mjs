@@ -5,13 +5,15 @@ const backgrounds = ['dark', 'light', 'transparent'];
 let groups = 0;
 
 /**
- * Board settings named in the page URL, e.g. `?renderer=webgl&camera=seated&coordinates=off&background=light`.
- * Pages pass `style`, `view` and `coordinates` to createBoard and use `background` in their frames.
+ * Board settings named in the page URL, e.g. `?renderer=webgl&camera=seated&coordinates=off&background=light&fps=off`.
+ * Pages pass `style`, `view`, `coordinates` and `stats` to createBoard and use `background` in their frames.
  */
 export const initial = {
   style: /** @type {Style} */ (params.get('renderer') === 'webgl' ? 'realistic' : 'classic'),
   view: /** @type {View} */ (params.get('camera') === 'seated' ? 'seated' : 'top'),
   coordinates: params.get('coordinates') !== 'off',
+  // The examples show the WebGL frame rate unless asked not to.
+  stats: params.get('fps') !== 'off',
   background: /** @type {Background|'each'|null} */ (params.get('background')),
 };
 
@@ -74,8 +76,8 @@ export function switchControl(doc, label, checked, onChange) {
 }
 
 /**
- * Adds the board settings every example shares: Renderer, View, Background and Coordinates.
- * Renderer, View and Coordinates reconfigure the boards in place. Background is part of each
+ * Adds the board settings every example shares: Renderer, View, Background, Coordinates and FPS.
+ * Renderer, View, Coordinates and FPS reconfigure the boards in place. Background is part of each
  * frame, so the page redraws through `onBackground` and reads `controls.background`.
  * @param {Element} parent
  * @param {Board[]} boards
@@ -96,11 +98,13 @@ export function addBoardControls(parent, boards, { background, each = false, sta
     ...(each ? /** @type {[string, string][]} */ ([['each', 'Each']]) : []), ['dark', 'Dark'], ['light', 'Light'], ['transparent', 'Transparent'],
   ], startBackground, () => { onBackground(); remember(); });
   const coordinates = switchControl(doc, 'Coordinates', boards[0]?.coordinates ?? initial.coordinates, () => configure());
+  const fps = switchControl(doc, 'FPS', boards[0]?.stats ?? initial.stats, () => configure());
   const notice = doc.createElement('p');
   notice.className = 'board-controls-notice';
   notice.setAttribute('role', 'status');
-  control.append(renderer.field, camera.field, backdrop.field, coordinates.element, notice);
-  const syncCamera = () => { camera.disabled = renderer.value !== 'realistic'; };
+  control.append(renderer.field, camera.field, backdrop.field, coordinates.element, fps.element, notice);
+  // View and FPS only apply to the WebGL renderer.
+  const syncCamera = () => { camera.disabled = fps.input.disabled = renderer.value !== 'realistic'; };
 
   function remember() {
     const url = new URL(location.href);
@@ -108,16 +112,17 @@ export function addBoardControls(parent, boards, { background, each = false, sta
     url.searchParams.set('camera', camera.value);
     url.searchParams.set('coordinates', coordinates.input.checked ? 'on' : 'off');
     url.searchParams.set('background', backdrop.value);
+    url.searchParams.set('fps', fps.input.checked ? 'on' : 'off');
     history.replaceState(null, '', url);
   }
 
   async function configure() {
     const wanted = /** @type {Style} */ (renderer.value);
     control.setAttribute('aria-busy', 'true');
-    renderer.disabled = camera.disabled = coordinates.input.disabled = true;
+    renderer.disabled = camera.disabled = coordinates.input.disabled = fps.input.disabled = true;
     try {
       const used = await Promise.all(boards.map(board => board.configure({
-        style: wanted, view: /** @type {View} */ (camera.value), coordinates: coordinates.input.checked,
+        style: wanted, view: /** @type {View} */ (camera.value), coordinates: coordinates.input.checked, stats: fps.input.checked,
       })));
       renderer.value = used[0]?.style ?? wanted;
       notice.textContent = renderer.value === wanted ? '' : 'WebGL is not available here, so the classic renderer is shown.';

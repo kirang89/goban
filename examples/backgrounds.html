@@ -44,7 +44,7 @@
       const background = host.dataset.background;
       return createBoard(host, {
         background, label: `${background} Go board`,
-        coordinates: initial.coordinates, style: initial.style, view: initial.view,
+        coordinates: initial.coordinates, style: initial.style, view: initial.view, stats: initial.stats,
       });
     }));
     let controls;

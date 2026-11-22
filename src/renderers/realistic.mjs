@@ -134,7 +134,7 @@ function program(gl, fragment) {
 const samePoint = (a, b) => a.x === b?.x && a.y === b?.y;
 
 /** The WebGL renderer: a path-traced board in a warm, softly lit room. @type {CreateRenderer} */
-export async function createRealisticRenderer(container, { coordinates, view, onFailure }) {
+export async function createRealisticRenderer(container, { coordinates, view, stats, onFailure }) {
   const doc = container.ownerDocument;
   const win = doc.defaultView;
   const wrap = doc.createElement('div');
@@ -145,6 +145,15 @@ export async function createRealisticRenderer(container, { coordinates, view, on
   const overlay = doc.createElement('canvas');
   overlay.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none';
   wrap.append(canvas, overlay);
+  // Frame rate and sampling progress, for tuning: a caption under the board, so it never
+  // covers the board or its coordinates. Screen readers skip it.
+  const hud = stats ? doc.createElement('div') : null;
+  if (hud) {
+    hud.className = 'goban-stats';
+    hud.setAttribute('aria-hidden', 'true');
+    hud.style.cssText = 'margin-top:6px;min-height:1.3em;text-align:right;color:#6f7469;' +
+      'font:500 11px/1.3 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none';
+  }
 
   const context = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
   if (!context) throw new Error('WebGL2 is not available.');
@@ -187,6 +196,15 @@ export async function createRealisticRenderer(container, { coordinates, view, on
   let W = 0, H = 0;
   let pass = 0;
   let remaining = 0;
+  let target = 0;
+  // Share of the image traced per pass, as one in `stride` blocks. It adapts to keep frames
+  // under about 33 ms, including when several boards on a page share the GPU.
+  let stride = 1;
+  let lastTick = 0;
+  let interval = 0;
+  /** @type {number[]} */
+  const frameTimes = [];
+  let hudUpdated = 0;
   let resetAll = true;
   /** @type {number[][]} */
   let resets = [];
@@ -201,8 +219,11 @@ export async function createRealisticRenderer(container, { coordinates, view, on
   function allocate() {
     for (const t of targets) { gl.deleteFramebuffer(t.fb); gl.deleteTexture(t.accum); gl.deleteTexture(t.cover); }
     targets = [0, 1].map(() => {
-      const accum = texture(gl.RGBA16F, gl.RGBA, W, H);
-      const cover = texture(gl.R16F, gl.RED, W, H);
+      // 32-bit floats: with half floats, each new sample's share of the running mean drops
+      // below the format's precision after a few hundred samples. The mean then drifts with
+      // the sample count, and areas restarted at different times end up visibly different.
+      const accum = texture(gl.RGBA32F, gl.RGBA, W, H, null, gl.NEAREST, gl.FLOAT);
+      const cover = texture(gl.R32F, gl.RED, W, H, null, gl.NEAREST, gl.FLOAT);
       const fb = /** @type {WebGLFramebuffer} */ (gl.createFramebuffer());
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, accum, 0);
@@ -235,7 +256,7 @@ export async function createRealisticRenderer(container, { coordinates, view, on
   function restart() {
     resetAll = true;
     resets = [];
-    remaining = budget();
+    remaining = target = budget();
     schedule();
   }
 
@@ -259,7 +280,7 @@ export async function createRealisticRenderer(container, { coordinates, view, on
     // GL pixel rows count from the bottom.
     resets.push([x0 - 2, H - y1 - 2, x1 + 2, H - y0 + 2]);
     if (resets.length > 16) resetAll = true;
-    remaining = budget();
+    remaining = target = budget();
     schedule();
   }
 
@@ -354,6 +375,7 @@ export async function createRealisticRenderer(container, { coordinates, view, on
 
   function schedule() {
     if (!raf && !destroyed && visible && remaining > 0) raf = requestAnimationFrame(tick);
+    if (!raf) lastTick = 0;
   }
 
   function tick() {
@@ -388,12 +410,15 @@ export async function createRealisticRenderer(container, { coordinates, view, on
     gl.uniform1i(U.uBackground, frame.background === 'dark' ? 0 : frame.background === 'light' ? 1 : 2);
     gl.uniform1i(U.uResetAll, resetAll ? 1 : 0);
     gl.uniform1i(U.uResetCount, Math.min(resets.length, 16));
+    adapt();
+    gl.uniform1i(U.uStride, stride);
+    gl.uniform1i(U.uPhase, pass % stride);
     if (resets.length) gl.uniform4fv(U.uReset, resets.slice(0, 16).flat());
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     resetAll = false;
     resets = [];
     pass++;
-    remaining--;
+    remaining = Math.max(0, remaining - 1 / stride);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, W, H);
@@ -404,7 +429,37 @@ export async function createRealisticRenderer(container, { coordinates, view, on
     gl.uniform1f(display.u.uExposure, exposure);
     gl.uniform1i(display.u.uTransparent, frame.background.startsWith('transparent') ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    updateHud();
     schedule();
+  }
+
+  /** Adjusts how much of the image each pass traces from the measured frame interval. */
+  function adapt() {
+    const now = performance.now();
+    // Only time consecutive frames; a pause, such as an idle board, says nothing about cost.
+    const gap = lastTick ? now - lastTick : 0;
+    lastTick = now;
+    if (!gap || gap > 250) return;
+    interval = interval ? interval * 0.8 + gap * 0.2 : gap;
+    // Grow the skip in proportion to the overrun, so a heavy page settles within a few frames;
+    // shrink it one step at a time, so it doesn't swing back past the target.
+    if (interval > 30 && stride < 16) { stride = Math.min(16, Math.max(stride + 1, Math.ceil(stride * interval / 26))); interval = 0; }
+    else if (interval < 20 && stride > 1) { stride--; interval = 0; }
+  }
+
+  /** Frames per second over the last second, and samples done out of the budget. */
+  function updateHud() {
+    if (!hud) return;
+    const now = performance.now();
+    frameTimes.push(now);
+    while (frameTimes.length > 1 && now - frameTimes[0] > 1000) frameTimes.shift();
+    if (remaining > 0 && now - hudUpdated < 250) return;
+    hudUpdated = now;
+    const span = now - frameTimes[0];
+    const fps = frameTimes.length > 1 && span > 0 ? Math.round((frameTimes.length - 1) * 1000 / span) : 0;
+    const share = stride > 1 ? ` · 1/${stride}` : '';
+    hud.textContent = remaining > 0 ? `${fps} fps · ${Math.floor(target - remaining)}/${target}${share}` : `idle · ${target} samples`;
+    if (remaining === 0) { frameTimes.length = 0; lastTick = 0; }
   }
 
   const stopWatching = watchSize(wrap, () => { if (resize()) schedule(); });
@@ -420,6 +475,7 @@ export async function createRealisticRenderer(container, { coordinates, view, on
     if (!destroyed) onFailure(new Error('The WebGL context was lost.'));
   });
   container.append(wrap);
+  if (hud) container.append(hud);
 
   /** @param {Cursor} next */
   function setCursor(next) {
@@ -473,6 +529,7 @@ export async function createRealisticRenderer(container, { coordinates, view, on
       doc.removeEventListener('visibilitychange', onVisibility);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       wrap.remove();
+      hud?.remove();
     },
   };
 }
