@@ -24,6 +24,12 @@ board.render({ size: 19, background: 'black' });
 board.render({ size: 15 });
 // @ts-expect-error Labels require text.
 board.render({ size: 9, marks: [{ at: { x: 0, y: 0 }, kind: 'label' }] });
+const settings = await board.configure({ stats: true });
+const statsOn: boolean = settings.stats;
+// @ts-expect-error Stats are set through configure only.
+await createBoard(document.createElement('div'), { stats: true });
+// @ts-expect-error There is no stats property on the board; configure reports it.
+board.stats;
 board.destroy();
 
 const game = createGame({ size: 9 });

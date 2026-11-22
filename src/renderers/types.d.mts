@@ -30,6 +30,8 @@ export interface Renderer {
   setCursor(cursor: Cursor): void;
   /** x and y are CSS pixels from the top-left corner of the container. */
   intersectionAt(x: number, y: number): Point | undefined;
+  /** Shows or hides frame rate and sampling progress. Renderers without them ignore it. */
+  showStats(on: boolean): void;
   destroy(): void;
 }
 
@@ -37,7 +39,7 @@ export interface RendererOptions {
   coordinates: boolean;
   /** The realistic renderer's camera. The classic renderer ignores it. */
   view: View;
-  /** Show frame rate and sampling progress. Only the realistic renderer has them. */
+  /** Start with frame rate and sampling progress shown (see Renderer.showStats). */
   stats: boolean;
   /** The renderer can no longer draw, e.g. after WebGL context loss. The Board falls back to classic. */
   onFailure(error: Error): void;

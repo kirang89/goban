@@ -13,14 +13,15 @@ const directions = {
 
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
 export async function createBoard(container, {
-  coordinates = false, onIntersection, label = 'Go board', background = 'dark', style = 'classic', view = 'top', stats = false,
+  coordinates = false, onIntersection, label = 'Go board', background = 'dark', style = 'classic', view = 'top',
 } = {}) {
   if (container?.nodeType !== 1) throw new TypeError('A board needs an HTML container.');
   if (onIntersection !== undefined && typeof onIntersection !== 'function') {
     throw new TypeError('onIntersection must be a function.');
   }
   coordinates = Boolean(coordinates);
-  stats = Boolean(stats);
+  // Stats are only switched on through configure.
+  const stats = false;
   checkSettings({ style, view, coordinates, stats });
   const initialFrame = { size: /** @type {const} */ (19), background };
   let frame = readFrame(initialFrame);
@@ -78,8 +79,12 @@ export async function createBoard(container, {
       if (events.signal.aborted) throw new Error('The board has been destroyed.');
       const wanted = { ...settings(), ...changes };
       checkSettings(wanted);
-      if (wanted.style === current.style && wanted.view === current.view &&
-        wanted.coordinates === current.coordinates && wanted.stats === current.stats) {
+      if (wanted.style === current.style && wanted.view === current.view && wanted.coordinates === current.coordinates) {
+        // Stats alone only show or hide a caption, so the renderer and its image stay.
+        if (wanted.stats !== current.stats) {
+          current.stats = wanted.stats;
+          current.renderer.showStats(wanted.stats);
+        }
         return settings();
       }
       const next = await mount(wanted);
@@ -214,7 +219,6 @@ export async function createBoard(container, {
     get style() { return current.style; },
     get view() { return current.view; },
     get coordinates() { return current.coordinates; },
-    get stats() { return current.stats; },
     destroy() {
       events.abort();
       current.renderer.destroy();

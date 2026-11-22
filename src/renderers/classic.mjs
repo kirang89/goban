@@ -236,6 +236,8 @@ export async function createClassicRenderer(container, { coordinates }) {
       if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
       return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
+    // Classic draws only when something changes, so it has no frame rate to show.
+    showStats() {},
     destroy() {
       destroyed = true;
       stopWatching();

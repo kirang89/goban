@@ -160,12 +160,24 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   wrap.append(canvas, overlay);
   // Frame rate and sampling progress, for tuning: a caption under the board, so it never
   // covers the board or its coordinates. Screen readers skip it.
-  const hud = stats ? doc.createElement('div') : null;
-  if (hud) {
-    hud.className = 'goban-stats';
-    hud.setAttribute('aria-hidden', 'true');
-    hud.style.cssText = 'margin-top:6px;min-height:1.3em;text-align:right;color:#6f7469;' +
-      'font:500 11px/1.3 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none';
+  /** @type {HTMLDivElement|null} */
+  let hud = null;
+  /** @param {boolean} on */
+  function showStats(on) {
+    if (on && !hud) {
+      hud = doc.createElement('div');
+      hud.className = 'goban-stats';
+      hud.setAttribute('aria-hidden', 'true');
+      hud.style.cssText = 'margin-top:6px;min-height:1.3em;text-align:right;color:#6f7469;' +
+        'font:500 11px/1.3 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;pointer-events:none';
+      wrap.after(hud);
+      hudUpdated = 0;
+      frameTimes.length = 0;
+      if (remaining === 0) hud.textContent = `idle · ${target} samples`;
+    } else if (!on && hud) {
+      hud.remove();
+      hud = null;
+    }
   }
 
   const context = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
@@ -610,7 +622,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     if (!destroyed) onFailure(new Error('The WebGL context was lost.'));
   });
   container.append(wrap);
-  if (hud) container.append(hud);
+  showStats(stats);
 
   /** @param {Cursor} next */
   function setCursor(next) {
@@ -643,6 +655,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       setCursor(nextCursor);
     },
     setCursor,
+    showStats,
     intersectionAt(x, y) {
       if (!frame) return;
       const rect = wrap.getBoundingClientRect();
@@ -667,7 +680,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       doc.removeEventListener('visibilitychange', onVisibility);
       gl.getExtension('WEBGL_lose_context')?.loseContext();
       wrap.remove();
-      hud?.remove();
+      showStats(false);
     },
   };
 }
