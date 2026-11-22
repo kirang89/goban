@@ -68,9 +68,12 @@ window.checkMarkers = () => {
     const empty = pixels();
     board.render({size:19,stones:[{x:9,y,color}]});
     const placed = pixels();
+    // Find the whole stone, not just its bright face: a white stone's shaded lower edge is
+    // dimmer, so a brightness threshold would place it too high, more so at higher resolution.
+    // White raises the blue channel above the wood, while the contact shadow lowers it.
     const [x, row] = center(i => color === 'black'
       ? empty[i] - placed[i] > 55 && placed[i] < 85
-      : placed[i+2] - empty[i+2] > 60 && placed[i+2] > 175);
+      : placed[i+2] - empty[i+2] > 12);
     const intersectionY = canvas.height * (0.49355 + (y - 9) * 0.046384);
     const offset = Math.hypot(x + 0.5 - canvas.width / 2, row + 0.5 - intersectionY);
     if (!(offset <= Math.max(0.85, canvas.width * 0.0009))) {
