@@ -6,7 +6,8 @@ await page.goto('http://127.0.0.1:8768/test/fixture.html');
 await page.evaluate(async () => {
   const { createBoard } = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  host.style.maxWidth = '360px';
+  // Wide enough for the full 768-sample budget, so leftover noise stays well under the limit.
+  host.style.maxWidth = '480px';
   window.board = await createBoard(host, { style: 'realistic', onIntersection() {} });
   window.board.render({ size: 19, stones: [{ x: 3, y: 3, color: 'black' }], preview: 'white' });
   const canvas = host.querySelector('canvas');
