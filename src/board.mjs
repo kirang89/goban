@@ -2,8 +2,8 @@ import { createClassicRenderer } from './renderers/classic.mjs';
 import { readFrame, pointName, stoneAt } from './frame.mjs';
 import { pageIsDark } from './page-tone.mjs';
 
-/** @import { Board, BoardOptions, Frame, Point } from './index.mjs' */
-/** @import { Cursor, ResolvedFrame } from './renderers/types.d.mts' */
+/** @import { Board, BoardOptions, Frame, Point, Style, View } from './index.mjs' */
+/** @import { Cursor, Renderer, ResolvedFrame } from './renderers/types.d.mts' */
 /** @typedef {import('./frame.mjs').RenderFrame} RenderFrame */
 
 /** @type {Partial<Record<string, [number, number]>>} */
@@ -13,12 +13,13 @@ const directions = {
 
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
 export async function createBoard(container, {
-  coordinates = false, onIntersection, label = 'Go board', background = 'dark',
+  coordinates = false, onIntersection, label = 'Go board', background = 'dark', style = 'classic', view = 'top',
 } = {}) {
   if (container?.nodeType !== 1) throw new TypeError('A board needs an HTML container.');
   if (onIntersection !== undefined && typeof onIntersection !== 'function') {
     throw new TypeError('onIntersection must be a function.');
   }
+  checkStyle(style, view);
   const initialFrame = { size: /** @type {const} */ (19), background };
   let frame = readFrame(initialFrame);
   const doc = container.ownerDocument;
@@ -34,10 +35,55 @@ export async function createBoard(container, {
   group.append(surface, status);
 
   const events = new AbortController();
-  const renderer = await createClassicRenderer(surface, {
-    coordinates,
-    onFailure: error => console.error('Goban renderer failed:', error),
-  });
+
+  /**
+   * Starts a renderer in the surface. The realistic style falls back to classic when WebGL2 can't start.
+   * @param {Style} wanted @param {View} wantedView
+   * @returns {Promise<{ renderer: Renderer, style: Style, token: object }>}
+   */
+  async function mount(wanted, wantedView) {
+    const token = {};
+    /** @param {Error} error */
+    const onFailure = error => {
+      if (current.token !== token || events.signal.aborted) return;
+      console.warn('Goban lost the realistic style; switching to classic.', error);
+      setStyle('classic').catch(failure => console.error('Goban could not switch to classic:', failure));
+    };
+    const options = { coordinates, view: wantedView, onFailure };
+    if (wanted === 'realistic') {
+      try {
+        const { createRealisticRenderer } = await import('./renderers/realistic.mjs');
+        return { renderer: await createRealisticRenderer(surface, options), style: 'realistic', token };
+      } catch (error) {
+        console.warn('Goban could not start the realistic style; using classic.', error);
+      }
+    }
+    return { renderer: await createClassicRenderer(surface, options), style: 'classic', token };
+  }
+
+  /** @type {{ renderer: Renderer, style: Style, view: View, token: object }} */
+  const current = { ...(await mount(style, view)), view };
+  let switching = Promise.resolve();
+
+  /** @param {Style} wanted @param {{ view?: View }} [options] @returns {Promise<Style>} */
+  function setStyle(wanted, { view: wantedView = current.view } = {}) {
+    checkStyle(wanted, wantedView);
+    const result = switching.then(async () => {
+      if (events.signal.aborted) throw new Error('The board has been destroyed.');
+      if (wanted === current.style && wantedView === current.view) return current.style;
+      const next = await mount(wanted, wantedView);
+      if (events.signal.aborted) {
+        next.renderer.destroy();
+        throw new Error('The board has been destroyed.');
+      }
+      current.renderer.destroy();
+      Object.assign(current, next, { view: wantedView });
+      current.renderer.setFrame(resolve(frame), cursor());
+      return current.style;
+    });
+    switching = result.then(() => {}, () => {});
+    return result;
+  }
   /**
    * @template {keyof HTMLElementEventMap} EventName
    * @param {EventName} name
@@ -80,14 +126,14 @@ export async function createBoard(container, {
   }
 
   function moveCursor() {
-    renderer.setCursor(cursor());
+    current.renderer.setCursor(cursor());
     announce();
   }
 
   /** @param {{clientX: number, clientY: number}} event */
   function intersectionAt({ clientX, clientY }) {
     const rect = surface.getBoundingClientRect();
-    return renderer.intersectionAt(clientX - rect.left, clientY - rect.top);
+    return current.renderer.intersectionAt(clientX - rect.left, clientY - rect.top);
   }
 
   listen('pointermove', event => {
@@ -144,7 +190,7 @@ export async function createBoard(container, {
     surface.setAttribute('role', interactive ? 'application' : 'img');
     surface.setAttribute('aria-label', `${frame.size} by ${frame.size} Go grid`);
     surface.style.cursor = interactive ? 'crosshair' : '';
-    renderer.setFrame(resolve(frame), cursor());
+    current.renderer.setFrame(resolve(frame), cursor());
     announce();
   }
 
@@ -153,10 +199,19 @@ export async function createBoard(container, {
   render(initialFrame);
   return {
     render,
+    setStyle,
+    get style() { return current.style; },
+    get view() { return current.view; },
     destroy() {
       events.abort();
-      renderer.destroy();
+      current.renderer.destroy();
       group.remove();
     },
   };
+}
+
+/** @param {unknown} style @param {unknown} view */
+function checkStyle(style, view) {
+  if (style !== 'classic' && style !== 'realistic') throw new TypeError('Style must be classic or realistic.');
+  if (view !== 'top' && view !== 'seated') throw new TypeError('View must be top or seated.');
 }
