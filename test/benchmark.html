@@ -11,6 +11,8 @@ window.benchmark = async () => {
   const imported = performance.now();
   const board = await createBoard(host, { onIntersection() {} });
   const canvas = host.querySelector('canvas');
+  // Synthetic pointer events don't bubble, so send them to the element that takes input.
+  const surface = host.querySelector('[role="application"]');
   const ctx = canvas.getContext('2d');
   const flush = () => ctx.getImageData(0, 0, 1, 1);
   flush();
@@ -40,7 +42,7 @@ window.benchmark = async () => {
   const replayMs = measure(frames.length, i => board.render(frames[i]));
   const hoverMs = count => {
     board.render(frame(count));
-    return measure(moves.length, i => canvas.dispatchEvent(moves[i]));
+    return measure(moves.length, i => surface.dispatchEvent(moves[i]));
   };
   const result = {
     importMs: imported - start, mountMs: mounted - imported,

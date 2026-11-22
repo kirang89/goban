@@ -115,7 +115,7 @@ addVariation.addEventListener('click', () => {
   adding = !adding;
   status.textContent = adding ? 'Choose an empty intersection.' : '';
   render();
-  if (adding) document.querySelector('#board canvas').focus();
+  if (adding) document.querySelector('#board [role="application"]').focus();
 });
 window.addEventListener('keydown', event => {
   if (commentDialog.open || event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName)) return;

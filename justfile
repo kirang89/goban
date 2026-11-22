@@ -31,7 +31,7 @@ browser-test *checks:
     #!/bin/sh
     set -eu
     if [ "$#" -eq 0 ]; then
-        set -- browser background hover touch examples example-tabs review sgf-browser sgf-roundtrip-browser sgf-comments-browser phone scales resolution
+        set -- browser background hover keyboard teardown touch examples example-tabs review sgf-browser sgf-roundtrip-browser sgf-comments-browser phone scales resolution
     fi
     for check do
         case "$check" in

@@ -1,7 +1,10 @@
-import { aspectRatio, createView } from './view.mjs';
+import { createClassicRenderer } from './renderers/classic.mjs';
 import { readFrame, pointName, stoneAt } from './frame.mjs';
+import { pageIsDark } from './page-tone.mjs';
 
 /** @import { Board, BoardOptions, Frame, Point } from './index.mjs' */
+/** @import { Cursor, ResolvedFrame } from './renderers/types.d.mts' */
+/** @typedef {import('./frame.mjs').RenderFrame} RenderFrame */
 
 /** @type {Partial<Record<string, [number, number]>>} */
 const directions = {
@@ -22,53 +25,88 @@ export async function createBoard(container, {
   const group = doc.createElement('div');
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', label);
-  const canvas = doc.createElement('canvas');
-  canvas.style.cssText = `display:block;width:100%;height:auto;aspect-ratio:${aspectRatio};touch-action:manipulation`;
-  canvas.textContent = 'A browser with Canvas 2D support is required.';
+  // The surface takes focus and input, and outlives any renderer drawn inside it.
+  const surface = doc.createElement('div');
+  surface.style.cssText = 'display:block;touch-action:manipulation';
   const status = doc.createElement('span');
   status.setAttribute('role', 'status');
   status.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap';
-  group.append(canvas, status);
+  group.append(surface, status);
 
   const events = new AbortController();
-  const view = await createView(canvas, coordinates, () => {
-    if (!events.signal.aborted) draw();
+  const renderer = await createClassicRenderer(surface, {
+    coordinates,
+    onFailure: error => console.error('Goban renderer failed:', error),
   });
   /**
    * @template {keyof HTMLElementEventMap} EventName
    * @param {EventName} name
    * @param {(event: HTMLElementEventMap[EventName]) => void} fn
    */
-  const listen = (name, fn) => canvas.addEventListener(name, fn, { signal: events.signal });
+  const listen = (name, fn) => surface.addEventListener(name, fn, { signal: events.signal });
   /** @type {Point|undefined} */
   let hover;
   /** @type {Point|undefined} */
   let focus;
   const enabled = () => Boolean(onIntersection && frame.interactive);
 
-  function draw(pointerOnly = false) {
-    view.draw(frame, hover ?? focus, focus, pointerOnly);
+  /** @returns {Cursor} */
+  function cursor() {
+    const point = hover ?? focus;
+    const color = enabled() ? frame.preview : undefined;
+    return {
+      previewStone: point && color && !stoneAt(frame, point) ? { ...point, color } : undefined,
+      focus,
+    };
+  }
+
+  /** @param {RenderFrame} frame @returns {ResolvedFrame} */
+  function resolve({ size, grid, marks, lastMove, background }) {
+    const covered = lastMove && marks.some(mark => mark.at.x === lastMove.x && mark.at.y === lastMove.y);
+    return {
+      size,
+      stones: grid,
+      marks,
+      lastMove: covered ? undefined : lastMove,
+      background: background === 'transparent'
+        ? (pageIsDark(surface) ? 'transparent-on-dark' : 'transparent-on-light')
+        : background,
+    };
+  }
+
+  function announce() {
     const message = focus ? `${pointName(frame.size, focus)}, ${stoneAt(frame, focus) ?? 'empty'}` : '';
     if (status.textContent !== message) status.textContent = message;
   }
 
+  function moveCursor() {
+    renderer.setCursor(cursor());
+    announce();
+  }
+
+  /** @param {{clientX: number, clientY: number}} event */
+  function intersectionAt({ clientX, clientY }) {
+    const rect = surface.getBoundingClientRect();
+    return renderer.intersectionAt(clientX - rect.left, clientY - rect.top);
+  }
+
   listen('pointermove', event => {
     if (!enabled() || event.pointerType === 'touch') return;
-    const point = view.pointAt(event, frame.size);
+    const point = intersectionAt(event);
     if (point?.x === hover?.x && point?.y === hover?.y && !focus) return;
     hover = point;
     focus = undefined;
-    draw(true);
+    moveCursor();
   });
   listen('pointerleave', () => {
     if (!hover) return;
     hover = undefined;
-    draw(true);
+    moveCursor();
   });
-  listen('blur', () => { focus = undefined; draw(); });
+  listen('blur', () => { focus = undefined; moveCursor(); });
   listen('click', event => {
     if (!onIntersection || !enabled()) return;
-    const point = view.pointAt(event, frame.size);
+    const point = intersectionAt(event);
     if (point) onIntersection(point);
   });
   listen('keydown', event => {
@@ -86,7 +124,7 @@ export async function createBoard(container, {
     } else {
       onIntersection({ ...focus });
     }
-    draw();
+    moveCursor();
   });
 
   /** @param {Frame} input */
@@ -97,39 +135,27 @@ export async function createBoard(container, {
     frame = next;
     const interactive = enabled();
     if (interactive) {
-      canvas.setAttribute('aria-description', 'Use the arrow keys to move, then Enter or Space to select.');
-      canvas.tabIndex = 0;
+      surface.setAttribute('aria-description', 'Use the arrow keys to move, then Enter or Space to select.');
+      surface.tabIndex = 0;
     } else {
-      frame.preview = undefined;
-      canvas.removeAttribute('aria-description');
-      canvas.removeAttribute('tabindex');
+      surface.removeAttribute('aria-description');
+      surface.removeAttribute('tabindex');
     }
-    canvas.setAttribute('role', interactive ? 'application' : 'img');
-    canvas.setAttribute('aria-label', `${frame.size} by ${frame.size} Go grid`);
-    canvas.style.cursor = interactive ? 'crosshair' : '';
-    draw();
+    surface.setAttribute('role', interactive ? 'application' : 'img');
+    surface.setAttribute('aria-label', `${frame.size} by ${frame.size} Go grid`);
+    surface.style.cursor = interactive ? 'crosshair' : '';
+    renderer.setFrame(resolve(frame), cursor());
+    announce();
   }
 
-  const observer = new ResizeObserver(() => draw());
-  // The observer sees CSS size changes only. Moving the window to a display with another
-  // pixel density changes devicePixelRatio without a resize, so watch the resolution too.
-  const win = doc.defaultView;
-  const watchDensity = () => {
-    if (!win?.matchMedia || events.signal.aborted) return;
-    win.matchMedia(`(resolution: ${win.devicePixelRatio}dppx)`).addEventListener('change', () => {
-      draw();
-      watchDensity();
-    }, { once: true, signal: events.signal });
-  };
+  // Attach before the first frame so a transparent board can sample the page behind it.
   container.append(group);
   render(initialFrame);
-  observer.observe(canvas);
-  watchDensity();
   return {
     render,
     destroy() {
       events.abort();
-      observer.disconnect();
+      renderer.destroy();
       group.remove();
     },
   };

@@ -48,6 +48,15 @@ await page.evaluate(async () => {
     if (ctx.getImageData(0, 0, 1, 1).data[3] !== 0) throw new Error('Canvas hides the page background');
     if ((sample() > 127) !== lightInk) throw new Error('Coordinate ink does not contrast with the page');
   }
+  // With no page colours, a dark colour scheme means a dark page.
+  host.style.backgroundColor = '';
+  document.documentElement.style.colorScheme = 'dark';
+  try {
+    board.render({ ...frame, background: 'transparent' });
+    if (sample() <= 127) throw new Error('Coordinate ink ignores a dark colour scheme');
+  } finally {
+    document.documentElement.style.colorScheme = '';
+  }
   board.destroy();
 });
 return 'Mount background, redraw, unchanged stone, and tight framing passed';
