@@ -1,35 +1,50 @@
-import { createBoard, type Frame } from '../src/index.mjs';
+import { createBoard, type Action, type ActionResult, type BoardState, type ChangeEvent } from '../src/index.mjs';
 import { createGame, IllegalMoveError } from '../src/game.mjs';
 
-const board = await createBoard(document.createElement('div'), {
-  coordinates: true,
-  background: 'transparent',
-  onIntersection({ x, y }) {
-    const frame: Frame = {
-      size: 19,
-      stones: [{ x, y, color: 'black' }],
-      marks: [{ at: { x, y }, kind: 'label', text: '1' }],
-      preview: 'white',
-    };
-    board.render(frame);
-  },
-});
-
-board.render({ size: 13, interactive: false, background: 'light' });
-// @ts-expect-error Mount accepts only the supported background modes.
+// People: create a board; it drives itself.
+const board = await createBoard(document.createElement('div'));
+await createBoard(document.createElement('div'), { size: 13, label: 'Club game', style: 'realistic', view: 'seated', coordinates: false, background: 'light' });
+// @ts-expect-error Sizes are 9, 13 and 19.
+await createBoard(document.createElement('div'), { size: 15 });
+// @ts-expect-error Backgrounds are a closed set.
 await createBoard(document.createElement('div'), { background: '#222' });
-// @ts-expect-error Redraw accepts the same modes as mount.
-board.render({ size: 19, background: 'black' });
-// @ts-expect-error v1 supports 9, 13, and 19 only.
-board.render({ size: 15 });
-// @ts-expect-error Labels require text.
-board.render({ size: 9, marks: [{ at: { x: 0, y: 0 }, kind: 'label' }] });
-const settings = await board.configure({ stats: true });
-const statsOn: boolean = settings.stats;
+// @ts-expect-error The board drives itself: there is no click callback.
+await createBoard(document.createElement('div'), { onIntersection() {} });
 // @ts-expect-error Stats are set through configure only.
 await createBoard(document.createElement('div'), { stats: true });
+
+// Agents: read, act, and follow changes.
+const snapshot: BoardState = board.getState();
+const nextColor: 'black' | 'white' = snapshot.next;
+// @ts-expect-error Snapshots are read-only.
+snapshot.moveNumber = 3;
+const actions: Action[] = [
+  { type: 'play', at: { x: 3, y: 3 } }, { type: 'pass' }, { type: 'newGame', size: 9 }, { type: 'previous' },
+  { type: 'next' }, { type: 'goTo', node: 0 }, { type: 'mark', at: { x: 1, y: 1 }, kind: 'triangle' },
+  { type: 'label', at: { x: 2, y: 2 }, text: 'A' }, { type: 'unmark', at: { x: 1, y: 1 } },
+  { type: 'comment', text: 'Good shape' }, { type: 'loadSgf', text: '(;GM[1]SZ[9])' }, { type: 'saveSgf' },
+];
+for (const action of actions) {
+  const result: ActionResult = board.act(action);
+  if (!result.ok) {
+    const reason: string = result.error;
+  }
+}
+// @ts-expect-error Labels need text.
+board.act({ type: 'label', at: { x: 0, y: 0 } });
+// @ts-expect-error Marks are a closed set.
+board.act({ type: 'mark', at: { x: 0, y: 0 }, kind: 'star' });
+const stop: () => void = board.onChange((event: ChangeEvent) => {
+  const source: 'user' | 'api' = event.source;
+});
+stop();
+
+const settings = await board.configure({ background: 'light', stats: true });
+const statsOn: boolean = settings.stats;
 // @ts-expect-error There is no stats property on the board; configure reports it.
 board.stats;
+// @ts-expect-error Frames are gone: the board decides what to draw.
+board.render({ size: 19 });
 board.destroy();
 
 const game = createGame({ size: 9 });

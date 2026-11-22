@@ -48,3 +48,6 @@ export const MAX_SGF_NODES: number;
 export function parseSgf(source: string | Uint8Array): SgfDocument;
 export function replaySgf(document: SgfDocument): Game;
 export function importSgf(source: string | Uint8Array): Game;
+
+/** @internal Used by the board to save marks people place; not part of the SgfDocument API. */
+export function withMarks(document: SgfDocument, id: number, marks: readonly Mark[]): SgfDocument;

@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Goban benchmark</title>
-<style>#board { width: 720px; }</style>
+<style>#board { width: 1044px; } /* 720 px board, 24 px gap, 300 px controls */</style>
 <div id="board"></div>
 <script>
 window.benchmark = async () => {
@@ -9,8 +9,8 @@ window.benchmark = async () => {
   const start = performance.now();
   const { createBoard } = await import('../src/index.mjs');
   const imported = performance.now();
-  const board = await createBoard(host, { onIntersection() {} });
-  const canvas = host.querySelector('canvas');
+  const board = await createBoard(host);
+  const canvas = host.querySelector('[role="application"] canvas');
   // Synthetic pointer events don't bubble, so send them to the element that takes input.
   const surface = host.querySelector('[role="application"]');
   const ctx = canvas.getContext('2d');
@@ -23,6 +23,14 @@ window.benchmark = async () => {
   });
   const frame = count => ({size:19, preview:'black', stones:stones.slice(0, count), lastMove:stones[count - 1]});
   const frames = Array.from({length:48}, (_, i) => frame(172 + i));
+  // Positions are loaded as SGF diagrams (setup stones), so replay timings include parsing and
+  // replaying the record, not only drawing it.
+  const letters = 'abcdefghijklmnopqrs';
+  const toSgf = ({ stones: list }) => {
+    const points = color => list.filter(s => s.color === color).map(s => `[${letters[s.x]}${letters[s.y]}]`).join('');
+    return `(;GM[1]FF[4]SZ[19]AB${points('black') || '[]'}AW${points('white') || '[]'})`;
+  };
+  const show = frame => board.act({ type: 'loadSgf', text: toSgf(frame) });
   const rect = canvas.getBoundingClientRect();
   const moves = Array.from({length:60}, (_, i) => new PointerEvent('pointermove', {
     clientX:rect.left + rect.width*(0.41 + (i % 5)*0.0373),
@@ -39,9 +47,9 @@ window.benchmark = async () => {
     }
     return +trials.sort((a,b) => a-b)[2].toFixed(3);
   };
-  const replayMs = measure(frames.length, i => board.render(frames[i]));
+  const replayMs = measure(frames.length, i => show(frames[i]));
   const hoverMs = count => {
-    board.render(frame(count));
+    show(frame(count));
     return measure(moves.length, i => surface.dispatchEvent(moves[i]));
   };
   const result = {

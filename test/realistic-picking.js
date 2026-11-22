@@ -6,15 +6,16 @@ const result = await page.evaluate(async () => {
   const { createBoard } = await import('../src/index.mjs');
   const host = document.querySelector('main');
   host.style.maxWidth = '640px';
-  const points = [];
-  const board = await createBoard(host, { style: 'realistic', onIntersection: point => points.push(point) });
-  board.render({ size: 19 });
+  const board = await createBoard(host, { style: 'realistic' });
+  const lastPlayed = () => board.getState().lastMove?.point ?? null;
   const surface = host.querySelector('[role="application"]');
   const key = k => surface.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
   const failures = [];
   try {
     for (const view of ['top', 'seated']) {
       if ((await board.configure({ view })).view !== view) return `Could not switch to ${view}`;
+      // Each view starts from an empty board, since every click plays a stone.
+      board.act({ type: 'newGame' });
       // The renderer sizes its canvases on its first frames.
       await new Promise(r => setTimeout(r, 300));
       const overlay = host.querySelectorAll('canvas')[1];
@@ -44,9 +45,9 @@ const result = await page.evaluate(async () => {
         while (at.y > target.y) { key('ArrowUp'); at.y--; }
         const centre = focusCentre();
         if (!centre) { failures.push(`${view}: no focus box at ${target.x},${target.y}`); continue; }
-        const before = points.length;
+        const before = board.getState().moveNumber;
         surface.dispatchEvent(new MouseEvent('click', { clientX: centre.x, clientY: centre.y, bubbles: true }));
-        const got = points.length > before ? points.at(-1) : null;
+        const got = board.getState().moveNumber > before ? lastPlayed() : null;
         if (got?.x !== target.x || got?.y !== target.y) failures.push(`${view}: clicked ${target.x},${target.y}, got ${got ? `${got.x},${got.y}` : 'nothing'}`);
       }
       surface.blur();

@@ -43,19 +43,29 @@ Verify with `node --test test/tree.test.mjs` and the browser review check (`test
 
 ## Task 3: Retain and save SGF records
 
-The SGF document owns the full tree, including properties replay does not use. The review demo downloads untouched input bytes as-is and saves new variations without dropping existing properties. A replay failure does not prevent saving. See the [corpus check](SGF-CORPUS.md) and `test/sgf-roundtrip-browser.js`.
+The SGF document owns the full tree, including properties replay does not use. The board saves untouched input bytes as-is and saves new variations without dropping existing properties. See the [corpus check](SGF-CORPUS.md), `test/session.test.mjs`, and `test/sgf-board.js`.
 
 ## Task 4: Edit move comments
 
-Review can add or edit a comment on any move, including moves in variations. The browser check saves and reopens both edits and checks that other SGF data stays the same.
+A comment can be added or edited on any move, including moves in variations, and is saved into the SGF.
 
-## Next tasks
+## Task 5: A board that drives itself
 
-**Marks, labels, and edit history.** Add mark and label editing next. Undo and redo reverse record edits, including added moves and annotation changes. They do not step through game history. When undo removes the viewed node, move the cursor to its surviving parent.
+`createBoard(container)` is the whole page-side API. The board has its own controls:
+- legal play, pass and new game
+- previous and next under the board, with a move tree and variations
+- a tool row for circle, triangle, square, cross, dot and letter marks
+- a comment box for the current move
+- SGF open and save
+- renderer and display settings
+
+Agents and code use `getState`, `act` (JSON actions shaped like the controls), and `onChange`. All of them go through the same session as the UI. `render(frame)` and `onIntersection` are gone. See [API design](API-DESIGN.md).
 
 ## Deferred
 
+- Undo and redo of edits. Undo and redo would reverse record edits (added moves, marks, comments), not step through game history. When undo removes the viewed node, the cursor would move to its surviving parent.
+
 - Position-only SGF export. Export the current position as a setup diagram with its marks and comment, separate from whole-record save.
 - Partial-board rendering. Keep all state and points in full-board coordinates so a crop can be added without changing the game API.
-- Engine requests and KataGo integration. For now, give agents the same serializable snapshot as any other caller, with no DOM dependency.
+- Engine requests and KataGo integration. For now, agents use `getState`, `act`, and `onChange`, and `createGame` works without a DOM.
 - Territory and final scores. Define the ruleset, komi, and dead-stone input before publishing a scoring API.

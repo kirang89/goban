@@ -135,6 +135,45 @@ function makeDocument(nodes, original, decoding) {
   return document;
 }
 
+const MARK_PROPERTIES = /** @type {const} */ ({ circle: 'CR', triangle: 'TR', square: 'SQ', cross: 'MA', selection: 'SL' });
+
+/**
+ * Returns a document whose node `id` has exactly these marks. Its other properties are kept.
+ * Internal: the board uses it to save marks people place; it is not part of the SgfDocument API.
+ * @param {SgfDocument} document @param {number} id @param {readonly Mark[]} marks @returns {SgfDocument}
+ */
+export function withMarks(document, id, marks) {
+  const nodes = document.nodes;
+  const node = nodes[id];
+  if (!Number.isInteger(id) || !node) throw new RangeError(`Unknown SGF node: ${id}`);
+  const size = readSize(nodes[0].properties);
+  const letters = 'abcdefghijklmnopqrs';
+  /** @param {Point} at */
+  const encode = ({ x, y }) => {
+    if (![x, y].every(n => Number.isInteger(n) && n >= 0 && n < size)) throw new SgfError(`mark point ${x},${y} is outside ${size}x${size} board`, id);
+    return letters[x] + letters[y];
+  };
+  // FF[4]: one shape mark per point within a node, and label points must be unique.
+  const seen = new Set();
+  /** @type {Record<string, string[]>} */
+  const values = {};
+  for (const mark of marks) {
+    const point = encode(mark.at);
+    const group = mark.kind === 'label' ? 'LB' : MARK_PROPERTIES[mark.kind];
+    if (!group) throw new SgfError(`unknown mark kind '${mark.kind}'`, id);
+    const key = `${group === 'LB' ? 'LB' : 'shape'}:${point}`;
+    if (seen.has(key)) throw new SgfError(`two marks at ${point}`, id);
+    seen.add(key);
+    const value = mark.kind === 'label' ? `${point}:${String(mark.text).replace(/[\\\]]/g, '\\$&')}` : point;
+    (values[group] ??= []).push(value);
+  }
+  const kept = node.properties.filter(property => !['CR', 'TR', 'SQ', 'MA', 'SL', 'LB'].includes(property.name));
+  const properties = [...kept, ...Object.entries(values).map(([name, list]) => ({ name, values: list }))];
+  const updated = [...nodes];
+  updated[id] = freezeNode(node.parentId, properties);
+  return makeDocument(updated);
+}
+
 /** @param {readonly SgfNode[]} nodes */
 function serializeUtf8(nodes) {
   /** @type {number[][]} */ const children = nodes.map(() => []);

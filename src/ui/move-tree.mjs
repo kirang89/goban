@@ -2,7 +2,7 @@ const step = 46;
 const inset = 24;
 const svg = 'http://www.w3.org/2000/svg';
 
-/** @import { Game, GameNode, NodeId } from '../src/game.mjs' */
+/** @import { Game, GameNode, NodeId } from '../game.mjs' */
 
 /**
  * @typedef {{
@@ -27,11 +27,12 @@ const drawn = new WeakMap();
  */
 export function renderMoveTree(container, game, root, describe, select) {
   const { entries, width, height } = layout(game, root);
-  const graph = document.createElement('div');
+  const doc = container.ownerDocument;
+  const graph = doc.createElement('div');
   graph.className = 'move-graph';
   graph.style.width = `${width}px`;
   graph.style.height = `${height}px`;
-  const edges = document.createElementNS(svg, 'svg');
+  const edges = doc.createElementNS(svg, 'svg');
   edges.setAttribute('width', String(width));
   edges.setAttribute('height', String(height));
   edges.setAttribute('aria-hidden', 'true');
@@ -41,13 +42,13 @@ export function renderMoveTree(container, game, root, describe, select) {
   const tree = { buttons: new Map(), edges: new Map(), active: new Set() };
   for (const { node, x, y, from } of entries) {
     if (from) {
-      const edge = document.createElementNS(svg, 'path');
+      const edge = doc.createElementNS(svg, 'path');
       edge.setAttribute('d', `M ${from.x} ${from.y} H ${from.x + 16} L ${x} ${y}`);
       edges.append(edge);
       tree.edges.set(node.id, edge);
     }
     const move = node.state.lastMove;
-    const button = document.createElement('button');
+    const button = doc.createElement('button');
     button.type = 'button';
     button.className = `move-node ${move?.color ?? 'root'}`;
     button.style.left = `${x}px`;
@@ -77,7 +78,8 @@ export function markMoveTree(container, game) {
 
 /** @param {HTMLElement} container */
 function hasFocusWithin(container) {
-  return container.contains(document.activeElement) && document.activeElement !== container;
+  const active = container.ownerDocument.activeElement;
+  return container.contains(active) && active !== container;
 }
 
 /** @param {HTMLElement} container @param {DrawnTree} tree @param {Game} game @param {boolean} hadFocus */

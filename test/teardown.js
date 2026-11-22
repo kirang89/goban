@@ -19,8 +19,8 @@ const result = await page.evaluate(async () => {
     const host = document.querySelector('main');
     const boards = [];
     for (const size of [9, 13, 19]) {
-      const board = await createBoard(host, { onIntersection() {} });
-      board.render({ size, stones: [{ x: 0, y: 0, color: 'black' }] });
+      const board = await createBoard(host, { size });
+      board.act({ type: 'play', at: { x: 0, y: 0 } });
       boards.push(board);
     }
     if (live.size !== 3) return `Expected each board to watch its size, found ${live.size} observers`;

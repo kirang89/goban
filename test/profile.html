@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Goban render profile</title>
-<style>#board { width: 720px; }</style>
+<style>#board { width: 1044px; } /* 720 px board, 24 px gap, 300 px controls */</style>
 <main id="board"></main>
 <script>
 window.profile = async (workload, count = 90) => {
@@ -9,9 +9,9 @@ window.profile = async (workload, count = 90) => {
   const begin = performance.now();
   const { createBoard } = await import('../src/index.mjs');
   const imported = performance.now();
-  const board = await createBoard(host, { onIntersection() {} });
+  const board = await createBoard(host);
   const mounted = performance.now();
-  const canvas = host.querySelector('canvas');
+  const canvas = host.querySelector('[role="application"] canvas');
   // Synthetic pointer events don't bubble, so send them to the element that takes input.
   const surface = host.querySelector('[role="application"]');
   const rect = canvas.getBoundingClientRect();
@@ -25,6 +25,14 @@ window.profile = async (workload, count = 90) => {
   });
   const frame = n => ({ size: 19, stones: stones.slice(0, n), lastMove: stones[n - 1], preview: 'black' });
   const frames = Array.from({ length: 48 }, (_, i) => frame(172 + i));
+  // Positions are loaded as SGF diagrams (setup stones), so replay timings include parsing and
+  // replaying the record, not only drawing it.
+  const letters = 'abcdefghijklmnopqrs';
+  const toSgf = ({ stones: list }) => {
+    const points = color => list.filter(s => s.color === color).map(s => `[${letters[s.x]}${letters[s.y]}]`).join('');
+    return `(;GM[1]FF[4]SZ[19]AB${points('black') || '[]'}AW${points('white') || '[]'})`;
+  };
+  const show = frame => board.act({ type: 'loadSgf', text: toSgf(frame) });
   const positions = Array.from({ length: 19 * 19 }, (_, i) => ({
     x: rect.left + rect.width * (0.5 + (i % 19 - 9) * 0.0469024),
     y: rect.top + rect.height * (0.4936 + (Math.floor(i / 19) - 9) * 0.0463841),
@@ -33,8 +41,8 @@ window.profile = async (workload, count = 90) => {
     const { x, y } = positions[(i * 151) % positions.length];
     surface.dispatchEvent(new PointerEvent('pointermove', { clientX: x, clientY: y, pointerType: 'mouse' }));
   };
-  const render = workload === 'replay' ? i => board.render(frames[i % frames.length]) : hover;
-  board.render(frame(workload === 'sparse' ? 24 : 220));
+  const render = workload === 'replay' ? i => show(frames[i % frames.length]) : hover;
+  show(frame(workload === 'sparse' ? 24 : 220));
   const times = [], intervals = [];
   let previous;
   for (let i = -15; i < count; i++) {
