@@ -106,7 +106,11 @@ export type ActionResult =
   | { readonly ok: false; readonly error: ActionError; readonly message?: string; readonly state: BoardState };
 
 export interface ChangeEvent {
-  readonly action: Action;
+  /**
+   * What changed the board. Undo and redo come only from the board's own controls and shortcuts;
+   * board.act doesn't accept them.
+   */
+  readonly action: Action | { type: 'undo' } | { type: 'redo' };
   readonly state: BoardState;
   /** 'user' for the board's own controls and input, 'api' for board.act. */
   readonly source: 'user' | 'api';

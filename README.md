@@ -10,6 +10,7 @@ Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in t
 
 - [Board](http://127.0.0.1:8768/examples/#board): the whole page is one `createBoard` call. Click, tap, or use the arrow keys and Enter to play. Use the controls beside the board, or under it on narrow screens:
   - **Pass** and **New game** at 19×19, 13×13 or 9×9.
+  - **Undo** and **Redo**, or Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y), reverse edits: added moves, marks and comments. Moving around the record isn't an edit. New game and Open SGF start a fresh history.
   - The **Tool** row places circle, triangle, square, cross, dot and letter marks instead of stones. Click a mark again to take it off.
   - **Moves** shows the game tree. Select any move to go there, and play from an earlier move to start a variation. ← and → step through moves.
   - **Comment** saves a note on the current move.
@@ -65,7 +66,7 @@ const stop = board.onChange(({ action, state, source }) => {
   - `size`, `stones`, `next`, `captures`, `lastMove` and `moveNumber`
   - `node`: the current node's `id`, `parentId`, `children`, `marks` and `comment`
   - `tree`: every node's `id`, `parentId` and `move`
-- `board.onChange(listener)` is called after every change, by a person or by `act`, with the action, the new state, and its `source`. It returns a function that stops it.
+- `board.onChange(listener)` is called after every change, by a person or by `act`, with the action, the new state, and its `source`. It returns a function that stops it. A person's undo and redo arrive as `{ type: 'undo' }` and `{ type: 'redo' }` with source `user`. `act` doesn't accept them: undo and redo are the board's own controls.
 
 Types are in [`src/index.d.mts`](src/index.d.mts). Points are zero-based from the top-left. For code that needs no board on screen, the rules engine and SGF module below work on their own.
 

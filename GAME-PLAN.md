@@ -61,9 +61,11 @@ A comment can be added or edited on any move, including moves in variations, and
 
 Agents and code use `getState`, `act` (JSON actions shaped like the controls), and `onChange`. All of them go through the same session as the UI. `render(frame)` and `onIntersection` are gone. See [API design](API-DESIGN.md).
 
-## Deferred
+## Task 6: Undo and redo
 
-- Undo and redo of edits. Undo and redo would reverse record edits (added moves, marks, comments), not step through game history. When undo removes the viewed node, the cursor would move to its surviving parent.
+The board's Undo and Redo buttons and shortcuts reverse record edits: added moves and passes, marks, labels, and comments. They don't step through game history. When undo removes the viewed node, the board shows its surviving parent. New game and Open SGF start a fresh history, and the history keeps 200 edits. Undo and redo are UI only: `act` refuses them, and `onChange` reports a person's undo and redo.
+
+## Deferred
 
 - Position-only SGF export. Export the current position as a setup diagram with its marks and comment, separate from whole-record save.
 - Partial-board rendering. Keep all state and points in full-board coordinates so a crop can be added without changing the game API.

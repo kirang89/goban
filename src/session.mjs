@@ -3,10 +3,12 @@ import { parseSgf, replaySgf, SgfError, SgfReplayError, withMarks } from './sgf.
 
 /** @import { Action, ActionResult, BoardState, Mark, Point, Size } from './index.mjs' */
 /** @typedef {import('./index.mjs').ActionError} ActionErrorCode */
+/** @typedef {{ type: 'undo' } | { type: 'redo' }} UndoAction Only from the board's own controls. */
 /** @import { Game, GameNode } from './game.mjs' */
 /** @import { SgfDocument } from './sgf.mjs' */
 
 const SIZES = [9, 13, 19];
+const HISTORY = 200;
 const KINDS = ['circle', 'triangle', 'square', 'cross', 'selection'];
 
 /** @param {Size} size */
@@ -25,6 +27,23 @@ export function createSession(size) {
   let game = replaySgf(record);
   /** Bumped when the tree's shape or labels change, so views know to redraw it. */
   let treeVersion = 0;
+  /**
+   * Undo and redo of record edits (moves that add nodes, marks, comments). Each entry holds the
+   * record to restore, the node the edit touched, and the node shown before it. Navigation
+   * isn't an edit. A new game or an opened file starts a fresh history.
+   * @typedef {{ record: SgfDocument, at: number, from: number }} Edit
+   */
+  /** @type {Edit[]} */
+  let undoStack = [];
+  /** @type {Edit[]} */
+  let redoStack = [];
+
+  /** Remembers the record before an edit to node `at`. @param {SgfDocument} before @param {number} at @param {number} from */
+  function remember(before, at, from) {
+    undoStack.push({ record: before, at, from });
+    if (undoStack.length > HISTORY) undoStack.shift();
+    redoStack = [];
+  }
 
   /** @type {BoardState|null} The snapshot, until the next action changes something. */
   let cached = null;
@@ -74,12 +93,25 @@ export function createSession(size) {
   /** @param {readonly Mark[]} marks */
   function setMarks(marks) {
     const id = game.getNode().id;
+    const before = record;
     replace(withMarks(record, id, marks), id);
+    remember(before, id, id);
+  }
+
+  /** Moves one edit from one stack to the other, restoring its record. @param {Edit[]} from @param {Edit[]} to */
+  function swap(from, to) {
+    const edit = from.pop();
+    if (!edit) throw new ActionError('unknown-action');
+    to.push({ record, at: edit.at, from: edit.from });
+    replace(edit.record, 0);
+    // Show the edited move. Undoing a new move removes it, so show where it was played from,
+    // which always exists.
+    game.goTo(edit.at < record.nodes.length ? edit.at : edit.from);
   }
 
   /**
    * Applies one action. Never throws for a rejected action: the result says why.
-   * @param {Action} action @returns {ActionResult}
+   * @param {Action | UndoAction} action @returns {ActionResult}
    */
   function apply(action) {
     // Hover and redraws read the snapshot many times between actions, so it is built once
@@ -99,7 +131,7 @@ export function createSession(size) {
     }
   }
 
-  /** @param {Action} action @returns {object|undefined} extra fields for the result */
+  /** @param {Action | UndoAction} action @returns {object|undefined} extra fields for the result */
   function run(action) {
     switch (action?.type) {
       case 'play': {
@@ -119,6 +151,8 @@ export function createSession(size) {
         const next = action.size ?? game.getState().size;
         if (!SIZES.includes(next)) throw new ActionError('invalid-size');
         replace(emptyRecord(/** @type {Size} */ (next)), 0);
+        undoStack = [];
+        redoStack = [];
         return;
       }
       case 'previous': game.previous(); return;
@@ -148,14 +182,23 @@ export function createSession(size) {
       case 'comment': {
         if (typeof action.text !== 'string') throw new ActionError('invalid-comment');
         const id = game.getNode().id;
-        replace(record.withComment(id, action.text), id);
+        const before = record;
+        const next = record.withComment(id, action.text);
+        if (next === before) return; // unchanged: not an edit
+        replace(next, id);
+        remember(before, id, id);
         return;
       }
       case 'loadSgf': {
         if (typeof action.text !== 'string' && !(action.text instanceof Uint8Array)) throw new ActionError('invalid-sgf');
         replace(parseSgf(action.text), 0);
+        undoStack = [];
+        redoStack = [];
         return;
       }
+      // Undo and redo come from the board's own controls only; board.act refuses them.
+      case 'undo': swap(undoStack, redoStack); return;
+      case 'redo': swap(redoStack, undoStack); return;
       case 'saveSgf': {
         const bytes = record.toBytes();
         const encoding = record.decoding?.encoding ?? 'utf-8';
@@ -172,8 +215,10 @@ export function createSession(size) {
     if (node.id < record.nodes.length) return; // an existing continuation
     const move = node.state.lastMove;
     if (!move) return;
+    const before = record;
     record = record.withMove(parent.id, move);
     treeVersion++;
+    remember(before, node.id, parent.id);
   }
 
   return {
@@ -183,6 +228,8 @@ export function createSession(size) {
     /** The document as saved: original bytes for an untouched file, UTF-8 otherwise. */
     toBytes: () => record.toBytes(),
     get treeVersion() { return treeVersion; },
+    get canUndo() { return undoStack.length > 0; },
+    get canRedo() { return redoStack.length > 0; },
   };
 }
 
