@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Goban · Scoring review</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="../examples/controls.css">
   <style>
     body { margin: 0; padding: 16px; background: #f6f4ef; color: #1e211d; font: 14px/1.5 system-ui, sans-serif; }
     main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; max-width: 1500px; margin: 0 auto; align-items: start; }
     @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
+    .side { display: grid; gap: 24px; min-width: 0; }
     aside { display: grid; gap: 14px; padding: 16px; border: 1px solid #ddd9ce; border-radius: 14px; background: #fdfcfa; box-shadow: 0 1px 2px #0000000d; }
     h1 { margin: 0; font-size: 16px; }
     h2 { margin: 8px 0 0; font: 500 14px/1 system-ui, sans-serif; color: #1e211d; }
@@ -26,9 +28,10 @@
 <body>
   <main>
     <div id="board"></div>
+    <div class="side">
     <aside aria-label="Scoring review">
       <h1>Scoring review</h1>
-      <p>Black walls column E and White column F. Black's area is A–D (36 points), White's is G–J (27). White has invaded Black's area at <b>B8</b>, Black has invaded White's at <b>H2</b>. Follow the steps; each shows the count you should see in the board's score panel.</p>
+      <p>Black walls column E and White column F. Black's area is A–D (36 points), White's is G–J (27). White has invaded Black's area at <b>B8</b>, Black has invaded White's at <b>H2</b>. Follow the steps with the controls below; each shows the count you should see under the board.</p>
       <div class="scenarios">
         <button id="japanese" type="button">Japanese scenario</button>
         <button id="chinese" type="button">Chinese scenario</button>
@@ -44,11 +47,15 @@
       <h2>Live state (from board.getState)</h2>
       <div class="live" id="live" aria-live="polite"></div>
     </aside>
+    </div>
   </main>
   <script type="module">
     import { createBoard } from '../src/index.mjs';
+    import { mountControls } from '../examples/controls.mjs';
 
-    const board = await createBoard(document.querySelector('#board'), { size: 9, label: 'Scoring review board' });
+    // Review mode for Save SGF; Pass, Accept score, Resume play, Resign and the renderer are page controls.
+    const board = await createBoard(document.querySelector('#board'), { size: 9, label: 'Scoring review board', mode: 'review' });
+    await mountControls(document.querySelector('.side'), board);
     const letters = 'abcdefghi';
     const moves = [];
     for (let y = 0; y < 9; y++) moves.push([4, y], [5, y]); // Black E, White F, alternating
@@ -56,24 +63,24 @@
     const sgf = rules => `(;FF[4]GM[1]CA[UTF-8]SZ[9]KM[${rules === 'chinese' ? 7.5 : 6.5}]RU[${rules === 'chinese' ? 'Chinese' : 'Japanese'}]` +
       moves.map(([x, y], i) => `;${i % 2 ? 'W' : 'B'}[${letters[x]}${letters[y]}]`).join('') + ')';
 
-    // What the score panel should show at each step.
+    // What the line under the board should show at each step.
     const expected = {
       japanese: [
         ['Press <b>Pass</b> twice (Black passes, then White).', 'Scoring · Black 0 · White 6.5 · White wins by 6.5 (both invaders alive, so every empty point gets a grey ×: it counts for nobody)'],
         ['Click the white stone at <b>B8</b> to mark it dead.', 'B8 fades and gets a black square · Black 37 (36 territory + 1 prisoner) · White 6.5 · Black wins by 30.5'],
         ['Click the black stone at <b>H2</b> to mark it dead.', 'Black 37 · White 34.5 (27 + 1 prisoner + 6.5 komi) · Black wins by 2.5'],
         ['Click an empty point in Black\'s area, e.g. <b>A9</b>, to make it neutral; click it again to restore.', 'Neutral: Black 1 · White 34.5 · White wins by 33.5 → restored: Black wins by 2.5'],
-        ['Press <b>Accept score</b>. Then try clicking the board.', 'Game over: Black wins by 2.5 · clicks place nothing'],
+        ['Press <b>Accept score</b>. Then try clicking the board.', 'Black wins by 2.5 under the board · clicks place nothing'],
         ['Press <b>Save SGF</b> and open the file in a text editor.', 'RE[B+2.5], KM[6.5], RU[Japanese] on the root; TB[…] and TW[…] on the last move'],
-        ['Press <b>Undo</b>, then <b>Resume play</b>.', 'Undo → Scoring again · Resume play → White to play (back before White\'s pass)'],
-        ['Press <b>Resign</b>.', 'Game over: Black wins by resignation (White, to move, resigned)'],
+        ['Press <b>Resume play</b> twice.', 'First → Scoring again · second → White to play (back before White\'s pass)'],
+        ['Press <b>Resign</b>.', 'Black wins by resignation (White, to move, resigned)'],
         ['Optional: switch <b>Renderer</b> to WebGL and repeat from step 1.', 'Territory squares and dead-stone squares show on the 3D board too'],
       ],
       chinese: [
         ['Press <b>Pass</b> twice.', 'Scoring · Black 10 (stones) · White 17.5 (10 stones + 7.5 komi) · White wins by 7.5'],
         ['Click the white stone at <b>B8</b> to mark it dead.', 'Black 46 (10 stones, H2 still alive, + 36 area) · White 16.5 (9 stones + 7.5) · Black wins by 29.5'],
         ['Click the black stone at <b>H2</b> to mark it dead.', 'Black 45 (9 stones + 36 area) · White 43.5 (9 stones + 27 area + 7.5) · Black wins by 1.5 · 45 + 43.5 − 7.5 = 81, the whole board'],
-        ['Press <b>Accept score</b>, then <b>Save SGF</b>.', 'Game over: Black wins by 1.5 · RE[B+1.5], KM[7.5], RU[Chinese]'],
+        ['Press <b>Accept score</b>, then <b>Save SGF</b>.', 'Black wins by 1.5 · RE[B+1.5], KM[7.5], RU[Chinese]'],
       ],
     };
 
@@ -96,7 +103,7 @@
       ] },
       jigo: { title: 'Jigo, Japanese, komi 9', km: 9, rows: halves, steps: [
         ['Black has 36 points, White 27 + 9 komi.', 'Black 36 · White 36 · Draw'],
-        ['Press Accept score, then Save SGF.', 'Game over: Draw · RE[0]'],
+        ['Press Accept score, then Save SGF.', 'Draw · RE[0]'],
       ] },
       miai: { title: 'Two eyes inside the other side\'s area, Japanese', rows: ['.O.OXO...', 'OOOOXO...', 'XXXXXO...', ...halves.slice(3)], steps: [
         ['White\'s group in the top-left has two eyes, A9 and C9: if Black takes one, White keeps the other (miai), so it lives.', 'A9 and C9 are White\'s territory · Black 24 · White 35.5 · White wins by 11.5'],

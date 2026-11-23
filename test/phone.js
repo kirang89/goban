@@ -13,7 +13,7 @@ try {
   await phone.goto('http://127.0.0.1:8768/examples/board.html');
   const board = phone.getByRole('application');
   const reset = phone.getByRole('button', { name: 'New game' });
-  const waitForTurn = text => phone.waitForFunction(t => document.querySelector('.goban-status')?.textContent === t, text);
+  const waitForTurn = text => phone.waitForFunction(t => document.querySelector('.demo-status')?.textContent.startsWith(t), text);
   await waitForTurn('Black to play');
   const { width, height } = await board.boundingBox();
   await board.tap({ position: { x: width * 0.5, y: height * 0.492 } });

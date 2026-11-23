@@ -24,7 +24,7 @@ export type Mark =
   | { at: Point; kind: 'label'; text: string };
 
 export interface BoardOptions {
-  /** Size of the first game. Defaults to 19. People can start a game of another size from the board. */
+  /** Size of the first game. Defaults to 19. A newGame action can start a game of another size. */
   size?: Size;
   /** Accessible name for the board. Defaults to 'Go board'. */
   label?: string;
@@ -36,14 +36,33 @@ export interface BoardOptions {
   coordinates?: boolean;
   /** Defaults to 'dark'. */
   background?: Background;
+  /** What the board shows around it. Defaults to 'play'. See BoardSettings.mode. */
+  mode?: 'play' | 'review';
+  /** Previous and next buttons and the move number under the board. Defaults to true. */
+  navigation?: boolean;
 }
 
-/** Board settings that can change after creation, from code or from the board's own controls. */
+/** Board settings that can change after creation, through configure. */
 export interface BoardSettings {
   style: Style;
   view: View;
   coordinates: boolean;
   background: Background;
+  /**
+   * 'play' shows the board, where clicks play stones (or mark dead stones while scoring), with
+   * navigation under it. 'review' adds a sidebar with mark tools, the move tree, a comment box, and
+   * Open and Save SGF. Both show a status line under the board while scoring, once the game is
+   * over, and when a click is refused. Everything else, such as passing, resigning, accepting the
+   * score and new games, is done through board.act.
+   */
+  mode: 'play' | 'review';
+  /** Previous and next buttons and the move number under the board. */
+  navigation: boolean;
+  /**
+   * A stone sound for every stone placed, by a person or by board.act. Set through configure
+   * only; boards start with it off, and the sound loads the first time it's turned on.
+   */
+  sound: boolean;
   /**
    * Shows the realistic style's frame rate and sampling progress in a caption under the board.
    * Set through configure only; boards start with it off. The classic style shows nothing.
@@ -104,8 +123,8 @@ export interface Score {
 }
 
 /**
- * Something a person can do with the board's controls, as data. board.act applies it through
- * the same code path as the controls.
+ * A change to the game or the view, as data. board.act applies it through
+ * the same code path as a person's input on the board.
  */
 export type Action =
   | { type: 'play'; at: Point }
@@ -142,25 +161,26 @@ export type ActionResult =
 
 export interface ChangeEvent {
   /**
-   * What changed the board. Undo and redo come only from the board's own controls and shortcuts;
-   * board.act doesn't accept them.
+   * What changed the board. Undo and redo aren't public actions, and the board has no undo control,
+   * so they don't occur at present.
    */
   readonly action: Action | { type: 'undo' } | { type: 'redo' };
   readonly state: BoardState;
-  /** 'user' for the board's own controls and input, 'api' for board.act. */
+  /** 'user' for a person's input on the board, 'api' for board.act. */
   readonly source: 'user' | 'api';
 }
 
 export interface Board {
   /** A snapshot of what the board shows. */
   getState(): BoardState;
-  /** Does what the matching control does. Rejected actions change nothing and say why. */
+  /** Applies an action, in either mode. Rejected actions change nothing and say why. */
   act(action: Action): ActionResult;
   /** Called after every change made by a person or by board.act. Returns a function that stops it. */
   onChange(listener: (event: ChangeEvent) => void): () => void;
   /**
-   * Changes any of style, view, coordinates, background and stats in place, keeping the game,
-   * hover and focus. Resolves to the settings in use: 'realistic' falls back to 'classic' without WebGL2.
+   * Changes any of the settings in place, keeping the game, hover and focus. Focus in a part that
+   * a new mode or navigation setting hides moves to the board. Resolves to the settings in use:
+   * 'realistic' falls back to 'classic' without WebGL2.
    */
   configure(changes: Partial<BoardSettings>): Promise<BoardSettings>;
   readonly style: Style;
@@ -169,5 +189,5 @@ export interface Board {
   destroy(): void;
 }
 
-/** Mounts a board that people can play and review on with its own controls. */
+/** Mounts a board that people can play on, or review games on in review mode. */
 export function createBoard(container: HTMLElement, options?: BoardOptions): Promise<Board>;

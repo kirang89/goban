@@ -3,7 +3,7 @@ await page.goto('http://127.0.0.1:8768/test/fixture.html');
 const result = await page.evaluate(async () => {
   const { createBoard } = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  const board = await createBoard(host, { size: 9 });
+  const board = await createBoard(host, { size: 9, mode: 'review' });
   window.board = board;
   const events = [];
   window.stop = board.onChange(event => events.push(`${event.source}:${event.action.type}`));
@@ -16,7 +16,7 @@ const result = await page.evaluate(async () => {
   board.act({ type: 'mark', at: { x: 6, y: 6 }, kind: 'square' });
   board.act({ type: 'label', at: { x: 4, y: 4 }, text: 'A' });
   board.act({ type: 'comment', text: 'Corner approach' });
-  // The board's own panels follow what code does.
+  // The review panels follow what code does.
   if (host.querySelector('.goban-comment').value !== 'Corner approach') return fail('The comment box did not show the comment');
   if (host.querySelectorAll('.move-node').length !== 3) return fail('The move tree did not grow');
   board.act({ type: 'previous' });

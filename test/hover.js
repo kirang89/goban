@@ -2,7 +2,7 @@ await page.goto('http://127.0.0.1:8768/test/fixture.html');
 const result = await page.evaluate(async () => {
   const { createBoard } = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  const board = await createBoard(host, { label: 'Hover board' });
+  const board = await createBoard(host, { label: 'Hover board', mode: 'review' });
   const canvas = host.querySelector('canvas');
   // Synthetic pointer events don't bubble, so send them to the element that takes input.
   const surface = host.querySelector('[role="application"]');

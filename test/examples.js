@@ -1,21 +1,24 @@
-// The Board example: everything happens through the board's own controls.
+// The Board example: the board draws itself, and the page's own controls drive it through act and configure.
 await page.goto('http://127.0.0.1:8768/examples/board.html');
 const board = page.getByRole('application');
 await board.waitFor({ timeout: 5000 });
-const turn = () => page.locator('.goban-status').textContent();
+const panel = page.getByRole('complementary', { name: 'Demo controls' });
+await panel.waitFor();
+const status = () => panel.locator('.demo-status').textContent();
 const note = () => page.locator('.goban-message').textContent();
 const position = () => page.locator('.goban-steps output').textContent();
-const sidebar = page.getByRole('complementary', { name: 'Go board controls' });
-for (const name of ['Renderer', 'View', 'Background', 'Tool']) {
-  if (!await sidebar.getByRole('radiogroup', { name }).count()) throw new Error(`The board has no ${name} control`);
+const reviewSide = page.getByRole('complementary', { name: 'Go board controls' });
+for (const name of ['Mode', 'Renderer', 'View', 'Background']) {
+  if (!await panel.getByRole('radiogroup', { name }).count()) throw new Error(`The page has no ${name} control`);
 }
-if (!await sidebar.getByRole('switch', { name: 'Coordinates' }).isChecked()) throw new Error('Coordinates should be on by default');
-if (await sidebar.getByRole('switch', { name: 'FPS' }).isEnabled()) throw new Error('FPS should only be available with WebGL');
+if (!await panel.getByRole('switch', { name: 'Coordinates' }).isChecked()) throw new Error('Coordinates should be on by default');
+if (await panel.getByRole('switch', { name: 'FPS' }).isEnabled()) throw new Error('FPS should only be available with WebGL');
+if (await reviewSide.isVisible()) throw new Error('Play mode should show no sidebar');
 
 // Keyboard play, a refused move, and the board's own explanation.
 await board.evaluate(element => element.focus());
 await board.press('Enter');
-if (await turn() !== 'White to play' || await position() !== 'Move 1 · Black K10') throw new Error('Enter did not play the centre');
+if (!(await status()).startsWith('White to play') || await position() !== 'Move 1 · Black K10') throw new Error('Enter did not play the centre');
 await board.press('Enter');
 if (!/already has a stone/.test(await note())) throw new Error('An occupied point was accepted');
 
@@ -28,32 +31,42 @@ await board.press('ArrowRight');
 await board.press('Enter');
 await previous.click();
 if (await position() !== 'Move 1 · Black K10' || !await next.isEnabled()) throw new Error('Previous did not step back');
+await board.evaluate(element => element.focus());
 await board.press('ArrowUp');
 await board.press('Enter');
-const tree = sidebar.getByRole('region', { name: 'Move tree' });
+
+// Review mode from the page shows the tree, marks and comments, without recreating the board.
+await panel.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Review' }).check();
+await reviewSide.waitFor();
+const tree = reviewSide.getByRole('region', { name: 'Move tree' });
 if (await tree.getByRole('button').count() !== 4) throw new Error('Playing from an earlier move should add a variation');
 
-// Pass, marks, and a comment on the current move.
-await sidebar.getByRole('button', { name: 'Pass' }).click();
+// Pass from the page, marks, and a comment on the current move.
+await panel.getByRole('button', { name: 'Pass' }).click();
 if (!/passes/.test(await position())) throw new Error('Pass did not pass');
-await sidebar.getByRole('radio', { name: 'Circle' }).check();
+await reviewSide.getByRole('radio', { name: 'Circle' }).check();
 await board.evaluate(element => element.focus());
 await board.press('Enter');
-await sidebar.getByLabel('Comment').fill('Tenuki');
-await sidebar.getByLabel('Comment').blur();
+await reviewSide.getByLabel('Comment').fill('Tenuki');
+await reviewSide.getByLabel('Comment').blur();
 await previous.click();
 await next.click();
-if (await sidebar.getByLabel('Comment').inputValue() !== 'Tenuki') throw new Error('The comment was not kept on its move');
+if (await reviewSide.getByLabel('Comment').inputValue() !== 'Tenuki') throw new Error('The comment was not kept on its move');
 
 // Settings change the board in place.
-const background = sidebar.getByRole('radiogroup', { name: 'Background' });
+const background = panel.getByRole('radiogroup', { name: 'Background' });
 await background.getByRole('radio', { name: 'Light' }).check();
 await background.getByRole('radio', { name: 'Dark' }).check();
+await panel.getByRole('switch', { name: 'Navigation' }).uncheck();
+if (await previous.isVisible()) throw new Error('Turning navigation off left it showing');
+await panel.getByRole('switch', { name: 'Navigation' }).check();
+await panel.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Play' }).check();
+if (await reviewSide.isVisible()) throw new Error('Play mode kept the sidebar');
 
-// New game clears the board at the chosen size.
-await sidebar.getByLabel('New game size').selectOption('9');
-await sidebar.getByRole('button', { name: 'New game' }).click();
-if (await turn() !== 'Black to play' || await position() !== 'Start' || await tree.getByRole('button').count() !== 1) {
+// New game from the page clears the board at the chosen size.
+await panel.getByLabel('Size').selectOption('9');
+await panel.getByRole('button', { name: 'New game' }).click();
+if (!(await status()).startsWith('Black to play') || await position() !== 'Start') {
   throw new Error('New game did not start a fresh 9×9 game');
 }
 const viewport = page.viewportSize();
@@ -64,4 +77,4 @@ try {
 } finally {
   await page.setViewportSize(viewport);
 }
-return 'Keyboard play, refusals, navigation, variations, pass, marks, comments, settings, and new game passed';
+return 'Keyboard play, refusals, navigation, variations, page controls for mode, pass, settings and new game, marks, and comments passed';

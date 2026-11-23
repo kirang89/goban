@@ -6,7 +6,8 @@ const setup = await page.evaluate(async () => {
   const first = await createBoard(host, { size: 9 });
   first.destroy();
   if (host.children.length) return 'Destroy left DOM behind';
-  window.board = await createBoard(host, { size: 9, label: 'Test Go board' });
+  // Review mode, for the mark tools.
+  window.board = await createBoard(host, { size: 9, label: 'Test Go board', mode: 'review' });
   return 'ok';
 });
 if (setup !== 'ok') throw new Error(setup);

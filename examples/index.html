@@ -13,13 +13,17 @@
     <h1 class="logo"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span> Goban</h1>
     <div class="gallery-caption eyebrow" id="examples-label">Examples</div>
     <div class="gallery-tabs" role="tablist" aria-labelledby="examples-label" aria-orientation="vertical">
-      <button type="button" role="tab" id="tab-board" aria-selected="true" aria-controls="demo-board">Board</button>
+      <button type="button" role="tab" id="tab-play" aria-selected="true" aria-controls="demo-play">Play</button>
+      <button type="button" role="tab" id="tab-review" aria-selected="false" aria-controls="demo-review" tabindex="-1">Review</button>
       <button type="button" role="tab" id="tab-agent" aria-selected="false" aria-controls="demo-agent" tabindex="-1">Agent API</button>
     </div>
   </aside>
   <main class="gallery-content">
-    <section role="tabpanel" id="demo-board" aria-labelledby="tab-board">
-      <iframe title="Board" src="./board.html"></iframe>
+    <section role="tabpanel" id="demo-play" aria-labelledby="tab-play">
+      <iframe title="Play" src="./board.html"></iframe>
+    </section>
+    <section role="tabpanel" id="demo-review" aria-labelledby="tab-review" hidden>
+      <iframe title="Review" data-src="./board.html?mode=review&amp;sgf=marked-variation.sgf"></iframe>
     </section>
     <section role="tabpanel" id="demo-agent" aria-labelledby="tab-agent" hidden>
       <iframe title="Agent API" data-src="./agent.html"></iframe>

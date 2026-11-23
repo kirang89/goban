@@ -29,10 +29,12 @@ try {
   if (await status() !== 'F5, empty') throw new Error(`Focus is not announced: "${await status()}"`);
   await page.keyboard.press('ArrowLeft');
   if (await status() !== 'E5, black') throw new Error('Occupied focus is not announced');
+  // Tab may scroll a tall board into view; the arrow keys must not scroll any further.
+  const scrolled = await page.evaluate(() => scrollY);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('ArrowDown');
   await page.waitForTimeout(400); // scrolling is smooth, so give it time to start
-  if (await page.evaluate(() => scrollY) !== 0) throw new Error('Arrow keys scrolled the page');
+  if (await page.evaluate(() => scrollY) !== scrolled) throw new Error('Arrow keys scrolled the page');
   if (await page.evaluate(() => window.unhandledKeys.some(key => key.startsWith('Arrow')))) throw new Error('The board did not claim its arrow keys');
   await page.keyboard.press('Enter');
   if (await page.evaluate(() => JSON.stringify(window.board.getState().lastMove?.point)) !== '{"x":4,"y":6}') throw new Error('Enter did not play the focused point');

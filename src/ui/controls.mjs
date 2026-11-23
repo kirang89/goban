@@ -1,6 +1,6 @@
 // Small builders for the board's built-in controls, in Basecoat's markup (basecoatui.com): .btn
-// with data-variant and data-size, a toggle group of radio buttons, .select, .input and a switch.
-// They are native buttons, radios, checkboxes and selects underneath, so keyboard and screen
+// with data-variant and data-size, and a toggle group of radio buttons.
+// They are native buttons and radios underneath, so keyboard and screen
 // reader behaviour come from the browser. The styles live in styles.mjs, scoped to .goban.
 
 let groups = 0;
@@ -91,31 +91,4 @@ export function segmented(doc, label, options, value, onChange) {
     /** @param {boolean} off */
     set disabled(off) { for (const input of inputs()) input.disabled = off; },
   };
-}
-
-/** A checkbox with role="switch", its label before it. @param {Document} doc @param {string} label @param {boolean} checked @param {(checked: boolean) => void} onChange */
-export function toggle(doc, label, checked, onChange) {
-  const element = doc.createElement('label');
-  element.className = 'label goban-switch';
-  const input = doc.createElement('input');
-  input.type = 'checkbox';
-  input.className = 'input';
-  input.setAttribute('role', 'switch');
-  input.checked = checked;
-  input.addEventListener('change', () => onChange(input.checked));
-  element.append(label, input);
-  return { element, input };
-}
-
-/**
- * @param {Document} doc @param {string} label @param {[value: string, text: string][]} options
- * @param {string} value @param {(value: string) => void} onChange
- */
-export function select(doc, label, options, value, onChange) {
-  const element = doc.createElement('select');
-  element.className = 'select';
-  element.setAttribute('aria-label', label);
-  for (const [optionValue, text] of options) element.add(new Option(text, optionValue, false, optionValue === value));
-  element.addEventListener('change', () => onChange(element.value));
-  return element;
 }

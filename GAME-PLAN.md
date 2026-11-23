@@ -51,7 +51,7 @@ A comment can be added or edited on any move, including moves in variations, and
 
 ## Task 5: A board that drives itself
 
-`createBoard(container)` is the whole page-side API. The board has its own controls:
+`createBoard(container)` is the whole page-side API. The board had its own controls (Task 8 later moved most of them to the API):
 - legal play, pass and new game
 - previous and next under the board, with a move tree and variations
 - a tool row for circle, triangle, square, cross, dot and letter marks
@@ -63,11 +63,22 @@ Agents and code use `getState`, `act` (JSON actions shaped like the controls), a
 
 ## Task 6: Undo and redo
 
-The board's Undo and Redo buttons and shortcuts reverse record edits: added moves and passes, marks, labels, and comments. They don't step through game history. When undo removes the viewed node, the board shows its surviving parent. New game and Open SGF start a fresh history, and the history keeps 200 edits. Undo and redo are UI only: `act` refuses them, and `onChange` reports a person's undo and redo.
+Undo and redo reverse record edits: added moves and passes, marks, labels, and comments. They don't step through game history. When undo removes the viewed node, the board shows its surviving parent. New game and Open SGF start a fresh history, and the history keeps 200 edits.
+
+Task 8 removed the Undo and Redo buttons and shortcuts. The history is still kept inside the board, but nothing can reach it until undo and redo get a public API, which waits on the decision about separating games from boards.
 
 ## Task 7: Game end and scoring
 
 Two passes in a row start scoring. People mark dead stones by clicking groups, and mark neutral areas by clicking empty points. Then they accept the count, which records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF, or resume play. Resign ends the game at once. Japanese territory or Chinese area rules are chosen per game, with adjustable komi. Counting lives in `src/scoring.mjs`, which is internal. Agents use the `resign`, `toggleDead`, `acceptScore`, and `resumePlay` actions, and read `phase` and `score` from the state. Scoring edits undo like other edits. Under Chinese rules White gets a point per handicap stone (`HA`). An opened file's `RE` ends the game at the last move of its main line, with dead stones and neutral areas rebuilt from its `TB`/`TW`. Earlier moves stay open for variations. A Lean reference for counting (`verify/GobanRef/Score.lean`) proves that every point is counted once and that area scores cover the board. Node tests compare its counts with the JavaScript on fixed and seeded positions.
+
+## Task 8: Board UI by mode
+
+The board shows only what a mode needs, and pages add the rest through the API:
+- **Play** (the default): the board, where clicks play stones or, while scoring, mark dead stones and neutral areas, with navigation under it (`navigation: false` hides it).
+- **Review:** adds a sidebar with the mark tools, the move tree, the comment box, and Open and Save SGF.
+- **Both modes** show one status line under the board: the count while scoring, the result once the game is over, or why a click was refused. Turn and captures are in `getState()`.
+- **Code only:** Pass, Resign, Accept score, Resume play, and New game are `act` actions, with no buttons. Style, view, background, coordinates, stats, and the stone sound are `configure` settings, with no settings panel. `mode` and `navigation` are `createBoard` options and settings too, and switch live.
+- **Examples:** the example pages have their own controls for these actions and settings, built on `act` and `configure`.
 
 ## Deferred
 

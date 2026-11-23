@@ -4,7 +4,7 @@ import { DEFAULT_KOMI, groupAt, key, regionAt, score } from './scoring.mjs';
 
 /** @import { Action, ActionResult, BoardState, Color, Mark, Point, Size } from './index.mjs' */
 /** @typedef {import('./index.mjs').ActionError} ActionErrorCode */
-/** @typedef {{ type: 'undo' } | { type: 'redo' }} UndoAction Only from the board's own controls. */
+/** @typedef {{ type: 'undo' } | { type: 'redo' }} UndoAction Internal for now: no control or public action reaches it. */
 /** @typedef {import('./scoring.mjs').Rules} Rules */
 /** @import { Game, GameNode } from './game.mjs' */
 /** @import { SgfDocument } from './sgf.mjs' */
@@ -406,7 +406,7 @@ export function createSession(size) {
         reset();
         return;
       }
-      // Undo and redo come from the board's own controls only; board.act refuses them.
+      // Undo and redo have no control or public action for now; board.act refuses them.
       case 'undo': swap(undoStack, redoStack); return;
       case 'redo': swap(redoStack, undoStack); return;
       case 'saveSgf': {

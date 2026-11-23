@@ -12,6 +12,14 @@ await createBoard(document.createElement('div'), { background: '#222' });
 await createBoard(document.createElement('div'), { onIntersection() {} });
 // @ts-expect-error Stats are set through configure only.
 await createBoard(document.createElement('div'), { stats: true });
+// Modes and navigation.
+await createBoard(document.createElement('div'), { mode: 'review', navigation: false });
+// @ts-expect-error Modes are play and review.
+await createBoard(document.createElement('div'), { mode: 'edit' });
+// @ts-expect-error Navigation is on or off.
+await createBoard(document.createElement('div'), { navigation: 'hidden' });
+// @ts-expect-error Sound is set through configure only.
+await createBoard(document.createElement('div'), { sound: true });
 
 // Agents: read, act, and follow changes.
 const snapshot: BoardState = board.getState();
@@ -51,15 +59,21 @@ board.act({ type: 'label', at: { x: 0, y: 0 } });
 board.act({ type: 'mark', at: { x: 0, y: 0 }, kind: 'star' });
 const stop: () => void = board.onChange((event: ChangeEvent) => {
   const source: 'user' | 'api' = event.source;
-  // A person's undo and redo are reported too.
   if (event.action.type === 'undo' || event.action.type === 'redo') return;
 });
-// @ts-expect-error Undo and redo come from the board's own controls only.
+// @ts-expect-error Undo and redo aren't public actions.
 board.act({ type: 'undo' });
 stop();
 
 const settings = await board.configure({ background: 'light', stats: true });
 const statsOn: boolean = settings.stats;
+const shown: { mode: 'play' | 'review'; navigation: boolean; sound: boolean } = await board.configure({ mode: 'review', navigation: false, sound: true });
+// @ts-expect-error Modes are play and review.
+board.configure({ mode: 'edit' });
+// @ts-expect-error Sound is on or off.
+board.configure({ sound: 'loud' });
+// @ts-expect-error Mode is set through configure; the board has no mode property.
+board.mode;
 // @ts-expect-error There is no stats property on the board; configure reports it.
 board.stats;
 // @ts-expect-error Frames are gone: the board decides what to draw.

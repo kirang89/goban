@@ -5,18 +5,31 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Goban · Board</title>
   <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./controls.css">
   <style>
     body { margin: 0; padding: 16px; background: #f6f4ef; }
-    #board { max-width: 1120px; margin: 0 auto; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; max-width: 1400px; margin: 0 auto; align-items: start; }
+    @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+    #board { min-width: 0; }
   </style>
 </head>
 <body>
-  <div id="board"></div>
+  <main>
+    <div id="board"></div>
+  </main>
   <script type="module">
     import { createBoard } from '../src/index.mjs';
+    import { mountControls } from './controls.mjs';
 
-    // That's all: the board handles play, moves, marks, comments, and files itself.
-    await createBoard(document.querySelector('#board'));
+    // ?mode=review opens in review mode; ?sgf=name.sgf opens one of the example files.
+    const query = new URLSearchParams(location.search);
+    const mode = query.get('mode') === 'review' ? 'review' : 'play';
+    const board = await createBoard(document.querySelector('#board'), { mode });
+    const file = query.get('sgf');
+    if (file && /^[\w-]+\.sgf$/.test(file)) board.act({ type: 'loadSgf', text: await (await fetch(`./sgf/${file}`)).text() });
+
+    // The board draws itself; passing, resigning, scoring, new games and settings are the page's.
+    await mountControls(document.querySelector('main'), board);
   </script>
 </body>
 </html>

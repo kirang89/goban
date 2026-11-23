@@ -1,5 +1,5 @@
-// SGF files through the board's own controls: open, a bad file, browse the tree, comment, save.
-await page.goto('http://127.0.0.1:8768/examples/board.html');
+// SGF files through the review sidebar: open, a bad file, browse the tree, comment, save.
+await page.goto('http://127.0.0.1:8768/examples/board.html?mode=review');
 await page.getByRole('application').waitFor();
 // Run code in the page itself (some drivers evaluate in an isolated world).
 const inPage = code => page.evaluate(code => {
