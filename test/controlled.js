@@ -86,10 +86,10 @@ try {
   if (await fromPage('board.state.moveNumber') !== 3) throw new Error('Choosing a move in the tree did not go there through the handler');
   await page.getByLabel('Comment').fill('Through the handler');
   await page.getByLabel('Comment').blur();
-  if (await fromPage('board.state.move.comment') !== 'Through the handler') throw new Error('The comment did not go through the handler');
+  if (await fromPage('board.state.current.comment') !== 'Through the handler') throw new Error('The comment did not go through the handler');
   await page.getByRole('radio', { name: 'Triangle' }).check();
   await surface.click(at(0, 0));
-  if (await fromPage('board.state.move.marks.map(m => m.kind).join()') !== 'triangle') throw new Error('The mark did not go through the handler');
+  if (await fromPage('board.state.current.marks.map(m => m.kind).join()') !== 'triangle') throw new Error('The mark did not go through the handler');
   await page.getByRole('radio', { name: 'Play stones' }).check();
   await open('broken.sgf', '(;GM[1]SZ[9];B[zz');
   if (!/isn’t a valid SGF/.test(await message())) throw new Error(`A bad file through the handler showed: "${await message()}"`);

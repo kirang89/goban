@@ -17,8 +17,8 @@ export interface Stone extends Point {
   color: Color;
 }
 
-/** The shapes markPoint places. 'selection' is drawn as a dot. */
-export type Shape = 'circle' | 'triangle' | 'square' | 'cross' | 'selection';
+/** The shapes markPoint places. 'dot' is SGF's SL (selected) mark. */
+export type Shape = 'circle' | 'triangle' | 'square' | 'cross' | 'dot';
 
 export type Mark =
   | { at: Point; kind: Shape }
@@ -35,7 +35,7 @@ export type PassMove = Readonly<{
   color: Color;
 }>;
 
-export type LastMove = PlayMove | PassMove;
+export type Move = PlayMove | PassMove;
 
 /**
  * Opaque, and never reused within a game's history: an ID names the same move in every value that
@@ -47,8 +47,8 @@ export type MoveId = string;
 export interface MoveSummary {
   readonly id: MoveId;
   readonly parentId: MoveId | null;
-  /** The move played; null for the start and for setup-only nodes in a file. */
-  readonly move: LastMove | null;
+  /** The stone played or the pass; null for the start and for setup-only nodes in a file. */
+  readonly move: Move | null;
   /** Moves and passes from the start to this one. */
   readonly moveNumber: number;
 }
@@ -87,10 +87,10 @@ export interface Game {
   readonly toPlay: Color;
   /** Stones each side has captured. */
   readonly prisoners: Readonly<Record<Color, number>>;
-  readonly lastMove: LastMove | null;
+  readonly lastMove: Move | null;
   readonly moveNumber: number;
-  /** The move being viewed. */
-  readonly move: {
+  /** The move being viewed: where it sits in the record, and its marks and comment. */
+  readonly current: {
     readonly id: MoveId;
     readonly parentId: MoveId | null;
     readonly children: readonly MoveId[];

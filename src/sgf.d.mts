@@ -1,11 +1,11 @@
 import type { Color, Mark, Point, Size } from './index.mjs';
-import type { Engine, LastMove } from './engine.mjs';
+import type { Engine, Move } from './engine.mjs';
 
 export type SetupStone = Readonly<{ point: Point; color: Color | null }>;
 
 export interface RecordEntry {
   readonly parentId: number | null;
-  readonly move?: LastMove;
+  readonly move?: Move;
   readonly setup?: readonly SetupStone[];
   readonly next?: Color;
   readonly marks?: readonly Mark[];
@@ -43,7 +43,7 @@ export interface SgfDocument {
   /** The document as text to save as UTF-8: an untouched UTF-8 file as read, otherwise written out again declaring UTF-8. */
   toText(): string;
   /** Return a new document with a move appended as the parent's last continuation. */
-  withMove(parentId: number, move: LastMove): SgfDocument;
+  withMove(parentId: number, move: Move): SgfDocument;
   /** Return a new document with the comment set on one node. */
   withComment(id: number, text: string): SgfDocument;
 }

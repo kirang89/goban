@@ -46,9 +46,9 @@ await inPage(`
   if (host.querySelector('.goban-comment').value !== '') fail('The comment box kept a comment after moving back');
   show(g.play(board.state, { x: 2, y: 6 }));
   const state = board.state;
-  if (state.moves.length !== 4 || state.move.parentId !== state.moves[1].id) fail('Playing from an earlier move did not start a variation');
+  if (state.moves.length !== 4 || state.current.parentId !== state.moves[1].id) fail('Playing from an earlier move did not start a variation');
   show(g.goToMove(board.state, state.moves[2].id));
-  if (board.state.move.marks.length !== 2) fail('Marks were not kept on their move');
+  if (board.state.current.marks.length !== 2) fail('Marks were not kept on their move');
   const saved = g.saveSgf(board.state);
   if (!/C\\[Corner approach\\]/.test(saved) || !/SQ\\[gg\\]/.test(saved)) fail('saveSgf did not include marks and comments');
   const bad = g.openSgf('(;GM[1');

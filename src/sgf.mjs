@@ -2,7 +2,7 @@
 
 import { createRecord } from './engine.mjs';
 /** @import { Color, Mark, Point, Size } from './index.mjs' */
-/** @import { Engine, LastMove } from './engine.mjs' */
+/** @import { Engine, Move } from './engine.mjs' */
 /** @import { RecordEntry, SgfDecoding, SgfDocument, SgfNode, SgfProperty } from './sgf.d.mts' */
 
 const MAX_TEXT = 16 * 1024 * 1024;
@@ -105,7 +105,7 @@ function makeDocument(nodes, original, decoding) {
       const utf8 = original && decoding?.encoding === 'utf-8';
       return new TextDecoder('utf-8', { ignoreBOM: true }).decode(utf8 ? original : serializeUtf8(nodes));
     },
-    /** @param {number} parentId @param {LastMove} move */
+    /** @param {number} parentId @param {Move} move */
     withMove(parentId, move) {
       if (!Number.isInteger(parentId) || !nodes[parentId]) throw new RangeError(`Unknown SGF node: ${parentId}`);
       if (nodes.length >= MAX_SGF_NODES) throw new SgfError(`too many nodes (maximum ${MAX_SGF_NODES})`);
@@ -185,7 +185,7 @@ export function nodeNotes(document, id) {
   return { marks: makeMarks(properties, readSize(document.nodes[0].properties)), comment: propertyValue(properties, 'C') ?? null };
 }
 
-const MARK_PROPERTIES = /** @type {const} */ ({ circle: 'CR', triangle: 'TR', square: 'SQ', cross: 'MA', selection: 'SL' });
+const MARK_PROPERTIES = /** @type {const} */ ({ circle: 'CR', triangle: 'TR', square: 'SQ', cross: 'MA', dot: 'SL' });
 
 /**
  * Returns a document whose node `id` has exactly these marks. Its other properties are kept.
@@ -397,7 +397,7 @@ class Parser {
   fail(message) { throw new SgfError(`${message} at character ${this.at}`); }
 }
 
-/** @typedef {{parentId:number|null, move?:LastMove, setup?:readonly {point:Point,color:Color|null}[], next?:Color, marks?:readonly Mark[], comment?:string|null}} MutableRecordEntry */
+/** @typedef {{parentId:number|null, move?:Move, setup?:readonly {point:Point,color:Color|null}[], next?:Color, marks?:readonly Mark[], comment?:string|null}} MutableRecordEntry */
 
 /** @param {readonly SgfProperty[]} properties */
 function readSize(properties) {
@@ -448,7 +448,7 @@ function makeEntry(node, size) {
   return entry;
 }
 
-/** @param {string} name @param {string} value @param {Size} size @returns {LastMove} */
+/** @param {string} name @param {string} value @param {Size} size @returns {Move} */
 function makeMove(name, value, size) {
   const color = COLORS[/** @type {'B'|'W'} */ (name)];
   // `tt` was the conventional pass marker before FF4 made an empty value standard.
@@ -471,7 +471,7 @@ function makeSetup(properties, size) {
 function makeMarks(properties, size) {
   /** @type {Mark[]} */ const result = [];
   for (const property of properties) {
-    const kind = property.name === 'TR' ? 'triangle' : property.name === 'SQ' ? 'square' : property.name === 'MA' ? 'cross' : property.name === 'CR' ? 'circle' : property.name === 'SL' ? 'selection' : null;
+    const kind = property.name === 'TR' ? 'triangle' : property.name === 'SQ' ? 'square' : property.name === 'MA' ? 'cross' : property.name === 'CR' ? 'circle' : property.name === 'SL' ? 'dot' : null;
     if (kind) for (const value of property.values) for (const at of expandPoints(value, size)) result.push({ at, kind });
     if (property.name === 'LB') for (const value of property.values) {
       const separator = unescapedColon(value);

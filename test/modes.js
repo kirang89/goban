@@ -78,7 +78,7 @@ await inPage(`
   host.querySelector('[role="application"]').dispatchEvent(new MouseEvent('click', {
     bubbles: true, clientX: corner.left + corner.width * 0.078, clientY: corner.top + corner.height * 0.076,
   }));
-  check(board.state.move.marks.length === 0 && board.state.moveNumber === 3, 'A click in play mode marked instead of playing');
+  check(board.state.current.marks.length === 0 && board.state.moveNumber === 3, 'A click in play mode marked instead of playing');
   // Review-only functions are refused in play mode.
   check(g.markPoint(board.state, { x: 0, y: 0 }, 'circle').error?.code === 'not-in-review', 'markPoint was not refused in play mode');
   // And back to review, live, with the tree showing the game.

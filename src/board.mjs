@@ -27,7 +27,7 @@ const TOOLS = [
   ['triangle', [['path', { d: 'M12 4.5 19.5 18h-15Z' }]], 'Triangle'],
   ['square', [['rect', { x: 5.5, y: 5.5, width: 13, height: 13, rx: 1 }]], 'Square'],
   ['cross', [['path', { d: 'M6.5 6.5l11 11M17.5 6.5l-11 11' }]], 'Cross'],
-  ['selection', [['circle', { cx: 12, cy: 12, r: 3.5, fill: 'currentColor' }]], 'Dot'],
+  ['dot', [['circle', { cx: 12, cy: 12, r: 3.5, fill: 'currentColor' }]], 'Dot'],
   ['label', 'A', 'Label'],
 ];
 /** @type {Record<'previous'|'next', Shapes>} */
@@ -337,14 +337,14 @@ export async function createBoard(container, options = {}) {
   function canPlay() {
     if (game.phase !== 'playing') return false;
     if (game.mode === 'review') return true;
-    if (game.move.children.length) return false;
+    if (game.current.children.length) return false;
     // The latest move of the main line: every move from the start is its parent's first continuation.
     /** @type {Map<string, string>} */
     const first = new Map();
     for (const summary of game.moves) if (summary.parentId !== null && !first.has(summary.parentId)) first.set(summary.parentId, summary.id);
     let id = game.moves[0].id;
     while (first.has(id)) id = /** @type {string} */ (first.get(id));
-    return id === game.move.id;
+    return id === game.current.id;
   }
 
   /** @returns {ResolvedFrame} */
@@ -358,11 +358,11 @@ export async function createBoard(container, options = {}) {
     const dead = counted?.groups.filter(g => g.status === 'dead').flatMap(g => g.stones.map(p => ({ x: p.x, y: p.y, color: g.color })));
     for (const stone of dead ?? []) stones[stone.y * size + stone.x] = null;
     const last = game.lastMove?.kind === 'play' ? game.lastMove.point : undefined;
-    const covered = last && game.move.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
+    const covered = last && game.current.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
     return {
       size,
       stones,
-      marks: game.move.marks,
+      marks: game.current.marks,
       lastMove: covered ? undefined : last,
       territory: counted && dead && { ...counted.territory, strength: territoryStrength(size, game.stones, dead, counted.territory) },
       dead,
@@ -395,10 +395,10 @@ export async function createBoard(container, options = {}) {
     scoreLine.textContent = !score ? ''
       : game.phase === 'over' || score.black === null ? describe(score.result)
         : `Black ${score.black} · White ${score.white} · ${describe(score.result)}`;
-    const here = { id: game.move.id, parentId: game.move.parentId, move: game.lastMove, moveNumber: game.moveNumber };
+    const here = { id: game.current.id, parentId: game.current.parentId, move: game.lastMove, moveNumber: game.moveNumber };
     position.textContent = moveLabel(here);
-    previous.disabled = game.move.parentId === null;
-    next.disabled = game.move.children.length === 0;
+    previous.disabled = game.current.parentId === null;
+    next.disabled = game.current.children.length === 0;
     // The tree is only shown in review; it's drawn again when the record's moves change.
     if (game.mode === 'review') {
       const moves = game.moves.map(summary => summary.id).join();
@@ -407,7 +407,7 @@ export async function createBoard(container, options = {}) {
         renderMoveTree(tree, game, moveLabel, id => intend({ type: 'goToMove', move: id }));
         drawnMoves = moves;
       }
-      if (doc.activeElement !== comment) comment.value = game.move.comment ?? '';
+      if (doc.activeElement !== comment) comment.value = game.current.comment ?? '';
     }
     surface.setAttribute('aria-label', `${game.size} by ${game.size} Go grid`);
     announce();
@@ -437,7 +437,7 @@ export async function createBoard(container, options = {}) {
     if (value.mode !== before.mode) showParts();
     draw();
     // Every stone placed is heard, whether a person or code played it.
-    const placed = value.lastMove?.kind === 'play' && value.move.parentId === before.move.id && (!action || action.type === 'play');
+    const placed = value.lastMove?.kind === 'play' && value.current.parentId === before.current.id && (!action || action.type === 'play');
     if (placed && placement && current.sound) {
       placement.currentTime = 0;
       placement.play().catch(error => {
@@ -479,7 +479,7 @@ export async function createBoard(container, options = {}) {
       return intend({ type: 'markGroup', point, status: CYCLE[status] });
     }
     if (tool === 'play') return intend({ type: 'play', point });
-    const marks = game.move.marks;
+    const marks = game.current.marks;
     const existing = marks.find(mark => mark.at.x === point.x && mark.at.y === point.y);
     // Clicking a point that already has this tool's mark takes it off.
     if (existing?.kind === tool) return intend({ type: 'clearMark', point });

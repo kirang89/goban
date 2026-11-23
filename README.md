@@ -51,7 +51,7 @@ There are two parts, and they depend on each other in one direction only:
   - `saveSgf(game)` returns the SGF text: the whole document, including every variation and properties the board can't show. An untouched UTF-8 file comes back as it was read. A file in another encoding, such as GBK, and any file with added moves, marks or comments, is written out again as UTF-8 and declares UTF-8 (`CA`).
 - **Playing:** `play(game, point)`, `pass(game)` and `resign(game)` (the player to move resigns). The rules are simple ko, no suicide, and captures count as prisoners.
 - **Moves:** `goToMove(game, moveId)`, `nextMove(game)` (the first continuation) and `previousMove(game)`. At either end they return the same game.
-- **Review markup** (review mode only): `markPoint(game, point, shape)` with `'circle'`, `'triangle'`, `'square'`, `'cross'` or `'selection'` (a dot), `labelPoint(game, point, text)`, `clearMark(game, point)`, and `setComment(game, text)` on the move being viewed.
+- **Review markup** (review mode only): `markPoint(game, point, shape)` with `'circle'`, `'triangle'`, `'square'`, `'cross'` or `'dot'`, `labelPoint(game, point, text)`, `clearMark(game, point)`, and `setComment(game, text)` on the move being viewed.
 - **Scoring:** two passes in a row start it. `markGroup(game, point, 'alive' | 'dead' | 'seki')` sets the status of the whole group at a point. Dead groups come off as prisoners. Points bordered by both colours are dame automatically. Under Japanese rules the empty areas a seki group touches count for nobody; under Chinese rules seki changes nothing, since seki eyes count for their owner. `acceptScore(game)` ends the game and writes `RE`, `KM`, `RU`, `TB` and `TW` into the record; `resumePlay(game)` takes a result back, or leaves scoring to play on: both passes stay in the record, and scoring waits for two more.
 - **Mode:** `setMode(game, 'play' | 'review')`. New games start in play mode and opened files in review mode.
   - **Play mode is a live game:** moves, passes, resigning and scoring happen only at the latest move of the main line. Navigating back is fine, but playing there is refused with `not-at-latest-move`.
@@ -73,8 +73,8 @@ A game's fields are plain, frozen data, and `JSON.stringify(game)` gives all of 
 
 - `size`, `rules`, `komi`, `mode`
 - `stones`, `toPlay`, `prisoners`, `lastMove` and `moveNumber` at the move being viewed
-- `move`: that move's `id`, `parentId`, `children`, `marks` and `comment`
-- `moves`: every move in the record, with its `id`, `parentId`, `move` and `moveNumber`. Move IDs are opaque strings, never reused within a game's history, so an ID names the same move in every value that holds it.
+- `current`: the move being viewed, with its `id`, `parentId`, `children`, `marks` and `comment`
+- `moves`: every move in the record, with its `id`, `parentId`, `move` (the stone played or the pass) and `moveNumber`. Move IDs are opaque strings, never reused within a game's history, so an ID names the same move in every value that holds it.
 - `phase`: `'playing'`, `'scoring'` after two passes, or `'over'` at the move where the game ended
 - `score` while scoring and once the game is over: `black` and `white` (komi included for White; `null` after resignation), the `result` as SGF writes it (`'B+3.5'`, `'W+R'`, `'0'`), `territory`, `dame`, and `groups`, each with its `stones`, `color` and `status`
 

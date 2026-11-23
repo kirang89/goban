@@ -1,5 +1,5 @@
 // The internal rules engine: a mutable replay of one record. Not public; the game core wraps it.
-import type { LastMove, Mark, Point, Size, Stone } from './game.mjs';
+import type { Move, Mark, Point, Size, Stone } from './game.mjs';
 
 export type IllegalMoveReason = 'out-of-bounds' | 'occupied' | 'suicide' | 'ko';
 
@@ -8,14 +8,14 @@ export class IllegalMoveError extends Error {
   constructor(reason: IllegalMoveReason);
 }
 
-export type { LastMove, PlayMove, PassMove } from './game.mjs';
+export type { Move, PlayMove, PassMove } from './game.mjs';
 
 export interface EngineState {
   readonly size: Size;
   readonly stones: readonly Readonly<Stone>[];
   readonly next: Stone['color'];
   readonly captures: Readonly<Record<Stone['color'], number>>;
-  readonly lastMove: LastMove | null;
+  readonly lastMove: Move | null;
   readonly moveNumber: number;
 }
 

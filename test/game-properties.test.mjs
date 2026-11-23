@@ -27,7 +27,7 @@ function randomAction(random, game, seenIds) {
   if (kind < 53) return { type: 'goToMove', move: random(5) ? seenIds[random(seenIds.length)] : 'nowhere' };
   if (kind < 58) return { type: 'previousMove' };
   if (kind < 61) return { type: 'nextMove' };
-  if (kind < 64) return { type: 'markPoint', point: point(), shape: ['circle', 'triangle', 'square', 'cross', 'selection'][random(5)] };
+  if (kind < 64) return { type: 'markPoint', point: point(), shape: ['circle', 'triangle', 'square', 'cross', 'dot'][random(5)] };
   if (kind < 66) return { type: 'labelPoint', point: point(), text: 'ABC'[random(3)] };
   if (kind < 68) return { type: 'clearMark', point: point() };
   if (kind < 70) return { type: 'setComment', text: random(2) ? '' : `note ${random(9)}` };
@@ -92,7 +92,7 @@ for (const seed of [1, 29, 314, 2718, 65537]) {
       // and keeps every earlier move as it was; new moves only follow the latest move.
       if (game.mode === 'play' && !NAVIGATION.has(action.type) && next !== game) {
         counts.playModeChanges++;
-        assert.equal(game.move.id, latest(game), `${action.type} changed a live game away from its latest move`);
+        assert.equal(game.current.id, latest(game), `${action.type} changed a live game away from its latest move`);
         const old = new Map(game.moves.map(m => [m.id, JSON.stringify(m)]));
         for (const [id, json] of old) assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json);
         for (const m of next.moves) if (!old.has(m.id)) assert.equal(m.parentId, latest(game));

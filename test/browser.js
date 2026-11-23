@@ -16,7 +16,7 @@ const surface = group.getByRole('application');
 const box = await surface.boundingBox();
 const last = () => page.evaluate(() => JSON.stringify(window.board.state.lastMove?.point ?? null));
 const moves = () => page.evaluate(() => window.board.state.moveNumber);
-const marks = () => page.evaluate(() => JSON.stringify(window.board.state.move.marks));
+const marks = () => page.evaluate(() => JSON.stringify(window.board.state.current.marks));
 try {
   await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
   if (await last() !== '{"x":4,"y":4}') throw new Error('A click on the centre did not play there');
@@ -36,7 +36,7 @@ try {
   await page.getByRole('radio', { name: 'Label' }).check();
   await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
   await surface.click({ position: { x: box.width * 0.078, y: box.height / 2 } });
-  if (await page.evaluate(() => window.board.state.move.marks.map(m => m.text).join()) !== 'A,B') throw new Error('Labels did not count A, B');
+  if (await page.evaluate(() => window.board.state.current.marks.map(m => m.text).join()) !== 'A,B') throw new Error('Labels did not count A, B');
 } finally {
   await page.evaluate(() => window.board.destroy());
 }

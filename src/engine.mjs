@@ -3,7 +3,7 @@
 /** @typedef {import('./game.mjs').Color} Color */
 /** @typedef {import('./game.mjs').Point} Point */
 /** @typedef {import('./game.mjs').Size} Size */
-/** @import { Engine, EngineNode, EngineState, IllegalMoveReason, LastMove, NodeId } from './engine.mjs' */
+/** @import { Engine, EngineNode, EngineState, IllegalMoveReason, Move, NodeId } from './engine.mjs' */
 
 const COLORS = /** @type {const} */ ({ black: 'black', white: 'white' });
 
@@ -32,7 +32,7 @@ export function createRecord(size, entries) {
   /** @type {Color} */
   let next = COLORS.black;
   let captures = { black: 0, white: 0 };
-  /** @type {LastMove|null} */
+  /** @type {Move|null} */
   let lastMove = null;
   let moveNumber = 0;
   let state = makeSnapshot();

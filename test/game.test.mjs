@@ -58,8 +58,8 @@ test('navigates, and in review playing from an earlier move starts a variation',
   // Replaying an existing continuation moves to it instead of copying it.
   const again = must(play(must(goToMove(branched, first)), at(6, 6)));
   assert.equal(again.moves.length, 4);
-  assert.equal(again.move.id, idAt(branched, 2));
-  assert.equal(must(nextMove(must(previousMove(again)))).move.id, again.move.id);
+  assert.equal(again.current.id, idAt(branched, 2));
+  assert.equal(must(nextMove(must(previousMove(again)))).current.id, again.current.id);
 });
 
 test('marks, labels, and clearMark keep one mark per point and save into the SGF', () => {
@@ -67,21 +67,21 @@ test('marks, labels, and clearMark keep one mark per point and save into the SGF
   game = must(markPoint(game, at(3, 3), 'triangle'));
   game = must(markPoint(game, at(3, 3), 'circle'));
   game = must(labelPoint(game, at(5, 5), ' A '));
-  assert.deepEqual(game.move.marks, [{ at: at(3, 3), kind: 'circle' }, { at: at(5, 5), kind: 'label', text: 'A' }]);
+  assert.deepEqual(game.current.marks, [{ at: at(3, 3), kind: 'circle' }, { at: at(5, 5), kind: 'label', text: 'A' }]);
   const cleared = must(clearMark(game, at(3, 3)));
-  assert.deepEqual(cleared.move.marks.map(mark => mark.kind), ['label']);
+  assert.deepEqual(cleared.current.marks.map(mark => mark.kind), ['label']);
   assert.throws(() => markPoint(game, at(1, 1), 'star'), TypeError);
   assert.throws(() => labelPoint(game, at(1, 1), '  '), TypeError);
   assert.match(saveSgf(cleared), /;B\[dd\]LB\[ff:A\]/);
   // Marks belong to the move they were placed on.
-  assert.deepEqual(must(previousMove(cleared)).move.marks, []);
+  assert.deepEqual(must(previousMove(cleared)).current.marks, []);
 });
 
 test('comments are saved on the current move and survive navigation', () => {
   const game = must(setComment(moves(review(9), [[3, 3]]), 'Strong [shape]'));
   const back = must(previousMove(game));
-  assert.equal(back.move.comment, null);
-  assert.equal(must(nextMove(back)).move.comment, 'Strong [shape]');
+  assert.equal(back.current.comment, null);
+  assert.equal(must(nextMove(back)).current.comment, 'Strong [shape]');
   assert.match(saveSgf(game), /C\[Strong \[shape\\\]\]/);
 });
 
@@ -89,7 +89,7 @@ test('opens SGF records, refuses bad ones with details, and saves untouched file
   for (const name of ['capture', 'handicap', 'marked-variation']) {
     const bytes = new Uint8Array(readFileSync(new URL(`../examples/sgf/${name}.sgf`, import.meta.url)));
     const game = must(openSgf(bytes));
-    assert.equal(game.move.parentId, null, `${name} opens at the start`);
+    assert.equal(game.current.parentId, null, `${name} opens at the start`);
     assert.deepEqual(new TextEncoder().encode(saveSgf(game)), bytes, `${name} saves byte for byte`);
   }
   const broken = errorOf(openSgf('(;GM[1]SZ[9];B[zz'));
@@ -131,7 +131,7 @@ test('a new game has an empty board at the chosen size', () => {
 
 test('games, their fields and results are frozen', () => {
   const game = newGame({ size: 9 });
-  for (const value of [game, game.move, game.moves, game.prisoners, game.move.marks]) assert.equal(Object.isFrozen(value), true);
+  for (const value of [game, game.current, game.moves, game.prisoners, game.current.marks]) assert.equal(Object.isFrozen(value), true);
   const result = play(game, at(0, 0));
   assert.equal(Object.isFrozen(result), true);
   assert.equal(Object.isFrozen(errorOf(play(result.game, at(0, 0)))), true);
@@ -161,10 +161,10 @@ test('in either mode, resuming keeps both passes and play goes on after them', (
     const scoring = moves(split(newGame({ size: 9, mode })), [null, null]);
     assert.equal(scoring.phase, 'scoring');
     const resumed = must(resumePlay(scoring));
-    assert.deepEqual([resumed.phase, resumed.move.id, resumed.toPlay], ['playing', scoring.move.id, 'black'], mode);
+    assert.deepEqual([resumed.phase, resumed.current.id, resumed.toPlay], ['playing', scoring.current.id, 'black'], mode);
     const played = must(play(resumed, at(0, 0)));
     assert.equal(played.moveNumber, scoring.moveNumber + 1, mode);
-    assert.equal(played.move.parentId, scoring.move.id, mode);
+    assert.equal(played.current.parentId, scoring.current.id, mode);
     assert.match(saveSgf(played), /;B\[\];W\[\];B\[aa\]\)$/, mode);
   }
 });
@@ -308,7 +308,7 @@ test('jigo: a drawn count is accepted as RE[0]', () => {
 
 test('scoring statuses stay with their move through navigation, resuming and passing again', () => {
   const scoring = toEnd(fromPicture(halves.map((row, y) => (y === 6 ? '.OOOXO...' : row)), { after: ';B[];W[]' }));
-  const end = scoring.move.id;
+  const end = scoring.current.id;
   const marked = must(markGroup(scoring, at(2, 6), 'dead'));
   assert.equal(marked.score.result, 'B+5.5');
   const back = must(previousMove(marked));
@@ -318,12 +318,12 @@ test('scoring statuses stay with their move through navigation, resuming and pas
   assert.equal(returned.score.groups.find(g => g.status === 'dead').stones.length, 3);
   // Resuming plays on after the passes; two more passes score a new move, where every group starts alive.
   const resumed = must(resumePlay(returned));
-  assert.deepEqual([resumed.move.id, resumed.toPlay], [end, 'black']);
+  assert.deepEqual([resumed.current.id, resumed.toPlay], [end, 'black']);
   const once = must(pass(resumed));
   assert.equal(once.phase, 'playing', 'one pass after resuming started scoring again');
   const again = must(pass(once));
   assert.equal(again.phase, 'scoring');
-  assert.notEqual(again.move.id, end);
+  assert.notEqual(again.current.id, end);
   assert.ok(again.score.groups.every(g => g.status === 'alive'));
 });
 
@@ -420,20 +420,20 @@ test('play mode is a live game: moves only at the latest move; review mode branc
   // Navigation is still allowed, and the latest move plays on.
   assert.equal(must(play(must(nextMove(back)), at(4, 4))).moveNumber, 3);
   const branched = must(play(must(setMode(back, 'review')), at(4, 4)));
-  assert.deepEqual([branched.moves.length, branched.move.parentId], [4, back.move.id]);
+  assert.deepEqual([branched.moves.length, branched.current.parentId], [4, back.current.id]);
 });
 
 test('move IDs are never reused: another move from an earlier value gets a new ID', () => {
   const start = newGame({ size: 9 });
   const a = must(play(start, at(2, 2)));
   const b = must(play(start, at(6, 6)));
-  assert.notEqual(a.move.id, b.move.id);
+  assert.notEqual(a.current.id, b.current.id);
   // Each ID still names its own move in the values that hold it.
-  assert.deepEqual(must(goToMove(must(previousMove(a)), a.move.id)).lastMove.point, at(2, 2));
-  assert.deepEqual(must(goToMove(must(previousMove(b)), b.move.id)).lastMove.point, at(6, 6));
+  assert.deepEqual(must(goToMove(must(previousMove(a)), a.current.id)).lastMove.point, at(2, 2));
+  assert.deepEqual(must(goToMove(must(previousMove(b)), b.current.id)).lastMove.point, at(6, 6));
   // An ID from another game isn't this game's.
-  assert.equal(errorOf(goToMove(b, a.move.id)).code, 'unknown-move');
-  assert.equal(errorOf(goToMove(newGame({ size: 9 }), start.move.id)).code, 'unknown-move');
+  assert.equal(errorOf(goToMove(b, a.current.id)).code, 'unknown-move');
+  assert.equal(errorOf(goToMove(newGame({ size: 9 }), start.current.id)).code, 'unknown-move');
 });
 
 test('navigation at the ends returns the same game', () => {
@@ -441,7 +441,7 @@ test('navigation at the ends returns the same game', () => {
   assert.equal(must(nextMove(game)), game);
   const start = must(previousMove(game));
   assert.equal(must(previousMove(start)), start);
-  assert.equal(must(goToMove(game, game.move.id)), game);
+  assert.equal(must(goToMove(game, game.current.id)), game);
 });
 
 test('apply calls the function each action names', () => {
@@ -547,12 +547,12 @@ test('programmer errors throw: forged values, wrong argument types, and bad newG
 test('the public fields serialise with JSON.stringify, including moves and the score', () => {
   const scoring = moves(split(newGame({ size: 9 })), [null, null]);
   const json = JSON.parse(JSON.stringify(scoring));
-  assert.deepEqual(Object.keys(json), ['size', 'rules', 'komi', 'mode', 'stones', 'toPlay', 'prisoners', 'lastMove', 'moveNumber', 'move', 'moves', 'phase', 'score']);
+  assert.deepEqual(Object.keys(json), ['size', 'rules', 'komi', 'mode', 'stones', 'toPlay', 'prisoners', 'lastMove', 'moveNumber', 'current', 'moves', 'phase', 'score']);
   assert.equal(json.moves.length, scoring.moves.length);
   assert.deepEqual(json.score, JSON.parse(JSON.stringify(scoring.score)));
   assert.deepEqual(Object.keys(json.score), ['result', 'black', 'white', 'territory', 'dame', 'groups']);
   assert.deepEqual(json.stones, scoring.stones.map(s => ({ ...s })));
-  assert.deepEqual(json.move, { ...scoring.move, children: [], marks: [] });
+  assert.deepEqual(json.current, { ...scoring.current, children: [], marks: [] });
 });
 
 test('the core loads without the board or the DOM', () => {

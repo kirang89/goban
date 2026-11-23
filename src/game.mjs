@@ -15,14 +15,14 @@ import { IllegalMoveError } from './engine.mjs';
 import { nodeNotes, nodeValues, parseSgf, replaySgf, rootValue, SgfError, SgfReplayError, withMarks, withProperties } from './sgf.mjs';
 import { DEFAULT_KOMI, key, regionAt, score as count } from './scoring.mjs';
 
-/** @import { Action, Color, Game, GoError, GroupStatus, LastMove, Mark, Mode, MoveId, MoveSummary, Point, Result, Rules, Score, Shape, Size } from './game.mjs' */
+/** @import { Action, Color, Game, GoError, GroupStatus, Move, Mark, Mode, MoveId, MoveSummary, Point, Result, Rules, Score, Shape, Size } from './game.mjs' */
 /** @import { Engine, EngineState } from './engine.mjs' */
 /** @import { SgfDocument, SgfNode } from './sgf.mjs' */
 
 const SIZES = [9, 13, 19];
 const RULES = ['japanese', 'chinese'];
 const MODES = ['play', 'review'];
-const SHAPES = ['circle', 'triangle', 'square', 'cross', 'selection'];
+const SHAPES = ['circle', 'triangle', 'square', 'cross', 'dot'];
 const STATUSES = ['alive', 'dead', 'seki'];
 const LETTERS = 'abcdefghijklmnopqrs';
 
@@ -209,7 +209,7 @@ function make(data) {
     prisoners: field(state.captures),
     lastMove: field(state.lastMove),
     moveNumber: field(state.moveNumber),
-    move: field(Object.freeze({
+    current: field(Object.freeze({
       id: idOf(data, data.cursor),
       parentId: parent === null ? null : idOf(data, parent),
       children: Object.freeze(childrenOf(data.record)[data.cursor].map(id => idOf(data, id))),
@@ -487,12 +487,12 @@ const next = (data, changes) => ok(make({ ...data, ...changes }));
  */
 function moved(data) {
   const engineNode = data.engine.getNode();
-  const move = /** @type {LastMove} */ (engineNode.state.lastMove);
+  const move = /** @type {Move} */ (engineNode.state.lastMove);
   const record = data.record.withMove(data.cursor, move);
   return next(data, { record, map: Object.freeze([...data.map, engineNode.id]), cursor: record.nodes.length - 1 });
 }
 
-/** The record's continuation from this move that plays `move`, if any. @param {Inside} data @param {(move: LastMove|null) => boolean} same */
+/** The record's continuation from this move that plays `move`, if any. @param {Inside} data @param {(move: Move|null) => boolean} same */
 const continuation = (data, same) => childrenOf(data.record)[data.cursor].find(id => same(stateAt(data, id).lastMove));
 
 /** @param {Game} game @param {Point} point @returns {Result} */

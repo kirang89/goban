@@ -74,7 +74,7 @@ game.stones[0].x = 2;
 const played: Result = play(game, { x: 3, y: 3 });
 if (played.ok) {
   const next: Game = played.game;
-  const id: MoveId = next.move.id;
+  const id: MoveId = next.current.id;
   goToMove(next, id);
 } else {
   const error: GoError = played.error;

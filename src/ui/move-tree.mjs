@@ -88,13 +88,13 @@ function hasFocusWithin(container) {
 function mark(container, tree, game, hadFocus) {
   /** @type {Set<MoveId>} */
   const active = new Set();
-  for (let id = /** @type {MoveId|null|undefined} */ (game.move.id); id; id = tree.parents.get(id)) active.add(id);
+  for (let id = /** @type {MoveId|null|undefined} */ (game.current.id); id; id = tree.parents.get(id)) active.add(id);
   for (const id of tree.active) if (!active.has(id)) tree.edges.get(id)?.classList.remove('active');
   for (const id of active) if (!tree.active.has(id)) tree.edges.get(id)?.classList.add('active');
   tree.active = active;
 
   tree.selected?.removeAttribute('aria-current');
-  const selected = tree.buttons.get(game.move.id);
+  const selected = tree.buttons.get(game.current.id);
   tree.selected = selected;
   if (!selected) return;
   selected.setAttribute('aria-current', 'step');

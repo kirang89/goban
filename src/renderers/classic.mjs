@@ -428,8 +428,8 @@ export function drawMark(ctx, frame, mark, { project, spacing }) {
     return;
   }
   ctx.beginPath();
-  if (kind === 'circle' || kind === 'selection') {
-    ctx.arc(x, y, kind === 'selection' ? radius * 0.58 : radius, 0, Math.PI * 2);
+  if (kind === 'circle' || kind === 'dot') {
+    ctx.arc(x, y, kind === 'dot' ? radius * 0.58 : radius, 0, Math.PI * 2);
   } else if (kind === 'triangle') {
     ctx.moveTo(x, y - radius);
     ctx.lineTo(x + radius, y + radius * 0.8);
@@ -441,6 +441,6 @@ export function drawMark(ctx, frame, mark, { project, spacing }) {
     ctx.moveTo(x - radius, y - radius); ctx.lineTo(x + radius, y + radius);
     ctx.moveTo(x + radius, y - radius); ctx.lineTo(x - radius, y + radius);
   }
-  if (kind === 'selection') ctx.fill();
+  if (kind === 'dot') ctx.fill();
   else ctx.stroke();
 }

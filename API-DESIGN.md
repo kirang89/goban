@@ -50,7 +50,7 @@ Inside a game value:
 ## Points, marks, and state
 
 - **Points:** zero-based `{ x, y }` from the top-left, matching SGF point order without exposing its encoding. Sizes are 9, 13, and 19.
-- **Marks:** circle, triangle, square, cross, selection, and text labels, with one mark per point, as SGF FF[4] requires. A mark on the last move hides the last-move circle.
+- **Marks:** circle, triangle, square, cross, dot, and text labels, with one mark per point, as SGF FF[4] requires. A mark on the last move hides the last-move circle.
 - **A game's fields:** `size`, `rules`, `komi`, `mode`, `stones`, `toPlay`, `prisoners`, `lastMove`, `moveNumber`, `move` (the move viewed: `id`, `parentId`, `children`, `marks`, `comment`), `moves` (every move's `id`, `parentId`, `move` and `moveNumber`), `phase` (`'playing'`, `'scoring'`, `'over'`) and `score` (`result`, `black`, `white`, `territory`, `dame`, `groups`).
 
 ## Acceptance examples
