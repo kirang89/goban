@@ -18,6 +18,7 @@ Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so 
 | `GobanRef/Spec.lean` | Declarative definitions of the rules | Nothing by itself; it is what the proofs compare against |
 | `GobanRef/Group.lean` | Proofs that the model's group search matches the specification | Group search, liberty test, and the rules for accepted moves |
 | `GobanRef/Score.lean` | The reference for counting a finished game, with group statuses (alive, dead, seki), and its theorems | Every point is counted once, area scores cover the board, and komi only moves White's score |
+| `GobanRef/Region.lean` | Proofs that empty regions and territory match the specification | The empty-region search returns exactly the specification's region, and a point is territory exactly when its region borders only one colour's living stones and, under territory rules, no seki stone |
 | `GobanRef/Seki.lean` | Proofs about marking a group seki | Area scores don't change, territory scores never rise, only regions touching the group change, and seki stones are never dead or prisoners |
 | `Test/Axioms.lean` | `#print axioms` for every theorem | Nothing by itself; `test/reference.test.mjs` checks each lists only the standard axioms |
 | `Test/Acceptance.lean` | Small worked examples, checked by evaluation | A pass, an out-of-bounds move, a capture, and four scored positions give the expected results |
@@ -56,6 +57,7 @@ These definitions don't use the model's search code. They share only the board l
 | `stoneAt size cells p` | What occupies `p`, if anything |
 | `Connected size cells p q` | `q` can be reached from `p` through adjacent points that hold the same thing as `p`. For a stone, these points are its group. |
 | `HasLiberty size cells p` | Some point of `p`'s group is next to an empty point |
+| `EmptyRegion size cells p q` | `p` is empty and `q` can be reached from it through adjacent empty points. With dead stones taken off, this is the region counting gives to one side or to nobody. |
 
 ### `GobanRef/Group.lean`: the model matches the specification
 
@@ -100,6 +102,17 @@ White adds komi under both rulesets. Scores are in half points, so komi such as 
 | `area_scores_cover_board` | Under area rules, Black's and White's scores plus the neutral points add up to the whole board plus komi and handicap compensation: nothing is counted twice or missed |
 | `komi_moves_white_only` | Komi changes White's score by exactly the komi and leaves Black's alone |
 
+### `GobanRef/Region.lean`: empty regions and territory
+
+| Theorem | Guarantee |
+|---|---|
+| `mem_emptyRegion_iff` | `emptyRegion` returns exactly the specification's `EmptyRegion`, including proof that its step limit is enough |
+| `emptyRegion_nodup` | `emptyRegion` lists each point once |
+| `territory_iff` | For any rule about which regions count for nobody, a point is a colour's territory exactly when it is empty, its region doesn't count for nobody, and the region borders at least one stone of that colour and none of the other |
+| `territory_meaning` | The same for the count in `score`, in the specification's words: with dead stones off the board, a point counts for a colour exactly when its region borders living stones of only that colour (at least one) and, under territory rules, touches no seki stone |
+
+These reuse the group-search proofs rather than copying them: `emptyRegion`'s search is `group`'s search for the empty "colour" (`emptyRegion_go`), so `go_spec` covers both.
+
 ### `GobanRef/Seki.lean`: seki in the count
 
 Marking a group seki changes the status of a set of points `g` that aren't dead to seki (`markSeki`).
@@ -132,7 +145,6 @@ Seven examples, each checked by running the model. The scoring examples use `dec
 - Stones and capture counts balance: stones after a move are stones before, plus one, minus those captured.
 - Ko and suicide match an independent definition, not just the model's own checks.
 - Board sizes are limited to what the JavaScript accepts. The model accepts any size, including 0.
-- The empty-region search in `GobanRef/Score.lean` matches a declarative definition of regions, as `mem_group_iff` does for stones. Its step limit is the same as `group`'s, and the comparison tests exercise it, but it isn't proved.
 - SGF features the JavaScript supports: setup stones (`AB`, `AW`, `AE`), moves with an explicit colour, setting the player to move (`PL`), and branching game trees.
 
 ## Comparison with the JavaScript

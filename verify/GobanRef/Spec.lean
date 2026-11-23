@@ -41,4 +41,12 @@ inductive Connected (size : Nat) (cells : Array (Option Color)) (p : Point) : Po
 def HasLiberty (size : Nat) (cells : Array (Option Color)) (p : Point) : Prop :=
   ∃ q r, Connected size cells p q ∧ Adjacent size q r ∧ stoneAt size cells r = none
 
+/--
+`EmptyRegion size cells p q`: `p` is an empty point and `q` can be reached from it through
+adjacent empty points. Given the board with dead stones taken off, these points are the
+region that counting gives to one side, or to nobody.
+-/
+def EmptyRegion (size : Nat) (cells : Array (Option Color)) (p q : Point) : Prop :=
+  stoneAt size cells p = none ∧ Connected size cells p q
+
 end GobanRef.Spec

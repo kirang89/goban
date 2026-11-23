@@ -2,6 +2,7 @@ import GobanRef
 import GobanRef.Group
 import GobanRef.Score
 import GobanRef.Seki
+import GobanRef.Region
 
 /-!
 Prints the axioms every theorem depends on. Each must list only `propext`, `Classical.choice`
@@ -29,3 +30,8 @@ runs this file and checks the output.
 #print axioms GobanRef.Seki.seki_territory_never_raises
 #print axioms GobanRef.Seki.seki_changes_only_touching
 #print axioms GobanRef.Seki.seki_stone_counted
+-- GobanRef.Region
+#print axioms GobanRef.Region.mem_emptyRegion_iff
+#print axioms GobanRef.Region.emptyRegion_nodup
+#print axioms GobanRef.Region.territory_iff
+#print axioms GobanRef.Region.territory_meaning
