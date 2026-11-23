@@ -17,7 +17,9 @@ Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so 
 | `GobanRef.lean` | The reference model and its basic theorems | That moves are applied consistently (see below) |
 | `GobanRef/Spec.lean` | Declarative definitions of the rules | Nothing by itself; it is what the proofs compare against |
 | `GobanRef/Group.lean` | Proofs that the model's group search matches the specification | Group search, liberty test, and the rules for accepted moves |
-| `GobanRef/Score.lean` | The reference for counting a finished game, with its theorems | Every point is counted once, area scores cover the board, and komi only moves White's score |
+| `GobanRef/Score.lean` | The reference for counting a finished game, with group statuses (alive, dead, seki), and its theorems | Every point is counted once, area scores cover the board, and komi only moves White's score |
+| `GobanRef/Seki.lean` | Proofs about marking a group seki | Area scores don't change, territory scores never rise, only regions touching the group change, and seki stones are never dead or prisoners |
+| `Test/Axioms.lean` | `#print axioms` for every theorem | Nothing by itself; `test/reference.test.mjs` checks each lists only the standard axioms |
 | `Test/Acceptance.lean` | Small worked examples, checked by evaluation | A pass, an out-of-bounds move, a capture, and four scored positions give the expected results |
 | `Main.lean` | Command-line entry point used by the Node comparison tests | Nothing; it runs the model on JSON input |
 | `ScoreMain.lean` | Command-line entry point for scoring comparisons | Nothing; it replays moves and scores the final position |
@@ -81,19 +83,33 @@ The theorems in `GobanRef.lean` still built with each bug; the proofs in `Group.
 
 ### `GobanRef/Score.lean`: counting a finished game
 
-The reference for `src/scoring.mjs`:
-- **Dead stones:** they come off the board first.
-- **Empty points:** each belongs to the empty region around it. That region is one side's territory when it borders only that side's stones and isn't marked neutral; otherwise it's neutral.
+The reference for the counting in `src/game.mjs` (`markGroup`) and `src/scoring.mjs`:
+- **Statuses:** the players agree a status for every group, alive, dead or seki (`Settings.status`, by point). A point with no status is alive.
+- **Dead stones:** they come off the board first. Each point of the board is listed once, so a dead stone is one prisoner.
+- **Empty points:** each belongs to the empty region around it. That region is one side's territory when it borders only that side's stones; otherwise it's neutral (dame).
+- **Seki:** under territory rules, an empty region that touches a seki group counts for nobody: its eyes and the liberties it shares. Under area rules seki changes nothing.
 - **Territory rules:** count territory, plus captures, plus dead stones taken off.
 - **Area rules:** count living stones plus territory. White also gets a point for each handicap stone.
 
-White adds komi under both rulesets. Scores are in half points, so komi such as 6.5 stays exact. Dead stones are a set: a point listed twice is one prisoner.
+White adds komi under both rulesets. Scores are in half points, so komi such as 6.5 stays exact.
 
 | Theorem | Guarantee |
 |---|---|
-| `count_total` | Every point of the board is counted exactly once: as a black or white stone, black or white territory, or neutral |
+| `count_total` | Every point of the board is counted exactly once: as a black or white stone, black or white territory, or neutral, whatever counts for nobody |
+| `score_count_total` | The same for the count in `score`, whatever the statuses, seki included |
 | `area_scores_cover_board` | Under area rules, Black's and White's scores plus the neutral points add up to the whole board plus komi and handicap compensation: nothing is counted twice or missed |
 | `komi_moves_white_only` | Komi changes White's score by exactly the komi and leaves Black's alone |
+
+### `GobanRef/Seki.lean`: seki in the count
+
+Marking a group seki changes the status of a set of points `g` that aren't dead to seki (`markSeki`).
+
+| Theorem | Guarantee |
+|---|---|
+| `seki_area_unchanged` | Under area rules, marking a group seki leaves both scores unchanged |
+| `seki_territory_never_raises` | Under territory rules, marking a group seki never raises either score |
+| `seki_changes_only_touching` | Under either rules, a point's count changes only if it's empty and its region touches the group |
+| `seki_stone_counted` | A seki stone is never among the dead points, so it is never a prisoner, and it counts as a living stone |
 
 ### `Test/Acceptance.lean`: worked examples
 
@@ -105,7 +121,8 @@ Seven examples, each checked by running the model. The scoring examples use `dec
 - one black stone in the middle of a 3 × 3 board:
   - under area rules, Black has 9 points and White only komi
   - under territory rules, Black has 8 points
-  - marking the region neutral leaves Black only the stone
+  - marking the stone seki under territory rules leaves nobody any points: its region counts for nobody, and it isn't a prisoner
+  - marking it seki under area rules changes nothing
   - marking the stone dead leaves an empty board, nobody's territory, and a prisoner for White
 
 ## Not yet proved
@@ -125,9 +142,12 @@ Seven examples, each checked by running the model. The scoring examples use `dec
 - two fixed sequences covering captures, suicide, illegal moves, ko and passes;
 - three seeded random games of 240 moves on each of 9×9, 13×13 and 19×19.
 
-It also runs `ScoreMain.lean` and compares the final count with `src/scoring.mjs`. It checks the half-point scores, both sides' territory, and the neutral points, under both rulesets:
-- a split board with invaders left alive, marked dead, and inside a region marked neutral;
-- three seeded games of 200 moves on each size, with random dead stones and neutral points. The random dead list includes repeats, which is how the comparison caught the model counting a repeated dead stone twice.
+It also runs `ScoreMain.lean` and compares the final count with the game core: the moves are played with `play` and `pass`, groups are marked with `markGroup`, and the count is the game's `score`. The Lean model gets the statuses of every stone of each marked group. It checks the half-point scores, both sides' territory, and the neutral points, under both rulesets:
+- a split board with invaders left alive, marked dead, and marked seki, and a seki wall;
+- seki with and without eyes, ko, jigo, two eyes, an empty board, and handicap;
+- three seeded games of 200 moves on each size, with ten random statuses each (dead, seki or alive, on random points; empty points are refused and skipped). Earlier, a random dead list with repeats caught the model counting a repeated dead stone twice; statuses by point make that impossible.
+
+It also runs `Test/Axioms.lean` and checks every theorem uses only the standard axioms.
 
 `Main.lean` reads one line of JSON on stdin, for example:
 
