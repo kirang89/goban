@@ -190,7 +190,7 @@ export function setComment(game: Game, text: string): Result;
 export function markGroup(game: Game, point: Point, status: GroupStatus): Result;
 /** While scoring: ends the game with the current count and records it in the SGF. */
 export function acceptScore(game: Game): Result;
-/** Takes back an accepted score or resignation, or leaves scoring to play on. */
+/** Takes back an accepted score or resignation, or leaves scoring to play on after both passes. */
 export function resumePlay(game: Game): Result;
 
 export function setMode(game: Game, mode: Mode): Result;

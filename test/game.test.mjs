@@ -150,21 +150,23 @@ test('two passes start scoring; moves wait until play resumes', () => {
   assert.deepEqual([scoring.score.black, scoring.score.white, scoring.score.result], [36, 33.5, 'B+2.5']);
   assert.equal(errorOf(play(scoring, at(0, 0))).code, 'scoring');
   assert.equal(errorOf(pass(scoring)).code, 'scoring');
-  // In review, resuming goes back before the second pass; playing on starts a variation.
   const resumed = must(resumePlay(scoring));
   assert.equal(resumed.phase, 'playing');
   const played = must(play(resumed, at(0, 0)));
   assert.equal(errorOf(resumePlay(played)).code, 'not-scoring');
 });
 
-test('in play mode, resuming keeps both passes and play goes on after them', () => {
-  const scoring = moves(split(newGame({ size: 9 })), [null, null]);
-  assert.equal(scoring.phase, 'scoring');
-  const resumed = must(resumePlay(scoring));
-  assert.deepEqual([resumed.phase, resumed.move.id, resumed.toPlay], ['playing', scoring.move.id, 'black']);
-  const played = must(play(resumed, at(0, 0)));
-  assert.equal(played.moveNumber, scoring.moveNumber + 1);
-  assert.equal(played.move.parentId, scoring.move.id);
+test('in either mode, resuming keeps both passes and play goes on after them', () => {
+  for (const mode of ['play', 'review']) {
+    const scoring = moves(split(newGame({ size: 9, mode })), [null, null]);
+    assert.equal(scoring.phase, 'scoring');
+    const resumed = must(resumePlay(scoring));
+    assert.deepEqual([resumed.phase, resumed.move.id, resumed.toPlay], ['playing', scoring.move.id, 'black'], mode);
+    const played = must(play(resumed, at(0, 0)));
+    assert.equal(played.moveNumber, scoring.moveNumber + 1, mode);
+    assert.equal(played.move.parentId, scoring.move.id, mode);
+    assert.match(saveSgf(played), /;B\[\];W\[\];B\[aa\]\)$/, mode);
+  }
 });
 
 test('markGroup sets a whole group’s status, and the count follows', () => {
@@ -314,10 +316,15 @@ test('scoring statuses stay with their move through navigation, resuming and pas
   assert.equal(errorOf(markGroup(back, at(2, 6), 'dead')).code, 'not-scoring');
   const returned = must(goToMove(back, end));
   assert.equal(returned.score.groups.find(g => g.status === 'dead').stones.length, 3);
+  // Resuming plays on after the passes; two more passes score a new move, where every group starts alive.
   const resumed = must(resumePlay(returned));
-  assert.equal(resumed.toPlay, 'white');
-  const passed = must(pass(resumed));
-  assert.deepEqual([passed.move.id, passed.score.result], [end, 'B+5.5']);
+  assert.deepEqual([resumed.move.id, resumed.toPlay], [end, 'black']);
+  const once = must(pass(resumed));
+  assert.equal(once.phase, 'playing', 'one pass after resuming started scoring again');
+  const again = must(pass(once));
+  assert.equal(again.phase, 'scoring');
+  assert.notEqual(again.move.id, end);
+  assert.ok(again.score.groups.every(g => g.status === 'alive'));
 });
 
 test('handicap: under Chinese rules White gets a point for each handicap stone', () => {

@@ -49,7 +49,7 @@ const LETTERS = 'abcdefghijklmnopqrs';
  * }} Inside
  *   `map`: each record node's engine node. `serial`: which new or opened game the engine belongs to,
  *   for move IDs. `statuses`: scoring statuses by node, by stone ("x,y"); a missing stone is alive.
- *   `resumed`: in play mode, moves where scoring was declined, so play goes on after the two passes.
+ *   `resumed`: moves where scoring was declined, so play goes on after the two passes.
  */
 
 /** @type {WeakMap<object, Inside>} */
@@ -179,6 +179,8 @@ function phaseOf(data) {
   if (data.resumed.has(data.cursor)) return 'playing';
   const parent = data.record.nodes[data.cursor].parentId;
   if (stateAt(data, data.cursor).lastMove?.kind !== 'pass' || parent === null) return 'playing';
+  // After play resumes, the passes before it don't count: scoring waits for two more.
+  if (data.resumed.has(parent)) return 'playing';
   return stateAt(data, parent).lastMove?.kind === 'pass' ? 'scoring' : 'playing';
 }
 
@@ -668,10 +670,8 @@ export function resumePlay(game) {
     return next(data, { record, ended: null });
   }
   if (phase !== 'scoring') return refuse('not-scoring');
-  // A live game plays on after the two passes. A review goes back before the second pass, so the
-  // next move there starts a variation.
-  if (data.mode === 'play') return next(data, { resumed: new Set(data.resumed).add(data.cursor) });
-  return next(data, { cursor: /** @type {number} */ (data.record.nodes[data.cursor].parentId) });
+  // Both passes stay in the record, and play goes on after them.
+  return next(data, { resumed: new Set(data.resumed).add(data.cursor) });
 }
 
 /** @param {Game} game @param {Mode} mode @returns {Result} */
