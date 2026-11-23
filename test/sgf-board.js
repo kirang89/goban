@@ -49,6 +49,12 @@ for (const name of ['capture.sgf', 'handicap.sgf', 'marked-variation.sgf']) {
   if (saved !== bytes.join(',') || savedName !== name) throw new Error(`${name} did not save byte for byte under its name`);
 }
 
+// A file with Windows line ends, spaces, and no final newline saves exactly too.
+const plain = await page.evaluate(() => Array.from(new TextEncoder().encode('(;FF[4]GM[1]SZ[9]\r\nC[Two  spaces ]\r\n;B[ee];W[cc])  ')));
+await open('plain.sgf', plain);
+const [savedPlain] = await save();
+if (savedPlain !== plain.join(',')) throw new Error('A file with no final newline did not save byte for byte');
+
 // A bad file is refused with a reason, and the open game stays.
 const nodes = await tree.getByRole('button').count();
 await open('broken.sgf', await page.evaluate(() => Array.from(new TextEncoder().encode('(;GM[1]SZ[9];B[zz'))));
