@@ -87,12 +87,6 @@ export async function createBoard(container, options = {}) {
   const listeners = new Set();
   /** @type {((action: Action) => Result|void)|null} The caller decides intents when set: a controlled board. */
   let handler = null;
-  /**
-   * The values an uncontrolled board has shown, newest last. Nothing reads them yet: undo is going
-   * back to an earlier value, kept here until a control needs it.
-   * @type {Game[]}
-   */
-  const shown = [game];
 
   // Layout: the board with move navigation and a status line under it. Review mode adds a sidebar
   // beside the board, or under it when the container is narrow.
@@ -437,10 +431,6 @@ export async function createBoard(container, options = {}) {
     const before = game;
     if (value === before) return;
     game = value;
-    if (!handler) {
-      shown.push(value);
-      if (shown.length > 200) shown.shift();
-    }
     // A refusal says why until the next change.
     message.textContent = '';
     if (value.size !== before.size) hover = focus = undefined;

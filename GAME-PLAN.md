@@ -67,7 +67,7 @@ Agents and code used `getState`, `act` (JSON actions shaped like the controls), 
 
 Undo and redo reverse record edits: added moves and passes, marks, labels, and comments. They don't step through game history. When undo removes the viewed node, the board shows its surviving parent. New game and Open SGF start a fresh history, and the history keeps 200 edits.
 
-Task 8 removed the Undo and Redo buttons and shortcuts. Task 9 settled undo: games are values, so undo is going back to an earlier value. The core has no undo; an uncontrolled board keeps the values it has shown, out of reach until a control needs them.
+Task 8 removed the Undo and Redo buttons and shortcuts. Task 9 settled undo: games are values, so undo is going back to an earlier value. The core has no undo, and the board keeps no history: a caller that wants undo keeps the earlier values itself.
 
 ## Task 7: Game end and scoring
 
