@@ -16,25 +16,27 @@
   font-size: 23px;
 }
 
-.gallery-caption { margin: 0 10px 10px; }
-.gallery-tabs { display: grid; gap: 4px; }
+.gallery-caption { margin: 0 10px 8px; font: 500 12px system-ui, sans-serif; letter-spacing: 0; text-transform: none; }
+.gallery-tabs { display: grid; gap: 2px; }
 
+/* The tabs follow Basecoat's sidebar menu: quiet rows, the current one filled. */
 .gallery-tabs button {
   min-width: 0;
-  min-height: 44px;
+  min-height: 36px;
   padding: 8px 10px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ink);
+  color: var(--muted);
   font: 500 14px system-ui, sans-serif;
   text-align: start;
   cursor: pointer;
+  transition: background-color .15s, color .15s;
 }
 
-.gallery-tabs button:hover { background: #e3e2d9; }
-.gallery-tabs button[aria-selected="true"] { background: var(--green); color: white; }
-.gallery-tabs button:focus-visible { outline: 2px solid #925e32; outline-offset: 1px; }
+.gallery-tabs button:hover { background: #e4e1d7; color: var(--ink); }
+.gallery-tabs button[aria-selected="true"] { background: #e4e1d7; color: var(--ink); }
+.gallery-tabs button:focus-visible { outline: none; box-shadow: 0 0 0 3px #26392f40; }
 
 .gallery-content,
 .gallery-content [role="tabpanel"] { min-height: 0; height: 100%; }
@@ -61,5 +63,5 @@
   .gallery-sidebar .logo { margin: 0 4px 8px; font-size: 20px; }
   .gallery-caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .gallery-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .gallery-tabs button { padding: 5px 2px; font-size: 12px; text-align: center; }
+  .gallery-tabs button { min-height: 40px; padding: 5px 2px; font-size: 13px; text-align: center; }
 }

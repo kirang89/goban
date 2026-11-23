@@ -9,12 +9,13 @@
     body { margin: 0; padding: 16px; background: #f6f4ef; color: #1e211d; font: 14px/1.45 system-ui, sans-serif; }
     main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 24px; max-width: 1400px; margin: 0 auto; align-items: start; }
     @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
-    .agent { display: grid; gap: 12px; padding: 14px; border: 1px solid #d6d2c6; border-radius: 10px; background: #fbfaf7; }
-    .agent h2 { margin: 0; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #6f7469; }
+    .agent { display: grid; gap: 12px; padding: 14px; border: 1px solid #ddd9ce; border-radius: 14px; background: #fdfcfa; box-shadow: 0 1px 2px #0000000d; }
+    .agent h2 { margin: 0; font: 500 14px/1 system-ui, sans-serif; color: #1e211d; }
     .agent p { margin: 0; color: #6f7469; font-size: 13px; }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-    button { height: 34px; padding: 0 12px; border: 1px solid #d6d2c6; border-radius: 8px; background: #fff; font: 500 13px system-ui, sans-serif; cursor: pointer; }
-    button:hover { background: #faf9f5; }
+    button { height: 36px; padding: 0 10px; border: 1px solid #ddd9ce; border-radius: 8px; background: #fff; box-shadow: 0 1px 2px #0000000d; color: inherit; font: 500 14px system-ui, sans-serif; cursor: pointer; }
+    button:focus-visible { outline: none; box-shadow: 0 0 0 3px #26392f40; }
+    button:hover { background: #efede6; }
     label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; }
     #log { margin: 0; max-height: 320px; overflow: auto; padding: 10px; border-radius: 8px; background: #1f231f; color: #dfe6d9; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
   </style>

@@ -1,16 +1,21 @@
-// Small builders for the board's built-in controls. They are native buttons, radios, checkboxes
-// and selects underneath, so keyboard and screen reader behaviour come from the browser.
+// Small builders for the board's built-in controls, in Basecoat's markup (basecoatui.com): .btn
+// with data-variant and data-size, a toggle group of radio buttons, .select, .input and a switch.
+// They are native buttons, radios, checkboxes and selects underneath, so keyboard and screen
+// reader behaviour come from the browser. The styles live in styles.mjs, scoped to .goban.
 
 let groups = 0;
 
 /**
  * @param {Document} doc @param {string} text
- * @param {{ variant?: 'primary'|'icon', label?: string, onClick?: () => void }} [options]
+ * @param {{ variant?: 'primary'|'outline'|'ghost', icon?: boolean, label?: string, onClick?: () => void }} [options]
  */
-export function button(doc, text, { variant, label, onClick } = {}) {
+export function button(doc, text, { variant = 'outline', icon = false, label, onClick } = {}) {
   const element = doc.createElement('button');
   element.type = 'button';
-  element.className = `goban-btn${variant ? ` goban-${variant}` : ''}`;
+  element.className = 'btn';
+  // Basecoat's primary button is the one without a variant.
+  if (variant !== 'primary') element.dataset.variant = variant;
+  if (icon) element.dataset.size = 'icon';
   element.textContent = text;
   if (label) element.setAttribute('aria-label', label);
   if (onClick) element.addEventListener('click', onClick);
@@ -20,13 +25,13 @@ export function button(doc, text, { variant, label, onClick } = {}) {
 /** @param {Document} doc @param {string} text */
 export function fieldLabel(doc, text) {
   const element = doc.createElement('span');
-  element.className = 'goban-label';
+  element.className = 'label';
   element.textContent = text;
   return element;
 }
 
 /**
- * A labelled segmented control: a radio group drawn as one pill.
+ * A labelled toggle group: radio buttons drawn as one row of joined buttons.
  * @param {Document} doc @param {string} label
  * @param {[value: string, text: string, name?: string][]} options `name` is the accessible name when `text` is a symbol
  * @param {string} value @param {(value: string) => void} onChange
@@ -38,22 +43,24 @@ export function segmented(doc, label, options, value, onChange) {
   const caption = fieldLabel(doc, label);
   caption.id = `${name}-label`;
   const group = doc.createElement('div');
-  group.className = 'goban-segmented';
+  group.className = 'button-group goban-toggle-group';
   group.setAttribute('role', 'radiogroup');
   group.setAttribute('aria-labelledby', caption.id);
   for (const [optionValue, text, accessibleName] of options) {
     const option = doc.createElement('label');
+    option.className = 'btn';
+    option.dataset.variant = 'outline';
     const input = doc.createElement('input');
     input.type = 'radio';
     input.name = name;
     input.value = optionValue;
     input.checked = optionValue === value;
-    if (accessibleName) input.setAttribute('aria-label', accessibleName);
+    if (accessibleName) {
+      input.setAttribute('aria-label', accessibleName);
+      option.title = accessibleName;
+    }
     input.addEventListener('change', () => { if (input.checked) onChange(optionValue); });
-    const span = doc.createElement('span');
-    span.textContent = text;
-    if (accessibleName) span.title = accessibleName;
-    option.append(input, span);
+    option.append(input, text);
     group.append(option);
   }
   field.append(caption, group);
@@ -67,16 +74,17 @@ export function segmented(doc, label, options, value, onChange) {
   };
 }
 
-/** A checkbox with role="switch". @param {Document} doc @param {string} label @param {boolean} checked @param {(checked: boolean) => void} onChange */
+/** A checkbox with role="switch", its label before it. @param {Document} doc @param {string} label @param {boolean} checked @param {(checked: boolean) => void} onChange */
 export function toggle(doc, label, checked, onChange) {
   const element = doc.createElement('label');
-  element.className = 'goban-switch';
+  element.className = 'label goban-switch';
   const input = doc.createElement('input');
   input.type = 'checkbox';
+  input.className = 'input';
   input.setAttribute('role', 'switch');
   input.checked = checked;
   input.addEventListener('change', () => onChange(input.checked));
-  element.append(input, label);
+  element.append(label, input);
   return { element, input };
 }
 
@@ -86,7 +94,7 @@ export function toggle(doc, label, checked, onChange) {
  */
 export function select(doc, label, options, value, onChange) {
   const element = doc.createElement('select');
-  element.className = 'goban-select';
+  element.className = 'select';
   element.setAttribute('aria-label', label);
   for (const [optionValue, text] of options) element.add(new Option(text, optionValue, false, optionValue === value));
   element.addEventListener('change', () => onChange(element.value));

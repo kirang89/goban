@@ -93,9 +93,9 @@ export async function createBoard(container, {
 
   const steps = doc.createElement('div');
   steps.className = 'goban-steps';
-  const previous = button(doc, '←', { variant: 'icon', label: 'Previous move', onClick: () => perform({ type: 'previous' }, 'user') });
+  const previous = button(doc, '←', { icon: true, label: 'Previous move', onClick: () => perform({ type: 'previous' }, 'user') });
   const position = doc.createElement('output');
-  const next = button(doc, '→', { variant: 'icon', label: 'Next move', onClick: () => perform({ type: 'next' }, 'user') });
+  const next = button(doc, '→', { icon: true, label: 'Next move', onClick: () => perform({ type: 'next' }, 'user') });
   steps.append(previous, position, next);
   main.append(group, steps);
 
@@ -126,13 +126,16 @@ export async function createBoard(container, {
   const redo = button(doc, 'Redo', { onClick: () => perform({ type: 'redo' }, 'user') });
   undo.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
   redo.setAttribute('aria-keyshortcuts', 'Control+Shift+Z Meta+Shift+Z Control+Y');
+  const history = doc.createElement('div');
+  history.className = 'button-group goban-history';
+  history.append(undo, redo);
   const actionRow = doc.createElement('div');
   actionRow.className = 'goban-row';
-  actionRow.append(pass, resign, undo, redo);
+  actionRow.append(pass, resign, history);
 
   // Scoring, after two passes: mark dead stones, then accept the count or play on.
   const scorePanel = doc.createElement('div');
-  scorePanel.className = 'goban-score';
+  scorePanel.className = 'alert goban-score';
   const scoreLine = doc.createElement('p');
   scoreLine.className = 'goban-score-line';
   const scoreHint = doc.createElement('p');
@@ -157,14 +160,23 @@ export async function createBoard(container, {
   newKomi.min = '-100';
   newKomi.max = '100';
   newKomi.value = '6.5';
-  newKomi.className = 'goban-number';
-  // Size, rules and a visibly labelled komi on one line, with the button under them.
-  const komiLabel = doc.createElement('label');
-  komiLabel.className = 'goban-inline-field';
-  komiLabel.append('Komi', newKomi);
+  newKomi.className = 'input';
+  // Size, rules and komi side by side, each with a visible label, and the button under them.
+  const fieldId = `goban-new-${Math.random().toString(36).slice(2)}`;
+  /** @param {string} text @param {HTMLSelectElement|HTMLInputElement} control @param {string} id */
+  const newGameField = (text, control, id) => {
+    const field = doc.createElement('div');
+    field.className = 'goban-field';
+    const caption = doc.createElement('label');
+    caption.className = 'label goban-caption';
+    caption.htmlFor = control.id = `${fieldId}-${id}`;
+    caption.textContent = text;
+    field.append(caption, control);
+    return field;
+  };
   const optionsRow = doc.createElement('div');
-  optionsRow.className = 'goban-row';
-  optionsRow.append(newSize, newRules, komiLabel);
+  optionsRow.className = 'goban-new-game';
+  optionsRow.append(newGameField('Size', newSize, 'size'), newGameField('Rules', newRules, 'rules'), newGameField('Komi', newKomi, 'komi'));
   const newGameRow = doc.createElement('div');
   newGameRow.className = 'goban-row';
   newGameRow.append(
@@ -199,11 +211,11 @@ export async function createBoard(container, {
   // Comment on the current move, saved when the field loses focus.
   const commentId = `goban-comment-${Math.random().toString(36).slice(2)}`;
   const commentLabel = doc.createElement('label');
-  commentLabel.className = 'goban-label';
+  commentLabel.className = 'label';
   commentLabel.htmlFor = commentId;
   commentLabel.textContent = 'Comment';
   const comment = doc.createElement('textarea');
-  comment.className = 'goban-comment';
+  comment.className = 'textarea goban-comment';
   comment.id = commentId;
   comment.rows = 3;
   comment.addEventListener('change', () => perform({ type: 'comment', text: comment.value }, 'user'), { signal: events.signal });
@@ -248,7 +260,10 @@ export async function createBoard(container, {
     if (on) placement ??= Object.assign(new Audio(new URL('./assets/stone-placement.wav', import.meta.url).href), { preload: 'auto' });
     else placement?.pause();
   });
-  section(rendererControl.field, viewControl.field, backgroundControl.field, coordinatesControl.element, fpsControl.element, soundControl.element);
+  const switches = doc.createElement('div');
+  switches.className = 'goban-switches';
+  switches.append(coordinatesControl.element, fpsControl.element, soundControl.element);
+  section(rendererControl.field, viewControl.field, backgroundControl.field, switches);
 
   layout.append(main, side);
   root.append(layout);
@@ -408,6 +423,7 @@ export async function createBoard(container, {
     const state = session.snapshot();
     current.renderer.setFrame(resolve(state), cursor());
     const toPlay = state.next === 'black' ? 'Black to play' : 'White to play';
+    turn.dataset.turn = state.phase === 'play' ? state.next : '';
     turn.textContent = state.phase === 'ended' ? `Game over: ${describe(state.score?.result ?? '')}`
       : state.phase === 'scoring' ? 'Scoring' : toPlay;
     scorePanel.hidden = state.phase === 'play';
