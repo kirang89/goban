@@ -135,6 +135,32 @@ function makeDocument(nodes, original, decoding) {
   return document;
 }
 
+/**
+ * Returns a document whose node `id` has these properties set (values already in SGF form) or,
+ * for `null`, removed. Its other properties are kept. Internal: the board uses it to record
+ * results, komi, rules and territory.
+ * @param {SgfDocument} document @param {number} id @param {Record<string, readonly string[] | null>} changes
+ * @returns {SgfDocument}
+ */
+export function withProperties(document, id, changes) {
+  const nodes = document.nodes;
+  const node = nodes[id];
+  if (!Number.isInteger(id) || !node) throw new RangeError(`Unknown SGF node: ${id}`);
+  const names = Object.keys(changes);
+  const properties = node.properties.filter(property => !names.includes(property.name));
+  for (const [name, values] of Object.entries(changes)) {
+    if (values?.length) properties.push({ name, values: values.map(value => value.replace(/[\\\]]/g, '\\$&')) });
+  }
+  const updated = [...nodes];
+  updated[id] = freezeNode(node.parentId, properties);
+  return makeDocument(updated);
+}
+
+/** The first value of a root property, unescaped, or undefined. @param {SgfDocument} document @param {string} name */
+export function rootValue(document, name) {
+  return propertyValue(document.nodes[0].properties, name);
+}
+
 const MARK_PROPERTIES = /** @type {const} */ ({ circle: 'CR', triangle: 'TR', square: 'SQ', cross: 'MA', selection: 'SL' });
 
 /**

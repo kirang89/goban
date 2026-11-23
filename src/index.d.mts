@@ -7,6 +7,8 @@ export type Background = 'dark' | 'light' | 'transparent';
 export type Style = 'classic' | 'realistic';
 /** Where the realistic style's camera sits. The classic style is always drawn from the top. */
 export type View = 'top' | 'seated';
+/** Japanese counts territory and prisoners; Chinese counts area (stones and territory). */
+export type Rules = 'japanese' | 'chinese';
 
 export interface Point {
   x: number;
@@ -75,6 +77,30 @@ export interface BoardState {
   };
   /** Every node in the record, in creation order. */
   readonly tree: readonly TreeNode[];
+  /** Scoring rules for this game. New games default to Japanese; opened files use their RU. */
+  readonly rules: Rules;
+  /** Points added to White's score. New games default to the rules' komi; opened files use their KM. */
+  readonly komi: number;
+  /**
+   * 'scoring' after two passes in a row, while dead stones are marked; 'ended' after the score is
+   * accepted or a player resigns. Moves are refused in both until play resumes.
+   */
+  readonly phase: 'play' | 'scoring' | 'ended';
+  /** The count while scoring and after the game ends; null during play. */
+  readonly score: Score | null;
+}
+
+export interface Score {
+  /** As SGF RE writes it: 'B+3.5', 'W+0.5', '0' for a draw, or 'B+R' / 'W+R' after resignation. */
+  readonly result: string;
+  /** Points for each side, komi included for White; null after resignation. */
+  readonly black: number | null;
+  readonly white: number | null;
+  readonly territory: { readonly black: readonly Point[]; readonly white: readonly Point[] };
+  /** Stones marked dead. */
+  readonly dead: readonly Point[];
+  /** Empty points counted for neither side: dame, and regions marked neutral. */
+  readonly neutral: readonly Point[];
 }
 
 /**
@@ -84,7 +110,7 @@ export interface BoardState {
 export type Action =
   | { type: 'play'; at: Point }
   | { type: 'pass' }
-  | { type: 'newGame'; size?: Size }
+  | { type: 'newGame'; size?: Size; rules?: Rules; /** Multiple of 0.5. Defaults to the rules' komi. */ komi?: number }
   | { type: 'previous' }
   | { type: 'next' }
   | { type: 'goTo'; node: NodeId }
@@ -93,13 +119,22 @@ export type Action =
   | { type: 'unmark'; at: Point }
   | { type: 'comment'; text: string }
   | { type: 'loadSgf'; text: string | Uint8Array }
+  /** The player to move resigns. */
+  | { type: 'resign' }
+  /** While scoring: a stone toggles its whole group dead; an empty point toggles its region neutral. */
+  | { type: 'toggleDead'; at: Point }
+  /** While scoring: ends the game with the current count and records it in the SGF. */
+  | { type: 'acceptScore' }
+  /** Takes back an accepted score or resignation, or leaves scoring to play on. */
+  | { type: 'resumePlay' }
   | { type: 'saveSgf' };
 
 /** Why an action was rejected. */
 export type ActionError =
   | 'occupied' | 'suicide' | 'ko' | 'out-of-bounds'
   | 'unknown-node' | 'invalid-size' | 'invalid-mark' | 'invalid-label' | 'invalid-comment'
-  | 'invalid-sgf' | 'unreplayable-sgf' | 'unknown-action';
+  | 'invalid-sgf' | 'unreplayable-sgf' | 'unknown-action'
+  | 'invalid-rules' | 'invalid-komi' | 'game-over' | 'scoring' | 'not-scoring';
 
 export type ActionResult =
   | { readonly ok: true; readonly state: BoardState; /** Present for saveSgf. */ readonly sgf?: string }

@@ -13,6 +13,11 @@ board.onChange(listener);  // follow every change, by a person or by act
 ```
 
 - **People** get legal play, moves and variations with a move tree, marks and labels, comments, undo and redo of edits, and SGF open/save, all as controls beside the board. They move under the board when the container is narrow.
+- **Game end and scoring.** Two passes in a row start a scoring phase.
+  - People click groups to mark them dead and empty areas to count them for neither side, which covers dame and Japanese seki eyes, since no program can tell those from territory without reading the position.
+  - **Accept score** records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF. **Resign** ends the game as `B+R` or `W+R`, and **Resume play** goes back.
+  - Rules are Japanese (territory and prisoners) or Chinese (area), with default komi 6.5 and 7.5, set by New game or read from a file's `RU` and `KM`.
+  - Agents use the same actions (`resign`, `toggleDead`, `acceptScore`, `resumePlay`, and `newGame` with `rules` and `komi`) and read `phase` and `score` from `getState()`.
 - **Undo and redo** belong to the board's controls (buttons, Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y). They reverse record edits, not navigation, keep the last 200 edits, and start afresh with New game or Open SGF. After undo the board shows the edited move, or its surviving parent if the move was removed. `act` refuses undo and redo, but `onChange` reports a person's undo and redo, so agents following the board stay in step.
 - **Code** sends actions shaped like the controls: `play`, `pass`, `newGame`, `previous`, `next`, `goTo`, `mark`, `label`, `unmark`, `comment`, `loadSgf`, and `saveSgf`.
   - Every action goes through the same function as the UI, so code can't reach a state a person couldn't, and the board's panels update either way.
@@ -56,5 +61,4 @@ The board keeps the record and the game in step:
 
 - **Position-only SGF export:** a setup diagram of the current position.
 - **Board-shaped options:** lines and arrows, dimmed points, and visibility masks (`LN`/`AR`/`DD`/`VW`).
-- **Scoring:** territory and final scores, once a ruleset, komi, and dead-stone input are defined.
 - **Engines:** engine requests and KataGo integration. Agents can use `getState`, `act`, and `onChange` meanwhile.

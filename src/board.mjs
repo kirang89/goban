@@ -21,6 +21,15 @@ const TOOLS = [
   ['cross', '×', 'Cross'], ['selection', '•', 'Dot'], ['label', 'A', 'Label'],
 ];
 
+/** A result in words: "B+3.5" reads "Black wins by 3.5". @param {string} result */
+function describe(result) {
+  if (result === '0') return 'Draw';
+  const match = /^([BW])\+(.+)$/.exec(result);
+  if (!match) return result;
+  const who = match[1] === 'B' ? 'Black' : 'White';
+  return match[2] === 'R' ? `${who} wins by resignation` : `${who} wins by ${match[2]}`;
+}
+
 /** What a rejected action means, for the board's message line. */
 const MESSAGES = /** @type {Record<string, string>} */ ({
   occupied: 'That point already has a stone.',
@@ -29,6 +38,9 @@ const MESSAGES = /** @type {Record<string, string>} */ ({
   'out-of-bounds': 'That point is off the board.',
   'invalid-sgf': 'That file isn’t a valid SGF record.',
   'unreplayable-sgf': 'That SGF record can’t be played through on this board.',
+  'game-over': 'The game is over. Resume play to continue it.',
+  scoring: 'Finish scoring first, or resume play.',
+  'invalid-komi': 'Komi needs to be a multiple of 0.5.',
 });
 
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
@@ -90,7 +102,7 @@ export async function createBoard(container, {
     return element;
   };
 
-  // Game: whose turn, captures, pass and new game.
+  // Game: whose turn or the result, captures, and the moves that aren't on the board.
   const turn = doc.createElement('p');
   turn.className = 'goban-status';
   const captures = doc.createElement('span');
@@ -98,23 +110,66 @@ export async function createBoard(container, {
   const message = doc.createElement('p');
   message.className = 'goban-message';
   message.setAttribute('role', 'status');
-  const newSize = select(doc, 'New game size', [['19', '19×19'], ['13', '13×13'], ['9', '9×9']], String(size), () => {});
-  const gameRow = doc.createElement('div');
-  gameRow.className = 'goban-row';
-  gameRow.append(
-    button(doc, 'Pass', { onClick: () => perform({ type: 'pass' }, 'user') }),
-    button(doc, 'New game', { variant: 'primary', onClick: () => perform({ type: 'newGame', size: /** @type {Size} */ (Number(newSize.value)) }, 'user') }),
-    newSize,
-  );
-  // Undo and redo reverse edits to the record (moves, marks, comments), not moving around it.
+  const pass = button(doc, 'Pass', { onClick: () => perform({ type: 'pass' }, 'user') });
+  const resign = button(doc, 'Resign', { onClick: () => perform({ type: 'resign' }, 'user') });
+  // Undo and redo reverse edits to the record (moves, marks, comments, scoring), not moving around it.
   const undo = button(doc, 'Undo', { onClick: () => perform({ type: 'undo' }, 'user') });
   const redo = button(doc, 'Redo', { onClick: () => perform({ type: 'redo' }, 'user') });
   undo.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z');
   redo.setAttribute('aria-keyshortcuts', 'Control+Shift+Z Meta+Shift+Z Control+Y');
-  const historyRow = doc.createElement('div');
-  historyRow.className = 'goban-row';
-  historyRow.append(undo, redo);
-  section(turn, captures, gameRow, historyRow, message);
+  const actionRow = doc.createElement('div');
+  actionRow.className = 'goban-row';
+  actionRow.append(pass, resign, undo, redo);
+
+  // Scoring, after two passes: mark dead stones, then accept the count or play on.
+  const scorePanel = doc.createElement('div');
+  scorePanel.className = 'goban-score';
+  const scoreLine = doc.createElement('p');
+  scoreLine.className = 'goban-score-line';
+  const scoreHint = doc.createElement('p');
+  scoreHint.className = 'goban-hint';
+  scoreHint.textContent = 'Click a group to mark it dead, or an empty area to count it for neither side.';
+  const accept = button(doc, 'Accept score', { variant: 'primary', onClick: () => perform({ type: 'acceptScore' }, 'user') });
+  const resume = button(doc, 'Resume play', { onClick: () => perform({ type: 'resumePlay' }, 'user') });
+  const scoreRow = doc.createElement('div');
+  scoreRow.className = 'goban-row';
+  scoreRow.append(accept, resume);
+  scorePanel.append(scoreLine, scoreHint, scoreRow);
+  section(turn, captures, actionRow, scorePanel, message);
+
+  // New game: size, rules, and komi, which follows the rules unless changed.
+  const newSize = select(doc, 'New game size', [['19', '19×19'], ['13', '13×13'], ['9', '9×9']], String(size), () => {});
+  const newRules = select(doc, 'Rules', [['japanese', 'Japanese'], ['chinese', 'Chinese']], 'japanese', value => {
+    newKomi.value = value === 'chinese' ? '7.5' : '6.5';
+  });
+  const newKomi = doc.createElement('input');
+  newKomi.type = 'number';
+  newKomi.step = '0.5';
+  newKomi.min = '-100';
+  newKomi.max = '100';
+  newKomi.value = '6.5';
+  newKomi.className = 'goban-number';
+  // Size, rules and a visibly labelled komi on one line, with the button under them.
+  const komiLabel = doc.createElement('label');
+  komiLabel.className = 'goban-inline-field';
+  komiLabel.append('Komi', newKomi);
+  const optionsRow = doc.createElement('div');
+  optionsRow.className = 'goban-row';
+  optionsRow.append(newSize, newRules, komiLabel);
+  const newGameRow = doc.createElement('div');
+  newGameRow.className = 'goban-row';
+  newGameRow.append(
+    button(doc, 'New game', {
+      variant: 'primary',
+      onClick: () => perform({
+        type: 'newGame',
+        size: /** @type {Size} */ (Number(newSize.value)),
+        rules: /** @type {'japanese'|'chinese'} */ (newRules.value),
+        komi: Number(newKomi.value),
+      }, 'user'),
+    }),
+  );
+  section(fieldLabel(doc, 'New game'), optionsRow, newGameRow);
 
   // Tools: play stones, or place and remove marks and labels.
   let tool = 'play';
@@ -289,7 +344,8 @@ export async function createBoard(container, {
   function cursor() {
     const point = hover ?? focus;
     // Only the play tool previews a stone; mark tools leave the board as it is.
-    const color = tool === 'play' ? session.snapshot().next : undefined;
+    const state = session.snapshot();
+    const color = tool === 'play' && state.phase === 'play' ? state.next : undefined;
     return {
       previewStone: point && color && !stoneAt(point) ? { ...point, color } : undefined,
       focus,
@@ -308,6 +364,7 @@ export async function createBoard(container, {
       stones,
       marks: state.node.marks,
       lastMove: covered ? undefined : last,
+      territory: state.score && state.score.black !== null ? state.score.territory : undefined,
       background: current.background === 'transparent'
         ? (pageIsDark(surface) ? 'transparent-on-dark' : 'transparent-on-light')
         : current.background,
@@ -331,7 +388,18 @@ export async function createBoard(container, {
   function draw() {
     const state = session.snapshot();
     current.renderer.setFrame(resolve(state), cursor());
-    turn.textContent = state.next === 'black' ? 'Black to play' : 'White to play';
+    const toPlay = state.next === 'black' ? 'Black to play' : 'White to play';
+    turn.textContent = state.phase === 'ended' ? `Game over: ${describe(state.score?.result ?? '')}`
+      : state.phase === 'scoring' ? 'Scoring' : toPlay;
+    scorePanel.hidden = state.phase === 'play';
+    if (state.score) {
+      const { black, white, result } = state.score;
+      scoreLine.textContent = black === null ? describe(result)
+        : `Black ${black} · White ${white} (komi ${state.komi}, ${state.rules === 'chinese' ? 'area' : 'territory'}) · ${describe(result)}`;
+    }
+    scoreHint.hidden = accept.hidden = state.phase !== 'scoring';
+    pass.disabled = resign.disabled = state.phase !== 'play';
+    if (state.phase === 'ended') resign.disabled = true;
     captures.textContent = `Captures: Black ${state.captures.black} · White ${state.captures.white}`;
     const node = session.game.getNode();
     position.textContent = nodeLabel(node);
@@ -389,8 +457,10 @@ export async function createBoard(container, {
     return result;
   }
 
-  /** What a click or Enter does at a point, depending on the tool. @param {Point} at */
+  /** What a click or Enter does at a point: scoring marks while scoring, otherwise the tool's job. @param {Point} at */
   function choose(at) {
+    const phase = session.snapshot().phase;
+    if (phase === 'scoring') return perform({ type: 'toggleDead', at }, 'user');
     if (tool === 'play') return perform({ type: 'play', at }, 'user');
     const marks = session.snapshot().node.marks;
     const existing = marks.find(mark => mark.at.x === at.x && mark.at.y === at.y);

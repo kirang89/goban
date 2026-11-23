@@ -1,46 +1,73 @@
 import { IllegalMoveError } from './game.mjs';
-import { parseSgf, replaySgf, SgfError, SgfReplayError, withMarks } from './sgf.mjs';
+import { parseSgf, replaySgf, rootValue, SgfError, SgfReplayError, withMarks, withProperties } from './sgf.mjs';
+import { DEFAULT_KOMI, groupAt, regionAt, score } from './scoring.mjs';
 
-/** @import { Action, ActionResult, BoardState, Mark, Point, Size } from './index.mjs' */
+/** @import { Action, ActionResult, BoardState, Color, Mark, Point, Size } from './index.mjs' */
 /** @typedef {import('./index.mjs').ActionError} ActionErrorCode */
 /** @typedef {{ type: 'undo' } | { type: 'redo' }} UndoAction Only from the board's own controls. */
+/** @typedef {import('./scoring.mjs').Rules} Rules */
 /** @import { Game, GameNode } from './game.mjs' */
 /** @import { SgfDocument } from './sgf.mjs' */
 
 const SIZES = [9, 13, 19];
 const HISTORY = 200;
 const KINDS = ['circle', 'triangle', 'square', 'cross', 'selection'];
+const RULES = /** @type {const} */ (['japanese', 'chinese']);
+const LETTERS = 'abcdefghijklmnopqrs';
 
-/** @param {Size} size */
-const emptyRecord = size => parseSgf(`(;FF[4]GM[1]CA[UTF-8]SZ[${size}])`);
+/** @param {Size} size @param {Rules} rules @param {number} komi */
+const emptyRecord = (size, rules, komi) =>
+  parseSgf(`(;FF[4]GM[1]CA[UTF-8]SZ[${size}]KM[${komi}]RU[${rules === 'chinese' ? 'Chinese' : 'Japanese'}])`);
+
+/** Rules named by an SGF RU value: Chinese, AGA and New Zealand count area; the rest count territory. @param {string|undefined} value @returns {Rules} */
+const rulesFrom = value => /chinese|aga|nz|new zealand|area/i.test(value ?? '') ? 'chinese' : 'japanese';
+
+/** @param {unknown} komi */
+const validKomi = komi => typeof komi === 'number' && Number.isFinite(komi) && Math.abs(komi) <= 100 && Number.isInteger(komi * 2);
 
 /**
- * The board's game: one SGF document as the record, replayed into a game for the rules. Every
- * change, from the built-in controls or from board.act, goes through `apply`, so people and
- * code can reach exactly the same states.
+ * Scoring marks for one move after two passes: stones marked dead and empty points marked neutral.
+ * @typedef {{ dead: readonly string[], neutral: readonly string[] }} Marking
+ * @typedef {{ text: string, node: number, resigned: boolean }} Result
+ */
+
+/**
+ * The board's game: one SGF document as the record, replayed into a game for the rules, plus the
+ * rules and komi, scoring marks, and the result. Every change, from the built-in controls or from
+ * board.act, goes through `apply`, so people and code can reach exactly the same states.
  * @param {Size} size
  */
 export function createSession(size) {
+  /** @type {Rules} */
+  let rules = 'japanese';
+  /** @type {number} */
+  let komi = DEFAULT_KOMI.japanese;
   /** @type {SgfDocument} */
-  let record = emptyRecord(size);
+  let record = emptyRecord(size, rules, komi);
   /** @type {Game} */
   let game = replaySgf(record);
+  /** @type {ReadonlyMap<number, Marking>} Scoring marks by node. */
+  let marking = new Map();
+  /** @type {Result|null} Set when the game ends: accepted score or resignation. */
+  let ended = null;
   /** Bumped when the tree's shape or labels change, so views know to redraw it. */
   let treeVersion = 0;
   /**
-   * Undo and redo of record edits (moves that add nodes, marks, comments). Each entry holds the
-   * record to restore, the node the edit touched, and the node shown before it. Navigation
-   * isn't an edit. A new game or an opened file starts a fresh history.
-   * @typedef {{ record: SgfDocument, at: number, from: number }} Edit
+   * Undo and redo of edits: moves that add nodes, marks, comments, scoring marks, accepting a
+   * score, resigning and resuming. Each entry holds the state to restore, the node the edit
+   * touched, and the node shown before it. Navigation isn't an edit. A new game or an opened
+   * file starts a fresh history.
+   * @typedef {{ record: SgfDocument, marking: ReadonlyMap<number, Marking>, ended: Result|null, at: number, from: number }} Edit
    */
   /** @type {Edit[]} */
   let undoStack = [];
   /** @type {Edit[]} */
   let redoStack = [];
 
-  /** Remembers the record before an edit to node `at`. @param {SgfDocument} before @param {number} at @param {number} from */
+  const saved = () => ({ record, marking, ended });
+  /** Remembers the state before an edit to node `at`. @param {ReturnType<typeof saved>} before @param {number} at @param {number} from */
   function remember(before, at, from) {
-    undoStack.push({ record: before, at, from });
+    undoStack.push({ ...before, at, from });
     if (undoStack.length > HISTORY) undoStack.shift();
     redoStack = [];
   }
@@ -51,6 +78,37 @@ export function createSession(size) {
   /** @returns {BoardState} */
   function snapshot() {
     return cached ??= build();
+  }
+
+  /** Play, scoring (two passes in a row at this move), or ended. */
+  function phase() {
+    if (ended) return 'ended';
+    const node = game.getNode();
+    const last = node.state.lastMove;
+    if (last?.kind !== 'pass' || node.parentId === null) return 'play';
+    return game.getNode(node.parentId).state.lastMove?.kind === 'pass' ? 'scoring' : 'play';
+  }
+
+  /** The count at a scored move. @param {number} id */
+  function countAt(id) {
+    const state = game.getNode(id).state;
+    const marks = marking.get(id) ?? { dead: [], neutral: [] };
+    return score(state, { rules, komi, dead: new Set(marks.dead), neutral: new Set(marks.neutral) });
+  }
+
+  /** @returns {BoardState['score']} */
+  function currentScore() {
+    const current = phase();
+    if (current === 'play') return null;
+    if (ended?.resigned) {
+      return Object.freeze({ result: ended.text, black: null, white: null, territory: Object.freeze({ black: [], white: [] }), dead: [], neutral: [] });
+    }
+    const counted = countAt(ended ? ended.node : game.getNode().id);
+    return Object.freeze({
+      result: counted.result, black: counted.black, white: counted.white,
+      territory: Object.freeze({ black: counted.territory.black, white: counted.territory.white }),
+      dead: counted.dead, neutral: counted.neutral,
+    });
   }
 
   /** @returns {BoardState} */
@@ -66,6 +124,10 @@ export function createSession(size) {
       ...node.state,
       node: Object.freeze({ id: node.id, parentId: node.parentId, children: node.children, marks: node.marks, comment: node.comment }),
       tree: Object.freeze(tree),
+      rules,
+      komi,
+      phase: phase(),
+      score: currentScore(),
     });
   }
 
@@ -79,10 +141,28 @@ export function createSession(size) {
     treeVersion++;
   }
 
+  /** A fresh game or file: rules and komi from the record, no scoring marks, no result, no history. */
+  function reset() {
+    rules = rulesFrom(rootValue(record, 'RU'));
+    const km = Number.parseFloat(rootValue(record, 'KM') ?? '');
+    komi = Number.isFinite(km) ? km : DEFAULT_KOMI[rules];
+    marking = new Map();
+    ended = null;
+    undoStack = [];
+    redoStack = [];
+  }
+
   /** @param {Point} at */
   function checkPoint(at) {
     const n = game.getState().size;
     if (!at || ![at.x, at.y].every(v => Number.isInteger(v) && v >= 0 && v < n)) throw new ActionError('out-of-bounds');
+  }
+
+  /** Moves and passes are refused once the game is over, and while it is being scored. */
+  function checkPlaying() {
+    const current = phase();
+    if (current === 'ended') throw new ActionError('game-over');
+    if (current === 'scoring') throw new ActionError('scoring');
   }
 
   /** Marks on the current node with whatever sat on `at` taken off. @param {Point} at */
@@ -93,17 +173,22 @@ export function createSession(size) {
   /** @param {readonly Mark[]} marks */
   function setMarks(marks) {
     const id = game.getNode().id;
-    const before = record;
+    const before = saved();
     replace(withMarks(record, id, marks), id);
     remember(before, id, id);
   }
 
-  /** Moves one edit from one stack to the other, restoring its record. @param {Edit[]} from @param {Edit[]} to */
+  /** @param {readonly Point[]} points */
+  const sgfPoints = points => points.map(({ x, y }) => LETTERS[x] + LETTERS[y]);
+
+  /** Moves one edit from one stack to the other, restoring its state. @param {Edit[]} from @param {Edit[]} to */
   function swap(from, to) {
     const edit = from.pop();
     if (!edit) throw new ActionError('unknown-action');
-    to.push({ record, at: edit.at, from: edit.from });
+    to.push({ ...saved(), at: edit.at, from: edit.from });
     replace(edit.record, 0);
+    marking = edit.marking;
+    ended = edit.ended;
     // Show the edited move. Undoing a new move removes it, so show where it was played from,
     // which always exists.
     game.goTo(edit.at < record.nodes.length ? edit.at : edit.from);
@@ -136,23 +221,29 @@ export function createSession(size) {
     switch (action?.type) {
       case 'play': {
         checkPoint(action.at);
+        checkPlaying();
         const parent = game.getNode();
         game.play({ x: action.at.x, y: action.at.y });
         syncNewNode(parent);
         return;
       }
       case 'pass': {
+        checkPlaying();
         const parent = game.getNode();
         game.pass();
         syncNewNode(parent);
         return;
       }
       case 'newGame': {
-        const next = action.size ?? game.getState().size;
-        if (!SIZES.includes(next)) throw new ActionError('invalid-size');
-        replace(emptyRecord(/** @type {Size} */ (next)), 0);
-        undoStack = [];
-        redoStack = [];
+        const nextSize = action.size ?? game.getState().size;
+        if (!SIZES.includes(nextSize)) throw new ActionError('invalid-size');
+        const nextRules = action.rules ?? rules;
+        if (!RULES.includes(nextRules)) throw new ActionError('invalid-rules');
+        // Changing the rules without a komi takes that ruleset's default.
+        const nextKomi = action.komi ?? (action.rules && action.rules !== rules ? DEFAULT_KOMI[nextRules] : komi);
+        if (!validKomi(nextKomi)) throw new ActionError('invalid-komi');
+        replace(emptyRecord(/** @type {Size} */ (nextSize), nextRules, nextKomi), 0);
+        reset();
         return;
       }
       case 'previous': game.previous(); return;
@@ -182,18 +273,89 @@ export function createSession(size) {
       case 'comment': {
         if (typeof action.text !== 'string') throw new ActionError('invalid-comment');
         const id = game.getNode().id;
-        const before = record;
+        const before = saved();
         const next = record.withComment(id, action.text);
-        if (next === before) return; // unchanged: not an edit
+        if (next === record) return; // unchanged: not an edit
         replace(next, id);
         remember(before, id, id);
         return;
       }
+      case 'resign': {
+        if (phase() === 'ended') throw new ActionError('game-over');
+        const id = game.getNode().id;
+        const before = saved();
+        // The player to move resigns.
+        const winner = /** @type {Color} */ (game.getState().next === 'black' ? 'white' : 'black');
+        const text = `${winner === 'black' ? 'B' : 'W'}+R`;
+        replace(withProperties(record, 0, { RE: [text] }), id);
+        ended = { text, node: id, resigned: true };
+        remember(before, id, id);
+        return;
+      }
+      case 'toggleDead': {
+        checkPoint(action.at);
+        if (phase() !== 'scoring') throw new ActionError('not-scoring');
+        const id = game.getNode().id;
+        const state = game.getState();
+        const marks = marking.get(id) ?? { dead: [], neutral: [] };
+        const dead = new Set(marks.dead), neutral = new Set(marks.neutral);
+        const group = groupAt(state.size, state.stones, action.at);
+        if (group.length) {
+          // A stone toggles its whole group.
+          const on = !dead.has(group[0]);
+          for (const point of group) on ? dead.add(point) : dead.delete(point);
+        } else {
+          // An empty point toggles its whole region between counted and neutral.
+          const region = regionAt(state.size, state.stones, dead, action.at);
+          const on = !region.some(point => neutral.has(point));
+          for (const point of region) on ? neutral.add(point) : neutral.delete(point);
+        }
+        const before = saved();
+        const next = new Map(marking);
+        next.set(id, Object.freeze({ dead: Object.freeze([...dead]), neutral: Object.freeze([...neutral]) }));
+        marking = next;
+        remember(before, id, id);
+        return;
+      }
+      case 'acceptScore': {
+        if (phase() !== 'scoring') throw new ActionError('not-scoring');
+        const id = game.getNode().id;
+        const counted = countAt(id);
+        const before = saved();
+        let next = withProperties(record, 0, {
+          RE: [counted.result], KM: [String(komi)], RU: [rules === 'chinese' ? 'Chinese' : 'Japanese'],
+        });
+        next = withProperties(next, id, { TB: sgfPoints(counted.territory.black), TW: sgfPoints(counted.territory.white) });
+        replace(next, id);
+        ended = { text: counted.result, node: id, resigned: false };
+        remember(before, id, id);
+        return;
+      }
+      case 'resumePlay': {
+        const current = phase();
+        const id = game.getNode().id;
+        if (current === 'ended' && ended) {
+          // Take the result back; a scored game returns to scoring, a resignation to play.
+          const before = saved();
+          let next = withProperties(record, 0, { RE: null });
+          if (!ended.resigned) next = withProperties(next, ended.node, { TB: null, TW: null });
+          const at = ended.node;
+          replace(next, at);
+          ended = null;
+          remember(before, at, id);
+          return;
+        }
+        if (current === 'scoring') {
+          // Go back to before the second pass, so the next player can play on.
+          game.goTo(/** @type {number} */ (game.getNode().parentId));
+          return;
+        }
+        throw new ActionError('not-scoring');
+      }
       case 'loadSgf': {
         if (typeof action.text !== 'string' && !(action.text instanceof Uint8Array)) throw new ActionError('invalid-sgf');
         replace(parseSgf(action.text), 0);
-        undoStack = [];
-        redoStack = [];
+        reset();
         return;
       }
       // Undo and redo come from the board's own controls only; board.act refuses them.
@@ -215,7 +377,7 @@ export function createSession(size) {
     if (node.id < record.nodes.length) return; // an existing continuation
     const move = node.state.lastMove;
     if (!move) return;
-    const before = record;
+    const before = saved();
     record = record.withMove(parent.id, move);
     treeVersion++;
     remember(before, node.id, parent.id);

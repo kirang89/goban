@@ -1,12 +1,12 @@
 # Lean reference rules
 
-This folder holds a reference model of Goban's Go rules, written in Lean, with checked proofs about it. Lean is a development tool here, not a browser dependency.
+This folder holds a reference model of Goban's Go rules and of how a finished game is counted, written in Lean, with checked proofs about them. Lean is a development tool here, not a browser dependency.
 
 The checks work at three levels:
 
 1. **Specification:** the rules stated as plain definitions (`GobanRef/Spec.lean`).
 2. **Reference model:** an executable version of the rules (`GobanRef.lean`). Proofs in `GobanRef.lean` and `GobanRef/Group.lean` connect the model to the specification.
-3. **JavaScript:** `src/game.mjs`. Node tests compare it with the reference model after every action (`test/reference.test.mjs`).
+3. **JavaScript:** `src/game.mjs` and `src/scoring.mjs`. Node tests compare them with the reference model after every action, and on the final count (`test/reference.test.mjs`).
 
 Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so the proofs do not show that the JavaScript is correct. They show that the model it is compared against is.
 
@@ -17,8 +17,10 @@ Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so 
 | `GobanRef.lean` | The reference model and its basic theorems | That moves are applied consistently (see below) |
 | `GobanRef/Spec.lean` | Declarative definitions of the rules | Nothing by itself; it is what the proofs compare against |
 | `GobanRef/Group.lean` | Proofs that the model's group search matches the specification | Group search, liberty test, and the rules for accepted moves |
-| `Test/Acceptance.lean` | Small worked examples, checked by evaluation | A pass, an out-of-bounds move, and a capture give the expected results |
+| `GobanRef/Score.lean` | The reference for counting a finished game, with its theorems | Every point is counted once, area scores cover the board, and komi only moves White's score |
+| `Test/Acceptance.lean` | Small worked examples, checked by evaluation | A pass, an out-of-bounds move, a capture, and four scored positions give the expected results |
 | `Main.lean` | Command-line entry point used by the Node comparison tests | Nothing; it runs the model on JSON input |
+| `ScoreMain.lean` | Command-line entry point for scoring comparisons | Nothing; it replays moves and scores the final position |
 | `lakefile.toml`, `lean-toolchain` | Build settings and the pinned Lean version (4.19.0) | Warnings are errors, so an unfinished proof (`sorry`) fails the build |
 
 ### `GobanRef.lean`: the reference model
@@ -77,13 +79,34 @@ When these proofs were added, four bugs were planted in the model, one at a time
 
 The theorems in `GobanRef.lean` still built with each bug; the proofs in `Group.lean` failed for all four.
 
+### `GobanRef/Score.lean`: counting a finished game
+
+The reference for `src/scoring.mjs`:
+- **Dead stones:** they come off the board first.
+- **Empty points:** each belongs to the empty region around it. That region is one side's territory when it borders only that side's stones and isn't marked neutral; otherwise it's neutral.
+- **Territory rules:** count territory, plus captures, plus dead stones taken off.
+- **Area rules:** count living stones plus territory.
+
+White adds komi under both rulesets. Scores are in half points, so komi such as 6.5 stays exact. Dead stones are a set: a point listed twice is one prisoner.
+
+| Theorem | Guarantee |
+|---|---|
+| `count_total` | Every point of the board is counted exactly once: as a black or white stone, black or white territory, or neutral |
+| `area_scores_cover_board` | Under area rules, Black's and White's scores plus the neutral points add up to the whole board plus komi: nothing is counted twice or missed |
+| `komi_moves_white_only` | Komi changes White's score by exactly the komi and leaves Black's alone |
+
 ### `Test/Acceptance.lean`: worked examples
 
-Three examples, each checked by running the model:
+Seven examples, each checked by running the model. The scoring examples use `decide`, so the kernel checks them:
 
 - a pass on an empty board;
 - a move off the board, which is rejected and leaves the board unchanged;
-- a capture on a 3 × 3 board, which gives Black one capture.
+- a capture on a 3 × 3 board, which gives Black one capture;
+- one black stone in the middle of a 3 × 3 board:
+  - under area rules, Black has 9 points and White only komi
+  - under territory rules, Black has 8 points
+  - marking the region neutral leaves Black only the stone
+  - marking the stone dead leaves an empty board, nobody's territory, and a prisoner for White
 
 ## Not yet proved
 
@@ -92,6 +115,7 @@ Three examples, each checked by running the model:
 - Stones and capture counts balance: stones after a move are stones before, plus one, minus those captured.
 - Ko and suicide match an independent definition, not just the model's own checks.
 - Board sizes are limited to what the JavaScript accepts. The model accepts any size, including 0.
+- The empty-region search in `GobanRef/Score.lean` matches a declarative definition of regions, as `mem_group_iff` does for stones. Its step limit is the same as `group`'s, and the comparison tests exercise it, but it isn't proved.
 - SGF features the JavaScript supports: setup stones (`AB`, `AW`, `AE`), moves with an explicit colour, setting the player to move (`PL`), and branching game trees.
 
 ## Comparison with the JavaScript
@@ -100,6 +124,10 @@ Three examples, each checked by running the model:
 
 - two fixed sequences covering captures, suicide, illegal moves, ko and passes;
 - three seeded random games of 240 moves on each of 9×9, 13×13 and 19×19.
+
+It also runs `ScoreMain.lean` and compares the final count with `src/scoring.mjs`. It checks the half-point scores, both sides' territory, and the neutral points, under both rulesets:
+- a split board with invaders left alive, marked dead, and inside a region marked neutral;
+- three seeded games of 200 moves on each size, with random dead stones and neutral points. The random dead list includes repeats, which is how the comparison caught the model counting a repeated dead stone twice.
 
 `Main.lean` reads one line of JSON on stdin, for example:
 

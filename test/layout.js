@@ -2,10 +2,11 @@
 // navigation always under the board, and nothing wider than the page. Each width is an iframe,
 // so the check doesn't depend on the test browser's window size.
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
-const result = await page.evaluate(async () => {
-  const widths = [[1440, true], [1024, true], [760, false], [390, false]];
-  const failures = [];
-  for (const [width, beside] of widths) {
+// One width per evaluation, so no single step runs long.
+const failures = [];
+for (const [width, beside] of [[1440, true], [1024, true], [760, false], [390, false]]) {
+  failures.push(...await page.evaluate(async ([width, beside]) => {
+    const failures = [];
     const frame = document.createElement('iframe');
     frame.style.cssText = `width:${width}px;height:1200px;border:0;display:block`;
     frame.src = '../examples/board.html';
@@ -25,8 +26,9 @@ const result = await page.evaluate(async () => {
     if (steps.top < board.bottom - 1) failures.push(`${width}px: navigation is not under the board`);
     if (canvas.width > board.width + 1) failures.push(`${width}px: the board is wider than its place`);
     frame.remove();
-  }
-  return failures.length ? failures.join('; ') : 'ok';
-});
+    return failures;
+  }, [width, beside]));
+}
+const result = failures.length ? failures.join('; ') : 'ok';
 if (result !== 'ok') throw new Error(result);
 return 'Layout fits at 1440, 1024, 760 and 390 px, with controls beside or under the board as space allows';

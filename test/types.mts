@@ -30,6 +30,21 @@ for (const action of actions) {
     const reason: string = result.error;
   }
 }
+// Game end and scoring.
+board.act({ type: 'newGame', size: 9, rules: 'chinese', komi: 7.5 });
+board.act({ type: 'resign' });
+board.act({ type: 'toggleDead', at: { x: 0, y: 0 } });
+board.act({ type: 'acceptScore' });
+board.act({ type: 'resumePlay' });
+const phase: 'play' | 'scoring' | 'ended' = snapshot.phase;
+const rules: 'japanese' | 'chinese' = snapshot.rules;
+const komi: number = snapshot.komi;
+const blackPoints: number | null | undefined = snapshot.score?.black;
+const result: string | undefined = snapshot.score?.result;
+// @ts-expect-error Rules are a closed set.
+board.act({ type: 'newGame', rules: 'ing' });
+// @ts-expect-error toggleDead needs a point.
+board.act({ type: 'toggleDead' });
 // @ts-expect-error Labels need text.
 board.act({ type: 'label', at: { x: 0, y: 0 } });
 // @ts-expect-error Marks are a closed set.

@@ -31,6 +31,18 @@ const css = `
 .goban-status { margin: 0; font-weight: 600; font-size: 15px; }
 .goban-captures { color: var(--goban-muted); font-size: 13px; }
 .goban-message { margin: 0; min-height: 1.2em; color: #8b4b31; font-size: 13px; }
+.goban-score { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--goban-radius); background: #eeece4; }
+.goban-score[hidden] { display: none; }
+.goban-score-line { margin: 0; font-weight: 600; font-size: 13px; }
+.goban-hint { margin: 0; color: var(--goban-muted); font-size: 12px; }
+.goban-hint[hidden], .goban-btn[hidden] { display: none; }
+.goban-number {
+  width: 72px; height: var(--goban-height); padding: 0 8px; border: 1px solid var(--goban-line); border-radius: var(--goban-radius);
+  background: var(--goban-field); color: var(--goban-ink); font: 500 13px system-ui, sans-serif;
+}
+.goban-inline-field { display: inline-flex; align-items: center; gap: 6px; color: var(--goban-muted); font-size: 13px; }
+.goban-inline-field .goban-number { width: 64px; }
+.goban-number:focus-visible { outline: 2px solid var(--goban-focus); outline-offset: 2px; }
 .goban-message:empty { display: none; }
 .goban-steps { display: flex; align-items: center; gap: 10px; }
 .goban-steps output { flex: 1; text-align: center; font: 500 12px ui-monospace, monospace; color: var(--goban-muted); }

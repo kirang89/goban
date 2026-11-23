@@ -198,6 +198,7 @@ export async function createClassicRenderer(container, { coordinates }) {
     if (previewStone) drawStone(ctx, size, previewStone, previewStone.color, 0.5);
     if (lastMove) drawMark(ctx, frame, { at: lastMove, kind: 'circle' }, classicLayout);
     for (const mark of marks) drawMark(ctx, frame, mark, classicLayout);
+    drawTerritory(ctx, frame, classicLayout);
     if (focus) {
       const [x, y] = project(size, focus);
       const radius = spacing(size) * 0.43;
@@ -341,6 +342,26 @@ function drawGrid(ctx, size, palette) {
     ctx.fillText(String(size - i), width - margin / 2, y);
   }
   ctx.restore();
+}
+
+/**
+ * Territory as small filled squares in the owner's colour, the usual SGF TB/TW markers. Squares on
+ * stones show those stones are dead.
+ * @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {MarkLayout} layout
+ */
+export function drawTerritory(ctx, frame, { project, spacing }) {
+  if (!frame.territory) return;
+  const half = spacing(frame.size) * 0.13;
+  for (const [color, points] of /** @type {const} */ ([['black', frame.territory.black], ['white', frame.territory.white]])) {
+    ctx.fillStyle = color === 'black' ? '#151513' : '#f6f3ea';
+    ctx.strokeStyle = color === 'black' ? '#f6f3ea99' : '#151513aa';
+    ctx.lineWidth = Math.max(1, half / 5);
+    for (const point of points) {
+      const [x, y] = project(frame.size, point);
+      ctx.fillRect(x - half, y - half, half * 2, half * 2);
+      ctx.strokeRect(x - half, y - half, half * 2, half * 2);
+    }
+  }
 }
 
 /**

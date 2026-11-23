@@ -51,3 +51,9 @@ export function importSgf(source: string | Uint8Array): Game;
 
 /** @internal Used by the board to save marks people place; not part of the SgfDocument API. */
 export function withMarks(document: SgfDocument, id: number, marks: readonly Mark[]): SgfDocument;
+
+/** @internal Used by the board to record results, komi, rules and territory; not part of the SgfDocument API. */
+export function withProperties(document: SgfDocument, id: number, changes: Record<string, readonly string[] | null>): SgfDocument;
+
+/** @internal The first value of a root property, unescaped. */
+export function rootValue(document: SgfDocument, name: string): string | undefined;

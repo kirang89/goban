@@ -12,6 +12,8 @@ export interface ResolvedFrame {
   marks: readonly Mark[];
   /** Already left out when a mark sits on that point. */
   lastMove?: Point;
+  /** While scoring and after the game: each side's territory, dead stones' points included. */
+  territory?: { readonly black: readonly Point[]; readonly white: readonly Point[] };
   background: ResolvedBackground;
 }
 

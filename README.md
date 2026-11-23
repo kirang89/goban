@@ -9,7 +9,8 @@ From the repo root, run `just serve` to start the local server. If you don't hav
 Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in the sidebar. Switching tabs keeps each demo’s state.
 
 - [Board](http://127.0.0.1:8768/examples/#board): the whole page is one `createBoard` call. Click, tap, or use the arrow keys and Enter to play. Use the controls beside the board, or under it on narrow screens:
-  - **Pass** and **New game** at 19×19, 13×13 or 9×9.
+  - **Pass**, **Resign**, and **New game** at 19×19, 13×13 or 9×9, with Japanese (territory) or Chinese (area) rules and komi (6.5 or 7.5 by default, adjustable).
+  - **Scoring:** two passes in a row start it. Click a group to mark it dead, or an empty area to count it for neither side, for dame or the eyes of a seki group under Japanese rules. Then **Accept score** ends the game, saving the result, komi, rules and territory to the SGF, or **Resume play** goes back. The board shows each side's territory as small squares.
   - **Undo** and **Redo**, or Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y), reverse edits: added moves, marks and comments. Moving around the record isn't an edit. New game and Open SGF start a fresh history.
   - The **Tool** row places circle, triangle, square, cross, dot and letter marks instead of stones. Click a mark again to take it off.
   - **Moves** shows the game tree. Select any move to go there, and play from an earlier move to start a variation. ← and → step through moves.
@@ -62,11 +63,14 @@ const stop = board.onChange(({ action, state, source }) => {
   - marks: `{ type: 'mark', at, kind }`, `{ type: 'label', at, text }`, `{ type: 'unmark', at }`
   - comments: `{ type: 'comment', text }`
   - files: `{ type: 'loadSgf', text }` (a string or bytes), `{ type: 'saveSgf' }`, which returns the SGF text
-- **Rejected actions** change nothing and give a reason: `occupied`, `suicide`, `ko`, `out-of-bounds`, `unknown-node`, `invalid-sgf`, `unreplayable-sgf`, and others.
+  - game end: `{ type: 'resign' }`, `{ type: 'toggleDead', at }` (while scoring), `{ type: 'acceptScore' }`, `{ type: 'resumePlay' }`, and `newGame` also takes `rules` (`'japanese'` or `'chinese'`) and `komi`
+- **Rejected actions** change nothing and give a reason: `occupied`, `suicide`, `ko`, `out-of-bounds`, `unknown-node`, `invalid-sgf`, `unreplayable-sgf`, `game-over`, `scoring`, `not-scoring`, `invalid-komi`, and others.
 - `board.getState()` returns a frozen, JSON-serializable snapshot:
   - `size`, `stones`, `next`, `captures`, `lastMove` and `moveNumber`
   - `node`: the current node's `id`, `parentId`, `children`, `marks` and `comment`
   - `tree`: every node's `id`, `parentId` and `move`
+  - `rules` and `komi`, and `phase`: `'play'`, `'scoring'` after two passes, or `'ended'`
+  - `score` while scoring and after the game: points for each side (komi included for White, `null` after resignation), the `result` as SGF writes it (`'B+3.5'`, `'W+R'`, `'0'`), territory, dead stones and neutral points
 - `board.onChange(listener)` is called after every change, by a person or by `act`, with the action, the new state, and its `source`. It returns a function that stops it. A person's undo and redo arrive as `{ type: 'undo' }` and `{ type: 'redo' }` with source `user`. `act` doesn't accept them: undo and redo are the board's own controls.
 
 Types are in [`src/index.d.mts`](src/index.d.mts). Points are zero-based from the top-left. For code that needs no board on screen, the rules engine and SGF module below work on their own.

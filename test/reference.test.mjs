@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { createGame, IllegalMoveError } from '../src/game.mjs';
+import { key, score } from '../src/scoring.mjs';
 
 const cwd = fileURLToPath(new URL('../verify/', import.meta.url));
 const point = (x, y) => ({ x, y });
@@ -57,6 +58,58 @@ for (const size of [9, 13, 19]) {
       };
       const moves = Array.from({ length: 240 }, () => random(25) === 0 ? null : point(random(size + 1), random(size + 1)));
       compare(size, moves);
+    }
+  });
+}
+
+// Scoring: replay the moves in both, score the final position in both, and compare.
+function compareScore(size, moves, { rules, dead = [], neutral = [] }) {
+  const komi = rules === 'chinese' ? 7.5 : 6.5;
+  const lean = JSON.parse(execFileSync('lake', ['env', 'lean', '--run', 'ScoreMain.lean'], {
+    cwd, encoding: 'utf8',
+    input: JSON.stringify({ size, moves, rules: rules === 'chinese' ? 'area' : 'territory', komi2: komi * 2, dead, neutral }),
+  }));
+  const game = createGame({ size });
+  for (const move of moves) {
+    try { move === null ? game.pass() : game.play(move); } catch (error) { if (!(error instanceof IllegalMoveError)) throw error; }
+  }
+  const js = score(game.getState(), {
+    rules, komi, dead: new Set(dead.map(p => key(p.x, p.y))), neutral: new Set(neutral.map(p => key(p.x, p.y))),
+  });
+  assert.deepEqual(
+    { black2: js.black * 2, white2: js.white * 2, territoryBlack: js.territory.black.length, territoryWhite: js.territory.white.length, neutral: js.neutral.length },
+    { black2: lean.black2, white2: lean.white2, territoryBlack: lean.territoryBlack, territoryWhite: lean.territoryWhite, neutral: lean.neutral },
+    `Scores differ: ${JSON.stringify({ size, moves, rules, dead, neutral })}`,
+  );
+  return lean;
+}
+
+test('Lean and Goban count the same score for marked dead stones and neutral regions', () => {
+  // Black walls column E, White column F; Black invades at H2 and White at B8.
+  const moves = [];
+  for (let y = 0; y < 9; y++) moves.push(point(4, y), point(5, y));
+  moves.push(point(7, 7), point(1, 1), null, null);
+  for (const rules of ['japanese', 'chinese']) {
+    compareScore(9, moves, { rules });
+    compareScore(9, moves, { rules, dead: [point(1, 1), point(7, 7)] });
+    const lean = compareScore(9, moves, { rules, dead: [point(1, 1)], neutral: [point(0, 0)] });
+    assert.equal(lean.territoryBlack, 0);
+  }
+});
+
+for (const size of [9, 13, 19]) {
+  test(`Lean and Goban count the same score after seeded ${size}×${size} games`, () => {
+    for (const seed of [7, 4242, 90210]) {
+      let state = seed;
+      const random = (n) => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return Math.floor(state / 2 ** 32 * n);
+      };
+      const moves = Array.from({ length: 200 }, () => random(30) === 0 ? null : point(random(size), random(size)));
+      const somewhere = count => Array.from({ length: count }, () => point(random(size), random(size)));
+      for (const rules of ['japanese', 'chinese']) {
+        compareScore(size, moves, { rules, dead: somewhere(6), neutral: somewhere(2) });
+      }
     }
   });
 }
