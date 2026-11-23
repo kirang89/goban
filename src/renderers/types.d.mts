@@ -12,8 +12,11 @@ export interface ResolvedFrame {
   marks: readonly Mark[];
   /** Already left out when a mark sits on that point. */
   lastMove?: Point;
-  /** While scoring and after the game: each side's territory, dead stones' points included. */
-  territory?: { readonly black: readonly Point[]; readonly white: readonly Point[] };
+  /**
+   * While scoring and after the game: each side's territory, dead stones' points included, and how
+   * strongly each point is held (0 weak to 1 strong, row by row) for sizing its marker.
+   */
+  territory?: { readonly black: readonly Point[]; readonly white: readonly Point[]; readonly strength?: Float32Array };
   /** While scoring and after the game: stones marked dead. They are left out of `stones` and drawn faded. */
   dead?: readonly Stone[];
   /** While scoring and after the game: points that count for neither side (dame, or regions marked neutral). */

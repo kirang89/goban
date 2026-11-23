@@ -152,3 +152,36 @@ export function regionAt(size, stones, dead, at) {
   }
   return [...region];
 }
+
+/**
+ * How strongly each point of territory is held, from 0 (weak) to 1 (strong), for drawing only: the
+ * count doesn't change. Every living stone gives off influence that falls off by `FALLOFF` per line
+ * of distance; a point's strength is its owner's influence minus the other side's. A point right
+ * next to a solid wall of the owner's stones, with the other side's wall just beyond, is about 1.
+ * Dead stones give off nothing, and their own points stay at 1 so they still read as dead. One value
+ * per point, row by row; 0 where there's no territory.
+ * @param {Size} size @param {readonly { x: number, y: number, color: Color }[]} stones
+ * @param {readonly Point[]} dead @param {{ black: readonly Point[], white: readonly Point[] }} territory
+ * @returns {Float32Array}
+ */
+export function territoryStrength(size, stones, dead, territory) {
+  const strength = new Float32Array(size * size);
+  const isDead = new Set(dead.map(p => key(p.x, p.y)));
+  const living = stones.filter(stone => !isDead.has(key(stone.x, stone.y)));
+  /** @param {Point} p @param {Color} color */
+  const influence = (p, color) => {
+    let total = 0;
+    for (const s of living) if (s.color === color) total += FALLOFF ** (Math.abs(s.x - p.x) + Math.abs(s.y - p.y));
+    return total;
+  };
+  for (const owner of /** @type {const} */ (['black', 'white'])) {
+    const other = owner === 'black' ? 'white' : 'black';
+    for (const p of territory[owner]) {
+      strength[p.y * size + p.x] = isDead.has(key(p.x, p.y)) ? 1 : Math.min(1, Math.max(0, influence(p, owner) - influence(p, other)));
+    }
+  }
+  return strength;
+}
+
+/** How much a stone's influence keeps per line of distance. */
+const FALLOFF = 0.6;

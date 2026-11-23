@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEFAULT_KOMI, groupAt, key, regionAt, result, score } from '../src/scoring.mjs';
+import { DEFAULT_KOMI, groupAt, key, regionAt, result, score, territoryStrength } from '../src/scoring.mjs';
 
 // A 9×9 board split by a black wall in column E (x = 4) and a white wall in column F (x = 5):
 // Black surrounds columns A–D (36 points), White columns G–J (27 points).
@@ -131,4 +131,23 @@ test('reverse komi and a dead group of several stones', () => {
   const j = count(invaders, 'japanese', { dead: [[1, 6], [2, 6], [3, 6]] });
   assert.deepEqual([j.detail.black.prisoners, j.territory.black.length, j.result], [3, 36, 'B+5.5']);
   assert.deepEqual(groupAt(9, invaders.stones, { x: 2, y: 6 }).length, 3);
+});
+
+test('territory markers are largest where the owner’s influence is strongest, and fade as it weakens', () => {
+  // Black's wall is column E and White's column F; a white stone at B3 is marked dead.
+  const pos = picture(halves.map((row, y) => (y === 6 ? '.O..XO...' : row)));
+  const counted = count(pos, 'japanese', { dead: [[1, 6]] });
+  const strength = territoryStrength(9, pos.stones, counted.dead, counted.territory);
+  const row = (y, xs) => xs.map(x => strength[y * 9 + x]);
+  // Next to the owner's own wall is strongest; strength falls away from it, on both sides.
+  const black = row(4, [3, 2, 1, 0]), white = row(4, [6, 7, 8]);
+  assert.ok(black.every((v, i) => i === 0 || v < black[i - 1]), `Black fades: ${black}`);
+  assert.ok(white.every((v, i) => i === 0 || v < white[i - 1]), `White fades: ${white}`);
+  assert.ok(black[0] > 0.8 && black[3] < 0.25, `Black's range: ${black}`);
+  // The dead stone's point stays full, and it gives off no influence: C3 matches C7, its mirror
+  // image across the middle row, where there's no stone.
+  assert.equal(strength[6 * 9 + 1], 1);
+  assert.equal(strength[6 * 9 + 2], strength[2 * 9 + 2]);
+  // No territory, no strength.
+  assert.equal(strength[4 * 9 + 4], 0);
 });

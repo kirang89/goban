@@ -2,6 +2,7 @@ import { createClassicRenderer } from './renderers/classic.mjs';
 import { columnName, pointName } from './frame.mjs';
 import { pageIsDark } from './page-tone.mjs';
 import { createSession, nextLabel } from './session.mjs';
+import { territoryStrength } from './scoring.mjs';
 import { installStyles } from './ui/styles.mjs';
 import { button, fieldLabel, segmented, select, toggle } from './ui/controls.mjs';
 import { markMoveTree, renderMoveTree } from './ui/move-tree.mjs';
@@ -380,7 +381,7 @@ export async function createBoard(container, {
       stones,
       marks: state.node.marks,
       lastMove: covered ? undefined : last,
-      territory: counted?.territory,
+      territory: counted && { ...counted.territory, strength: territoryStrength(state.size, state.stones, counted.dead, counted.territory) },
       dead,
       neutral: counted?.neutral,
       background: current.background === 'transparent'

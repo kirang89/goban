@@ -36,6 +36,7 @@
         <button id="ko" type="button">Ko</button>
         <button id="jigo" type="button">Jigo</button>
         <button id="miai" type="button">Two eyes (miai)</button>
+        <button id="shading" type="button">Territory shading (19×19)</button>
       </div>
       <h2 id="rules-title">Steps</h2>
       <ol id="steps"></ol>
@@ -160,6 +161,30 @@
     board.onChange(show);
     document.querySelector('#japanese').addEventListener('click', () => load('japanese'));
     document.querySelector('#chinese').addEventListener('click', () => load('chinese'));
+    // Territory markers shrink toward the frontier: a 19×19 game with a winding border.
+    document.querySelector('#shading').addEventListener('click', () => {
+      const L = 'abcdefghijklmnopqrs';
+      const wall = [8, 8, 7, 7, 6, 7, 8, 9, 10, 10, 11, 10, 9, 9, 8, 7, 7, 8, 8];
+      const black = wall.map((x, y) => L[x] + L[y]);
+      const white = [...wall.map((x, y) => L[x + 1] + L[y]), 'cd', 'dd', 'de'];
+      board.act({ type: 'loadSgf', text: `(;FF[4]SZ[19]KM[6.5]RU[Japanese]AB${black.map(p => `[${p}]`).join('')}AW${white.map(p => `[${p}]`).join('')};B[];W[])` });
+      board.act({ type: 'goTo', node: 2 });
+      board.act({ type: 'toggleDead', at: { x: 2, y: 3 } });
+      document.querySelectorAll('.scenarios button').forEach(button => button.classList.toggle('active', button.id === 'shading'));
+      document.querySelector('#rules-title').textContent = 'Steps: territory shading, Japanese, komi 6.5';
+      steps.replaceChildren(...[
+        ['Look along the border between the two sides.', 'Squares are largest right beside each side\'s own wall and shrink as that influence fades, down to small dots far away'],
+        ['Look at the white invasion at C16–D15, marked dead.', 'Faded stones with full-size black squares: dead stones don\'t shrink'],
+        ['Click the invasion to bring it back to life, then again.', 'Alive: the area around it counts for nobody (grey ×). Dead again: squares return'],
+        ['Switch Renderer to WebGL.', 'The same shading on the 3D board'],
+        ['The count doesn\'t change with the shading: every square counts one point.', 'Black 160 · White 172.5 · White wins by 12.5'],
+      ].map(([what, expect]) => {
+        const item = document.createElement('li');
+        item.innerHTML = `${what}<span class="expect">Expect: ${expect}</span>`;
+        return item;
+      }));
+      show();
+    });
     for (const name of Object.keys(pictures)) document.querySelector('#' + name).addEventListener('click', () => loadPicture(name));
     load('japanese');
   </script>

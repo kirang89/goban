@@ -391,8 +391,11 @@ export function drawTerritory(ctx, frame, { project, spacing }) {
     ctx.lineWidth = Math.max(1, half / 5);
     for (const point of points) {
       const [x, y] = project(frame.size, point);
-      ctx.fillRect(x - half, y - half, half * 2, half * 2);
-      ctx.strokeRect(x - half, y - half, half * 2, half * 2);
+      // Full size where the owner's influence is strong, shrinking as it weakens.
+      const strength = frame.territory.strength?.[point.y * frame.size + point.x] ?? 1;
+      const h = half * (0.3 + 0.7 * strength);
+      ctx.fillRect(x - h, y - h, h * 2, h * 2);
+      ctx.strokeRect(x - h, y - h, h * 2, h * 2);
     }
   }
 }
