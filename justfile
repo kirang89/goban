@@ -5,7 +5,7 @@ default:
 
 # Serve the examples at http://127.0.0.1:8768/examples/.
 serve:
-    python3 -m http.server 8768 --bind 127.0.0.1
+    python3 -m http.server 8768 --bind 0.0.0.0
 
 # Run the same checks as CI (requires Lean on PATH).
 check: typecheck test
