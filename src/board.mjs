@@ -1,16 +1,15 @@
 import { createClassicRenderer } from './renderers/classic.mjs';
 import { columnName, pointName } from './frame.mjs';
 import { pageIsDark } from './page-tone.mjs';
-import { createSession, nextLabel } from './session.mjs';
+import { apply, newGame, saveSgf, setMode } from './game.mjs';
 import { territoryStrength } from './scoring.mjs';
 import { installStyles } from './ui/styles.mjs';
 import { button, fieldLabel, icon, segmented } from './ui/controls.mjs';
 import { markMoveTree, renderMoveTree } from './ui/move-tree.mjs';
+import { nextLabel } from './ui/next-label.mjs';
 
-/** @import { Action, ActionResult, Background, Board, BoardOptions, BoardSettings, BoardState, ChangeEvent, Mark, Point, Size, Style, View } from './index.mjs' */
-/** @typedef {BoardSettings['mode']} Mode */
+/** @import { Action, Background, Board, BoardOptions, BoardSettings, Color, Game, GroupStatus, MoveSummary, Point, Result, Shape, Style, View } from './index.mjs' */
 /** @import { Cursor, Renderer, ResolvedFrame } from './renderers/types.d.mts' */
-/** @import { EngineNode } from './engine.mjs' */
 
 /** @type {Partial<Record<string, [number, number]>>} */
 const directions = {
@@ -37,6 +36,9 @@ const ARROWS = {
   next: [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
 };
 
+/** While scoring, a click on a group moves it to the next status. @type {Record<GroupStatus, GroupStatus>} */
+const CYCLE = { alive: 'dead', dead: 'seki', seki: 'alive' };
+
 /** A result in words: "B+3.5" reads "Black wins by 3.5". @param {string} result */
 function describe(result) {
   if (result === '0') return 'Draw';
@@ -54,36 +56,43 @@ function describe(result) {
   return how ? `${who} wins by ${how}` : `${who} wins`;
 }
 
-/** What a rejected action means, for the board's message line. */
-const MESSAGES = /** @type {Record<string, string>} */ ({
-  occupied: 'That point already has a stone.',
-  suicide: 'That move would capture its own stones.',
-  ko: 'Ko: that recapture has to wait a move.',
-  'out-of-bounds': 'That point is off the board.',
-  'invalid-sgf': 'That file isn’t a valid SGF record.',
-  'unreplayable-sgf': 'That SGF record can’t be played through on this board.',
-  'game-over': 'The game is over.',
-});
+/** Throws a TypeError unless `game` is a game value, using only the public API. @param {unknown} game @returns {Game} */
+function checkGame(game) {
+  // setMode with the game's own mode returns it unchanged, and throws for anything that isn't a game.
+  setMode(/** @type {Game} */ (game), /** @type {Game} */ (game)?.mode);
+  return /** @type {Game} */ (game);
+}
 
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
-export async function createBoard(container, {
-  size = 19, label = 'Go board', style = 'classic', view = 'top', coordinates = true, background = 'dark',
-  mode = 'play', navigation = true,
-} = {}) {
+export async function createBoard(container, options = {}) {
   if (container?.nodeType !== 1) throw new TypeError('A board needs an HTML container.');
-  if (![9, 13, 19].includes(size)) throw new RangeError('Board size must be 9, 13, or 19.');
+  if ('size' in options || 'mode' in options) {
+    throw new TypeError('Size and mode come from the game: createBoard(container, { game: newGame({ size, mode }) }).');
+  }
+  let {
+    game = newGame(), label = 'Go board', style = 'classic', view = 'top', coordinates = true, background = 'dark', navigation = true,
+  } = options;
+  checkGame(game);
   coordinates = Boolean(coordinates);
   navigation = Boolean(navigation);
   // Stats and sound are only switched on through configure.
   const stats = false;
   const sound = false;
-  checkSettings({ style, view, coordinates, background, stats, mode, navigation, sound });
+  checkSettings({ style, view, coordinates, background, stats, navigation, sound });
   const doc = container.ownerDocument;
   installStyles(doc);
-  const session = createSession(/** @type {Size} */ (size));
   const events = new AbortController();
-  /** @type {Set<(event: ChangeEvent) => void>} */
+  /** @typedef {(state: Game, event: { source: 'user'|'api', action?: Action }) => void} Listener */
+  /** @type {Set<Listener>} */
   const listeners = new Set();
+  /** @type {((action: Action) => Result|void)|null} The caller decides intents when set: a controlled board. */
+  let handler = null;
+  /**
+   * The values an uncontrolled board has shown, newest last. Nothing reads them yet: undo is going
+   * back to an earlier value, kept here until a control needs it.
+   * @type {Game[]}
+   */
+  const shown = [game];
 
   // Layout: the board with move navigation and a status line under it. Review mode adds a sidebar
   // beside the board, or under it when the container is narrow.
@@ -109,12 +118,12 @@ export async function createBoard(container, {
 
   const steps = doc.createElement('div');
   steps.className = 'goban-steps';
-  const previous = button(doc, icon(doc, ARROWS.previous), { icon: true, label: 'Previous move', onClick: () => perform({ type: 'previous' }, 'user') });
+  const previous = button(doc, icon(doc, ARROWS.previous), { icon: true, label: 'Previous move', onClick: () => intend({ type: 'previousMove' }) });
   const position = doc.createElement('output');
-  const next = button(doc, icon(doc, ARROWS.next), { icon: true, label: 'Next move', onClick: () => perform({ type: 'next' }, 'user') });
+  const next = button(doc, icon(doc, ARROWS.next), { icon: true, label: 'Next move', onClick: () => intend({ type: 'nextMove' }) });
   steps.append(previous, position, next);
   // Only what matters right now: the count while scoring, the result once the game is over, or
-  // why a click was refused. Whose turn it is and the captures are in board.getState().
+  // why an intent was refused. Whose turn it is and the prisoners are on board.state.
   const info = doc.createElement('p');
   info.className = 'goban-info';
   info.setAttribute('role', 'status');
@@ -164,10 +173,10 @@ export async function createBoard(container, {
   comment.className = 'textarea goban-comment';
   comment.id = commentId;
   comment.rows = 3;
-  comment.addEventListener('change', () => perform({ type: 'comment', text: comment.value }, 'user'), { signal: events.signal });
+  comment.addEventListener('change', () => intend({ type: 'setComment', text: comment.value }), { signal: events.signal });
   section(commentLabel, comment);
 
-  // Files: open and save SGF. Untouched files save byte for byte.
+  // Files: open and save SGF. Untouched files save as they were read.
   let fileName = 'game.sgf';
   const fileInput = doc.createElement('input');
   fileInput.type = 'file';
@@ -179,8 +188,8 @@ export async function createBoard(container, {
     const file = fileInput.files?.[0];
     fileInput.value = '';
     if (!file) return;
-    const result = perform({ type: 'loadSgf', text: new Uint8Array(await file.arrayBuffer()) }, 'user');
-    if (result.ok) fileName = file.name;
+    const result = intend({ type: 'openSgf', text: new Uint8Array(await file.arrayBuffer()) });
+    if (result?.ok !== false) fileName = file.name;
   }, { signal: events.signal });
   const fileRow = doc.createElement('div');
   fileRow.className = 'goban-row';
@@ -226,30 +235,29 @@ export async function createBoard(container, {
 
   /**
    * @type {{ renderer: Renderer, style: Style, view: View, coordinates: boolean, background: Background, stats: boolean,
-   *   mode: Mode, navigation: boolean, sound: boolean, token: object }}
+   *   navigation: boolean, sound: boolean, token: object }}
    */
-  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, background, stats, mode, navigation, sound };
+  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, background, stats, navigation, sound };
   let switching = Promise.resolve();
   /** @returns {BoardSettings} */
   const settings = () => ({
     style: current.style, view: current.view, coordinates: current.coordinates, background: current.background, stats: current.stats,
-    mode: current.mode, navigation: current.navigation, sound: current.sound,
+    navigation: current.navigation, sound: current.sound,
   });
 
-  /** Shows the parts of the interface that the mode and navigation settings ask for. */
+  /** Shows the parts of the interface that the game's mode and the navigation setting ask for. */
   function showParts() {
-    const review = current.mode === 'review';
+    const review = game.mode === 'review';
     // Focus in a part that is going away moves to the board, so keyboard users aren't left nowhere.
     const active = doc.activeElement;
     const leaving = (!review && side.contains(active)) || (!current.navigation && steps.contains(active));
-    root.dataset.mode = current.mode;
+    root.dataset.mode = game.mode;
     side.hidden = !review;
     steps.hidden = !current.navigation;
     // Marks are for review; play mode only places stones.
     if (!review && tool !== 'play') {
       tool = 'play';
       tools.value = 'play';
-      moveCursor();
     }
     if (leaving) surface.focus({ preventScroll: true });
   }
@@ -268,12 +276,12 @@ export async function createBoard(container, {
   function configure(changes = {}) {
     const result = switching.then(async () => {
       if (events.signal.aborted) throw new Error('The board has been destroyed.');
+      if (changes && 'mode' in changes) throw new TypeError('Mode is on the game: board.show(setMode(board.state, mode).game).');
       const wanted = { ...settings(), ...changes };
       checkSettings(wanted);
-      // Mode, navigation and sound only change the interface around the board.
+      // Navigation and sound only change the interface around the board.
       if (wanted.sound !== current.sound) setSound(wanted.sound);
-      if (wanted.mode !== current.mode || wanted.navigation !== current.navigation) {
-        current.mode = wanted.mode;
+      if (wanted.navigation !== current.navigation) {
         current.navigation = wanted.navigation;
         showParts();
       }
@@ -314,91 +322,105 @@ export async function createBoard(container, {
   let hover;
   /** @type {Point|undefined} */
   let focus;
+  /** Whether a stone can be played at the move shown: drawn as a preview stone under the pointer. */
+  let playable = false;
 
   /** @param {Point} point */
-  const stoneAt = point => session.snapshot().stones.find(stone => stone.x === point.x && stone.y === point.y)?.color ?? null;
+  const stoneAt = point => game.stones.find(stone => stone.x === point.x && stone.y === point.y)?.color ?? null;
 
   /** @returns {Cursor} */
   function cursor() {
     const point = hover ?? focus;
     // Only the play tool previews a stone; mark tools leave the board as it is.
-    const state = session.snapshot();
-    const color = tool === 'play' && state.phase === 'play' ? state.next : undefined;
+    const color = tool === 'play' && playable ? game.toPlay : undefined;
     return {
       previewStone: point && color && !stoneAt(point) ? { ...point, color } : undefined,
       focus,
     };
   }
 
-  /** @param {BoardState} state @returns {ResolvedFrame} */
-  function resolve(state) {
-    /** @type {(import('./index.mjs').Color|null)[]} */
-    const stones = Array(state.size * state.size).fill(null);
-    for (const stone of state.stones) stones[stone.y * state.size + stone.x] = stone.color;
+  /** Whether moves are played at the move shown: while playing, and in a live game only at its latest move. */
+  function canPlay() {
+    if (game.phase !== 'playing') return false;
+    if (game.mode === 'review') return true;
+    if (game.move.children.length) return false;
+    // The latest move of the main line: every move from the start is its parent's first continuation.
+    /** @type {Map<string, string>} */
+    const first = new Map();
+    for (const summary of game.moves) if (summary.parentId !== null && !first.has(summary.parentId)) first.set(summary.parentId, summary.id);
+    let id = game.moves[0].id;
+    while (first.has(id)) id = /** @type {string} */ (first.get(id));
+    return id === game.move.id;
+  }
+
+  /** @returns {ResolvedFrame} */
+  function resolve() {
+    const { size } = game;
+    /** @type {(Color|null)[]} */
+    const stones = Array(size * size).fill(null);
+    for (const stone of game.stones) stones[stone.y * size + stone.x] = stone.color;
     // While counting, dead stones come off the board and are drawn faded instead.
-    const counted = state.score && state.score.black !== null ? state.score : undefined;
-    const dead = counted?.dead.map(point => {
-      const i = point.y * state.size + point.x;
-      const color = /** @type {import('./index.mjs').Color} */ (stones[i]);
-      stones[i] = null;
-      return { ...point, color };
-    });
-    const last = state.lastMove?.kind === 'play' ? state.lastMove.point : undefined;
-    const covered = last && state.node.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
+    const counted = game.score && game.score.black !== null ? game.score : undefined;
+    const dead = counted?.groups.filter(g => g.status === 'dead').flatMap(g => g.stones.map(p => ({ x: p.x, y: p.y, color: g.color })));
+    for (const stone of dead ?? []) stones[stone.y * size + stone.x] = null;
+    const last = game.lastMove?.kind === 'play' ? game.lastMove.point : undefined;
+    const covered = last && game.move.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
     return {
-      size: state.size,
+      size,
       stones,
-      marks: state.node.marks,
+      marks: game.move.marks,
       lastMove: covered ? undefined : last,
-      territory: counted && { ...counted.territory, strength: territoryStrength(state.size, state.stones, counted.dead, counted.territory) },
+      territory: counted && dead && { ...counted.territory, strength: territoryStrength(size, game.stones, dead, counted.territory) },
       dead,
-      neutral: counted?.neutral,
+      // Dame, including the empty areas a seki group touches under Japanese rules, show a grey ×.
+      neutral: counted?.dame,
       background: current.background === 'transparent'
         ? (pageIsDark(surface) ? 'transparent-on-dark' : 'transparent-on-light')
         : current.background,
     };
   }
 
-  /** @param {EngineNode} node */
-  function nodeLabel(node) {
-    const move = node.state.lastMove;
-    if (node.parentId === null) return 'Start';
-    if (!move) return `Move ${node.state.moveNumber}`;
+  /** @param {MoveSummary} summary */
+  function moveLabel(summary) {
+    const { move } = summary;
+    if (summary.parentId === null) return 'Start';
+    if (!move) return `Move ${summary.moveNumber}`;
     const color = move.color === 'black' ? 'Black' : 'White';
-    const what = move.kind === 'pass' ? `${color} passes` : `${color} ${columnName(move.point.x)}${node.state.size - move.point.y}`;
-    return `Move ${node.state.moveNumber} · ${what}`;
+    const what = move.kind === 'pass' ? `${color} passes` : `${color} ${columnName(move.point.x)}${game.size - move.point.y}`;
+    return `Move ${summary.moveNumber} · ${what}`;
   }
 
-  let drawnGame = /** @type {unknown} */ (null);
-  let drawnVersion = -1;
+  /** The record's moves, as the tree last drew them. */
+  let drawnMoves = '';
 
   /** Draws the board and brings every panel in line with the game. */
   function draw() {
-    const state = session.snapshot();
-    current.renderer.setFrame(resolve(state), cursor());
-    const { score } = state;
+    playable = canPlay();
+    current.renderer.setFrame(resolve(), cursor());
+    const { score } = game;
     scoreLine.textContent = !score ? ''
-      : state.phase === 'ended' || score.black === null ? describe(score.result)
+      : game.phase === 'over' || score.black === null ? describe(score.result)
         : `Black ${score.black} · White ${score.white} · ${describe(score.result)}`;
-    const node = session.game.getNode();
-    position.textContent = nodeLabel(node);
-    previous.disabled = node.parentId === null;
-    next.disabled = node.children.length === 0;
-    if (drawnGame === session.game && drawnVersion === session.treeVersion) {
-      markMoveTree(tree, session.game);
-    } else {
-      renderMoveTree(tree, session.game, 0, nodeLabel, id => perform({ type: 'goTo', node: id }, 'user'));
-      drawnGame = session.game;
-      drawnVersion = session.treeVersion;
+    const here = { id: game.move.id, parentId: game.move.parentId, move: game.lastMove, moveNumber: game.moveNumber };
+    position.textContent = moveLabel(here);
+    previous.disabled = game.move.parentId === null;
+    next.disabled = game.move.children.length === 0;
+    // The tree is only shown in review; it's drawn again when the record's moves change.
+    if (game.mode === 'review') {
+      const moves = game.moves.map(summary => summary.id).join();
+      if (moves === drawnMoves) markMoveTree(tree, game);
+      else {
+        renderMoveTree(tree, game, moveLabel, id => intend({ type: 'goToMove', move: id }));
+        drawnMoves = moves;
+      }
+      if (doc.activeElement !== comment) comment.value = game.move.comment ?? '';
     }
-    if (doc.activeElement !== comment) comment.value = state.node.comment ?? '';
-    surface.setAttribute('aria-label', `${state.size} by ${state.size} Go grid`);
+    surface.setAttribute('aria-label', `${game.size} by ${game.size} Go grid`);
     announce();
   }
 
   function announce() {
-    const size = session.snapshot().size;
-    const text = focus ? `${pointName(size, focus)}, ${stoneAt(focus) ?? 'empty'}` : '';
+    const text = focus ? `${pointName(game.size, focus)}, ${stoneAt(focus) ?? 'empty'}` : '';
     if (status.textContent !== text) status.textContent = text;
   }
 
@@ -408,53 +430,75 @@ export async function createBoard(container, {
   }
 
   /**
-   * The single path for every change: a person's input on the board and board.act both come here.
-   * @param {Action} action @param {'user'|'api'} source @returns {ActionResult}
+   * Shows a game value: draws it, updates the panels, and tells onChange listeners.
+   * @param {Game} value @param {'user'|'api'} source @param {Action} [action]
    */
-  function perform(action, source) {
-    if (events.signal.aborted) throw new Error('The board has been destroyed.');
-    const before = session.snapshot().size;
-    const result = session.apply(action);
-    // A refused click says why until the next change, from a person or from code.
-    if (!result.ok) {
-      if (source === 'user') message.textContent = MESSAGES[result.error] ?? '';
-      return result;
+  function display(value, source, action) {
+    const before = game;
+    if (value === before) return;
+    game = value;
+    if (!handler) {
+      shown.push(value);
+      if (shown.length > 200) shown.shift();
     }
-    if (action.type === 'saveSgf') return result;
+    // A refusal says why until the next change.
     message.textContent = '';
-    if (result.state.size !== before) hover = focus = undefined;
+    if (value.size !== before.size) hover = focus = undefined;
+    if (value.mode !== before.mode) showParts();
     draw();
     // Every stone placed is heard, whether a person or code played it.
-    if (action.type === 'play' && placement && current.sound) {
+    const placed = value.lastMove?.kind === 'play' && value.move.parentId === before.move.id && (!action || action.type === 'play');
+    if (placed && placement && current.sound) {
       placement.currentTime = 0;
       placement.play().catch(error => {
         if (error.name !== 'AbortError') console.warn('Goban could not play the stone sound:', error);
       });
     }
-    /** @type {ChangeEvent} */
-    const event = Object.freeze({ action, state: result.state, source });
+    const event = Object.freeze(action ? { source, action } : { source });
     for (const listener of [...listeners]) {
-      try { listener(event); } catch (error) { console.error('Goban onChange listener failed:', error); }
+      try { listener(value, event); } catch (error) { console.error('Goban onChange listener failed:', error); }
     }
+  }
+
+  /**
+   * What a person asked for. An uncontrolled board applies it; a controlled board hands it to the
+   * intent handler, and shows the game or the reason the handler returns.
+   * @param {Action} action @returns {Result|void}
+   */
+  function intend(action) {
+    if (events.signal.aborted) return;
+    /** @type {Result|void} */
+    let result;
+    if (handler) {
+      result = handler(action);
+      // Nothing, or a promise from an async handler: the caller shows what it wants, when it wants.
+      if (result === undefined || typeof (/** @type {any} */ (result))?.then === 'function') return;
+      if (result?.ok !== true && result?.ok !== false) throw new TypeError('An intent handler returns a result, such as apply(board.state, action), or nothing.');
+    } else {
+      result = apply(game, action);
+    }
+    if (result.ok) display(result.game, 'user', action);
+    else message.textContent = result.error.message;
     return result;
   }
 
-  /** What a click or Enter does at a point: scoring marks while scoring, otherwise the tool's job. @param {Point} at */
-  function choose(at) {
-    const phase = session.snapshot().phase;
-    if (phase === 'scoring') return perform({ type: 'toggleDead', at }, 'user');
-    if (tool === 'play') return perform({ type: 'play', at }, 'user');
-    const marks = session.snapshot().node.marks;
-    const existing = marks.find(mark => mark.at.x === at.x && mark.at.y === at.y);
+  /** What a click or Enter does at a point: group statuses while scoring, otherwise the tool's job. @param {Point} point */
+  function choose(point) {
+    if (game.phase === 'scoring') {
+      const status = game.score?.groups.find(g => g.stones.some(p => p.x === point.x && p.y === point.y))?.status ?? 'alive';
+      return intend({ type: 'markGroup', point, status: CYCLE[status] });
+    }
+    if (tool === 'play') return intend({ type: 'play', point });
+    const marks = game.move.marks;
+    const existing = marks.find(mark => mark.at.x === point.x && mark.at.y === point.y);
     // Clicking a point that already has this tool's mark takes it off.
-    if (existing?.kind === tool) return perform({ type: 'unmark', at }, 'user');
-    if (tool === 'label') return perform({ type: 'label', at, text: nextLabel(marks) }, 'user');
-    return perform({ type: 'mark', at, kind: /** @type {Exclude<Mark['kind'], 'label'>} */ (tool) }, 'user');
+    if (existing?.kind === tool) return intend({ type: 'clearMark', point });
+    if (tool === 'label') return intend({ type: 'labelPoint', point, text: nextLabel(marks) });
+    return intend({ type: 'markPoint', point, shape: /** @type {Shape} */ (tool) });
   }
 
   function save() {
-    const bytes = session.toBytes();
-    const url = URL.createObjectURL(new Blob([/** @type {BlobPart} */ (bytes)], { type: 'application/x-go-sgf' }));
+    const url = URL.createObjectURL(new Blob([saveSgf(game)], { type: 'application/x-go-sgf' }));
     const link = doc.createElement('a');
     link.href = url;
     link.download = fileName;
@@ -491,7 +535,7 @@ export async function createBoard(container, {
     if (!direction && event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
     hover = undefined;
-    const size = session.snapshot().size;
+    const size = game.size;
     const center = Math.floor(size / 2);
     focus ??= { x: center, y: center };
     if (direction) {
@@ -508,8 +552,8 @@ export async function createBoard(container, {
   listen(root, 'keydown', event => {
     const target = /** @type {HTMLElement} */ (event.target);
     if (!current.navigation || event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
-    if (event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); perform({ type: 'previous' }, 'user'); }
-    if (event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); perform({ type: 'next' }, 'user'); }
+    if (event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); intend({ type: 'previousMove' }); }
+    if (event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); intend({ type: 'nextMove' }); }
   });
 
   // Attach before the first draw so a transparent board can sample the page behind it.
@@ -517,18 +561,19 @@ export async function createBoard(container, {
   showParts();
   draw();
   return {
-    getState: () => session.snapshot(),
-    act(action) {
-      // Undo and redo aren't public actions.
-      if (action?.type === /** @type {string} */ ('undo') || action?.type === /** @type {string} */ ('redo')) {
-        return Object.freeze({ ok: false, error: 'unknown-action', state: session.snapshot() });
-      }
-      return perform(action, 'api');
+    get state() { return game; },
+    show(value) {
+      if (events.signal.aborted) throw new Error('The board has been destroyed.');
+      display(checkGame(value), 'api');
     },
     onChange(listener) {
       if (typeof listener !== 'function') throw new TypeError('onChange needs a function.');
       listeners.add(listener);
       return () => { listeners.delete(listener); };
+    },
+    onIntent(value) {
+      if (value !== null && typeof value !== 'function') throw new TypeError('onIntent needs a function, or null to stop.');
+      handler = value;
     },
     configure,
     get style() { return current.style; },
@@ -537,6 +582,7 @@ export async function createBoard(container, {
     destroy() {
       events.abort();
       listeners.clear();
+      handler = null;
       placement?.pause();
       current.renderer.destroy();
       root.remove();
@@ -546,9 +592,9 @@ export async function createBoard(container, {
 
 /**
  * @param {{ style?: unknown, view?: unknown, coordinates?: unknown, background?: unknown, stats?: unknown,
- *   mode?: unknown, navigation?: unknown, sound?: unknown }} settings
+ *   navigation?: unknown, sound?: unknown }} settings
  */
-function checkSettings({ style, view, coordinates, background, stats, mode, navigation, sound }) {
+function checkSettings({ style, view, coordinates, background, stats, navigation, sound }) {
   if (style !== 'classic' && style !== 'realistic') throw new TypeError('Style must be classic or realistic.');
   if (view !== 'top' && view !== 'seated') throw new TypeError('View must be top or seated.');
   if (typeof coordinates !== 'boolean') throw new TypeError('Coordinates must be true or false.');
@@ -556,7 +602,6 @@ function checkSettings({ style, view, coordinates, background, stats, mode, navi
     throw new TypeError('Background must be dark, light, or transparent.');
   }
   if (typeof stats !== 'boolean') throw new TypeError('Stats must be true or false.');
-  if (mode !== 'play' && mode !== 'review') throw new TypeError('Mode must be play or review.');
   if (typeof navigation !== 'boolean') throw new TypeError('Navigation must be true or false.');
   if (typeof sound !== 'boolean') throw new TypeError('Sound must be true or false.');
 }

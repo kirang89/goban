@@ -1,89 +1,67 @@
-import { createBoard, type Action, type ActionResult, type BoardState, type ChangeEvent } from '../src/index.mjs';
+import {
+  apply, createBoard, goToMove, markGroup, newGame, openSgf, play, saveSgf, setMode,
+  type Action, type Board, type BoardSettings, type Game, type GoError, type MoveId, type Result, type Score,
+} from '../src/index.mjs';
+import * as core from '../src/game.mjs';
 
-// People: create a board; it drives itself.
-const board = await createBoard(document.createElement('div'));
-await createBoard(document.createElement('div'), { size: 13, label: 'Club game', style: 'realistic', view: 'seated', coordinates: false, background: 'light' });
-// @ts-expect-error Sizes are 9, 13 and 19.
-await createBoard(document.createElement('div'), { size: 15 });
+// People: create a board; it shows a new game and drives itself.
+const board: Board = await createBoard(document.createElement('div'));
+await createBoard(document.createElement('div'), {
+  game: newGame({ size: 13, rules: 'chinese' }), label: 'Club game', style: 'realistic', view: 'seated', coordinates: false, background: 'light', navigation: false,
+});
+// @ts-expect-error Size comes from the game.
+await createBoard(document.createElement('div'), { size: 9 });
+// @ts-expect-error Mode comes from the game.
+await createBoard(document.createElement('div'), { mode: 'review' });
 // @ts-expect-error Backgrounds are a closed set.
 await createBoard(document.createElement('div'), { background: '#222' });
 // @ts-expect-error The board drives itself: there is no click callback.
 await createBoard(document.createElement('div'), { onIntersection() {} });
 // @ts-expect-error Stats are set through configure only.
 await createBoard(document.createElement('div'), { stats: true });
-// Modes and navigation.
-await createBoard(document.createElement('div'), { mode: 'review', navigation: false });
-// @ts-expect-error Modes are play and review.
-await createBoard(document.createElement('div'), { mode: 'edit' });
-// @ts-expect-error Navigation is on or off.
-await createBoard(document.createElement('div'), { navigation: 'hidden' });
 // @ts-expect-error Sound is set through configure only.
 await createBoard(document.createElement('div'), { sound: true });
+// @ts-expect-error A game is a value made by newGame or openSgf, not a size.
+await createBoard(document.createElement('div'), { game: 9 });
 
-// Agents: read, act, and follow changes.
-const snapshot: BoardState = board.getState();
-const nextColor: 'black' | 'white' = snapshot.next;
-// @ts-expect-error Snapshots are read-only.
-snapshot.moveNumber = 3;
-const actions: Action[] = [
-  { type: 'play', at: { x: 3, y: 3 } }, { type: 'pass' }, { type: 'newGame', size: 9 }, { type: 'previous' },
-  { type: 'next' }, { type: 'goTo', node: 0 }, { type: 'mark', at: { x: 1, y: 1 }, kind: 'triangle' },
-  { type: 'label', at: { x: 2, y: 2 }, text: 'A' }, { type: 'unmark', at: { x: 1, y: 1 } },
-  { type: 'comment', text: 'Good shape' }, { type: 'loadSgf', text: '(;GM[1]SZ[9])' }, { type: 'saveSgf' },
-];
-for (const action of actions) {
-  const result: ActionResult = board.act(action);
-  if (!result.ok) {
-    const reason: string = result.error;
-  }
-}
-// Game end and scoring.
-board.act({ type: 'newGame', size: 9, rules: 'chinese', komi: 7.5 });
-board.act({ type: 'resign' });
-board.act({ type: 'toggleDead', at: { x: 0, y: 0 } });
-board.act({ type: 'acceptScore' });
-board.act({ type: 'resumePlay' });
-const phase: 'play' | 'scoring' | 'ended' = snapshot.phase;
-const rules: 'japanese' | 'chinese' = snapshot.rules;
-const komi: number = snapshot.komi;
-const blackPoints: number | null | undefined = snapshot.score?.black;
-const result: string | undefined = snapshot.score?.result;
-// @ts-expect-error Rules are a closed set.
-board.act({ type: 'newGame', rules: 'ing' });
-// @ts-expect-error toggleDead needs a point.
-board.act({ type: 'toggleDead' });
-// @ts-expect-error Labels need text.
-board.act({ type: 'label', at: { x: 0, y: 0 } });
-// @ts-expect-error Marks are a closed set.
-board.act({ type: 'mark', at: { x: 0, y: 0 }, kind: 'star' });
-const stop: () => void = board.onChange((event: ChangeEvent) => {
+// Values: the board shows one; code reads it and shows another.
+const shown: Game = board.state;
+// @ts-expect-error The board's game is replaced with show, not assigned.
+board.state = newGame();
+board.show(newGame({ size: 9 }));
+const stop: () => void = board.onChange((state: Game, event) => {
   const source: 'user' | 'api' = event.source;
-  if (event.action.type === 'undo' || event.action.type === 'redo') return;
+  const action: Action | undefined = event.action;
 });
-// @ts-expect-error Undo and redo aren't public actions.
-board.act({ type: 'undo' });
 stop();
+// Controlled: one line.
+board.onIntent(action => apply(board.state, action));
+board.onIntent(action => { if (action.type === 'play') board.show(newGame()); });
+board.onIntent(null);
+// @ts-expect-error A handler returns a result or nothing, not a game.
+board.onIntent(action => board.state);
+// @ts-expect-error The old agent API is gone.
+board.act({ type: 'pass' });
+// @ts-expect-error The old agent API is gone.
+board.getState();
 
-const settings = await board.configure({ background: 'light', stats: true });
+const settings: BoardSettings = await board.configure({ background: 'light', stats: true });
 const statsOn: boolean = settings.stats;
-const shown: { mode: 'play' | 'review'; navigation: boolean; sound: boolean } = await board.configure({ mode: 'review', navigation: false, sound: true });
-// @ts-expect-error Modes are play and review.
-board.configure({ mode: 'edit' });
+const parts: { navigation: boolean; sound: boolean } = await board.configure({ navigation: false, sound: true });
+// @ts-expect-error Mode is on the game: setMode and show.
+board.configure({ mode: 'review' });
 // @ts-expect-error Sound is on or off.
 board.configure({ sound: 'loud' });
-// @ts-expect-error Mode is set through configure; the board has no mode property.
-board.mode;
 // @ts-expect-error There is no stats property on the board; configure reports it.
 board.stats;
 // @ts-expect-error Frames are gone: the board decides what to draw.
 board.render({ size: 19 });
 board.destroy();
 
+// The core loads on its own, and index re-exports the same functions.
+const same: typeof core.play = play;
+
 // The game core: values and pure functions.
-import {
-  apply, newGame, openSgf, play, saveSgf, markGroup, goToMove, setMode,
-  type Game, type GoError, type Result, type MoveId, type Score,
-} from '../src/game.mjs';
 const game: Game = newGame({ size: 9, rules: 'chinese', komi: 7.5, mode: 'review' });
 // @ts-expect-error Sizes are 9, 13 and 19.
 newGame({ size: 15 });

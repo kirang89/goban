@@ -3,13 +3,14 @@ const step = 40;
 const inset = 22;
 const svg = 'http://www.w3.org/2000/svg';
 
-/** @import { Engine, EngineNode, NodeId } from '../engine.mjs' */
+/** @import { Game, MoveId, MoveSummary } from '../game.mjs' */
 
 /**
  * @typedef {{
- *   buttons: Map<NodeId, HTMLButtonElement>,
- *   edges: Map<NodeId, SVGPathElement>,
- *   active: Set<NodeId>,
+ *   buttons: Map<MoveId, HTMLButtonElement>,
+ *   edges: Map<MoveId, SVGPathElement>,
+ *   parents: Map<MoveId, MoveId|null>,
+ *   active: Set<MoveId>,
  *   selected?: HTMLButtonElement,
  * }} DrawnTree
  */
@@ -18,16 +19,15 @@ const svg = 'http://www.w3.org/2000/svg';
 const drawn = new WeakMap();
 
 /**
- * Draws every node of the tree, then marks the current position. Call this when
- * the tree's shape or labels change; use markMoveTree when only the cursor moved.
+ * Draws every move of the game's record, then marks the move being viewed. Call this when the
+ * record's moves change; use markMoveTree when only the move being viewed changed.
  * @param {HTMLElement} container
- * @param {Engine} game
- * @param {NodeId} root
- * @param {(node: EngineNode) => string} describe
- * @param {(id: NodeId) => void} select
+ * @param {Game} game
+ * @param {(move: MoveSummary) => string} describe
+ * @param {(id: MoveId) => void} select
  */
-export function renderMoveTree(container, game, root, describe, select) {
-  const { entries, width, height } = layout(game, root);
+export function renderMoveTree(container, game, describe, select) {
+  const { entries, width, height } = layout(game.moves);
   const doc = container.ownerDocument;
   const graph = doc.createElement('div');
   graph.className = 'move-graph';
@@ -40,26 +40,27 @@ export function renderMoveTree(container, game, root, describe, select) {
   graph.append(edges);
 
   /** @type {DrawnTree} */
-  const tree = { buttons: new Map(), edges: new Map(), active: new Set() };
-  for (const { node, x, y, from } of entries) {
+  const tree = { buttons: new Map(), edges: new Map(), parents: new Map(), active: new Set() };
+  for (const { summary, x, y, from } of entries) {
+    tree.parents.set(summary.id, summary.parentId);
     if (from) {
       const edge = doc.createElementNS(svg, 'path');
       edge.setAttribute('d', `M ${from.x} ${from.y} H ${from.x + 14} L ${x} ${y}`);
       edges.append(edge);
-      tree.edges.set(node.id, edge);
+      tree.edges.set(summary.id, edge);
     }
-    const move = node.state.lastMove;
+    const { move } = summary;
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = `move-node ${move?.color ?? 'root'}`;
     button.style.left = `${x}px`;
     button.style.top = `${y}px`;
-    button.textContent = move?.kind === 'pass' ? 'P' : String(node.state.moveNumber);
-    button.title = describe(node);
+    button.textContent = move?.kind === 'pass' ? 'P' : String(summary.moveNumber);
+    button.title = describe(summary);
     button.setAttribute('aria-label', button.title);
-    button.addEventListener('click', () => select(node.id));
+    button.addEventListener('click', () => select(summary.id));
     graph.append(button);
-    tree.buttons.set(node.id, button);
+    tree.buttons.set(summary.id, button);
   }
   const hadFocus = hasFocusWithin(container);
   container.replaceChildren(graph);
@@ -68,9 +69,9 @@ export function renderMoveTree(container, game, root, describe, select) {
 }
 
 /**
- * Moves the current-position marks of a tree drawn by renderMoveTree.
+ * Moves the current-move marks of a tree drawn by renderMoveTree.
  * @param {HTMLElement} container
- * @param {Engine} game
+ * @param {Game} game
  */
 export function markMoveTree(container, game) {
   const tree = drawn.get(container);
@@ -83,18 +84,17 @@ function hasFocusWithin(container) {
   return container.contains(active) && active !== container;
 }
 
-/** @param {HTMLElement} container @param {DrawnTree} tree @param {Engine} game @param {boolean} hadFocus */
+/** @param {HTMLElement} container @param {DrawnTree} tree @param {Game} game @param {boolean} hadFocus */
 function mark(container, tree, game, hadFocus) {
-  const cursor = game.getNode();
-  /** @type {Set<NodeId>} */
+  /** @type {Set<MoveId>} */
   const active = new Set();
-  for (let id = /** @type {NodeId|null} */ (cursor.id); id !== null; id = game.getNode(id).parentId) active.add(id);
+  for (let id = /** @type {MoveId|null|undefined} */ (game.move.id); id; id = tree.parents.get(id)) active.add(id);
   for (const id of tree.active) if (!active.has(id)) tree.edges.get(id)?.classList.remove('active');
   for (const id of active) if (!tree.active.has(id)) tree.edges.get(id)?.classList.add('active');
   tree.active = active;
 
   tree.selected?.removeAttribute('aria-current');
-  const selected = tree.buttons.get(cursor.id);
+  const selected = tree.buttons.get(game.move.id);
   tree.selected = selected;
   if (!selected) return;
   selected.setAttribute('aria-current', 'step');
@@ -103,25 +103,33 @@ function mark(container, tree, game, hadFocus) {
   container.scrollTop = reveal(container.scrollTop, container.clientHeight, selected.offsetTop);
 }
 
-/** @param {Engine} game @param {NodeId} root */
-function layout(game, root) {
-  /** @type {{id:NodeId, column:number, lane:number|null, from?:{x:number,y:number}}[]} */
-  const pending = [{ id: root, column: 0, lane: 0 }];
+/** @param {readonly MoveSummary[]} moves */
+function layout(moves) {
+  /** @type {Map<MoveId, MoveSummary[]>} */
+  const children = new Map();
+  for (const summary of moves) {
+    if (summary.parentId === null) continue;
+    const list = children.get(summary.parentId);
+    if (list) list.push(summary);
+    else children.set(summary.parentId, [summary]);
+  }
+  /** @type {{ summary: MoveSummary, column: number, lane: number|null, from?: { x: number, y: number } }[]} */
+  const pending = [{ summary: moves[0], column: 0, lane: 0 }];
   const entries = [];
   let lastColumn = 0;
   let lastLane = 0;
   while (pending.length) {
     const entry = pending.pop();
     if (!entry) break;
-    const { id, column, lane: assigned, from } = entry;
-    const node = game.getNode(id);
+    const { summary, column, lane: assigned, from } = entry;
     const lane = assigned ?? ++lastLane;
     const x = inset + column * step;
     const y = inset + lane * step;
-    entries.push({ node, x, y, from });
+    entries.push({ summary, x, y, from });
     lastColumn = Math.max(lastColumn, column);
-    for (let i = node.children.length - 1; i >= 0; i--) {
-      pending.push({ id: node.children[i], column: column + 1, lane: i === 0 ? lane : null, from: { x, y } });
+    const next = children.get(summary.id) ?? [];
+    for (let i = next.length - 1; i >= 0; i--) {
+      pending.push({ summary: next[i], column: column + 1, lane: i === 0 ? lane : null, from: { x, y } });
     }
   }
   return { entries, width: inset * 2 + lastColumn * step, height: inset * 2 + lastLane * step };

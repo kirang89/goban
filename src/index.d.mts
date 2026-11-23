@@ -1,6 +1,6 @@
-import type { Color, LastMove, Mark, Point, Rules, Size, Stone } from './game.mjs';
-import type { NodeId } from './engine.mjs';
+import type { Action, Game, Result } from './game.mjs';
 
+// The game core: values and pure functions. See game.d.mts.
 export * from './game.mjs';
 
 export type Background = 'dark' | 'light' | 'transparent';
@@ -10,8 +10,8 @@ export type Style = 'classic' | 'realistic';
 export type View = 'top' | 'seated';
 
 export interface BoardOptions {
-  /** Size of the first game. Defaults to 19. A newGame action can start a game of another size. */
-  size?: Size;
+  /** The game to show first. Defaults to newGame(): a 19×19 game in play mode. Size and mode come from the game. */
+  game?: Game;
   /** Accessible name for the board. Defaults to 'Go board'. */
   label?: string;
   /** Defaults to 'classic'. 'realistic' falls back to 'classic' where WebGL2 is unavailable. */
@@ -22,31 +22,26 @@ export interface BoardOptions {
   coordinates?: boolean;
   /** Defaults to 'dark'. */
   background?: Background;
-  /** What the board shows around it. Defaults to 'play'. See BoardSettings.mode. */
-  mode?: 'play' | 'review';
   /** Previous and next buttons and the move number under the board. Defaults to true. */
   navigation?: boolean;
 }
 
-/** Board settings that can change after creation, through configure. */
+/**
+ * Display settings that can change after creation, through configure. What the board shows around
+ * it follows the mode of the game it shows: play mode shows the board, where clicks play stones (or
+ * set group statuses while scoring), with navigation under it; review mode adds a sidebar with mark
+ * tools, the move tree, a comment box, and Open and Save SGF.
+ */
 export interface BoardSettings {
   style: Style;
   view: View;
   coordinates: boolean;
   background: Background;
-  /**
-   * 'play' shows the board, where clicks play stones (or mark dead stones while scoring), with
-   * navigation under it. 'review' adds a sidebar with mark tools, the move tree, a comment box, and
-   * Open and Save SGF. Both show a status line under the board while scoring, once the game is
-   * over, and when a click is refused. Everything else, such as passing, resigning, accepting the
-   * score and new games, is done through board.act.
-   */
-  mode: 'play' | 'review';
   /** Previous and next buttons and the move number under the board. */
   navigation: boolean;
   /**
-   * A stone sound for every stone placed, by a person or by board.act. Set through configure
-   * only; boards start with it off, and the sound loads the first time it's turned on.
+   * A stone sound for every stone placed. Set through configure only; boards start with it off, and
+   * the sound loads the first time it's turned on.
    */
   sound: boolean;
   /**
@@ -56,117 +51,27 @@ export interface BoardSettings {
   stats: boolean;
 }
 
-/** One node of the game tree, without its position. */
-export interface TreeNode {
-  readonly id: NodeId;
-  readonly parentId: NodeId | null;
-  readonly move: LastMove | null;
-}
-
-/** A frozen, JSON-serializable snapshot of what the board shows. */
-export interface BoardState {
-  readonly size: Size;
-  readonly stones: readonly Readonly<Stone>[];
-  /** Whose turn it is. */
-  readonly next: Color;
-  readonly captures: Readonly<Record<Color, number>>;
-  readonly lastMove: LastMove | null;
-  readonly moveNumber: number;
-  /** The node being shown. */
-  readonly node: {
-    readonly id: NodeId;
-    readonly parentId: NodeId | null;
-    readonly children: readonly NodeId[];
-    readonly marks: readonly Mark[];
-    readonly comment: string | null;
-  };
-  /** Every node in the record, in creation order. */
-  readonly tree: readonly TreeNode[];
-  /** Scoring rules for this game. New games default to Japanese; opened files use their RU. */
-  readonly rules: Rules;
-  /** Points added to White's score. New games default to the rules' komi; opened files use their KM. */
-  readonly komi: number;
-  /**
-   * 'scoring' after two passes in a row, while dead stones are marked; 'ended' after the score is
-   * accepted or a player resigns. Moves are refused in both until play resumes.
-   */
-  readonly phase: 'play' | 'scoring' | 'ended';
-  /** The count while scoring and after the game ends; null during play. */
-  readonly score: Score | null;
-}
-
-export interface Score {
-  /** As SGF RE writes it: 'B+3.5', 'W+0.5', '0' for a draw, or 'B+R' / 'W+R' after resignation. */
-  readonly result: string;
-  /** Points for each side, komi included for White; null after resignation. */
-  readonly black: number | null;
-  readonly white: number | null;
-  readonly territory: { readonly black: readonly Point[]; readonly white: readonly Point[] };
-  /** Stones marked dead. */
-  readonly dead: readonly Point[];
-  /** Empty points counted for neither side: dame, and regions marked neutral. */
-  readonly neutral: readonly Point[];
-}
-
-/**
- * A change to the game or the view, as data. board.act applies it through
- * the same code path as a person's input on the board.
- */
-export type Action =
-  | { type: 'play'; at: Point }
-  | { type: 'pass' }
-  | { type: 'newGame'; size?: Size; rules?: Rules; /** Multiple of 0.5. Defaults to the rules' komi. */ komi?: number }
-  | { type: 'previous' }
-  | { type: 'next' }
-  | { type: 'goTo'; node: NodeId }
-  | { type: 'mark'; at: Point; kind: 'circle' | 'triangle' | 'square' | 'cross' | 'selection' }
-  | { type: 'label'; at: Point; text: string }
-  | { type: 'unmark'; at: Point }
-  | { type: 'comment'; text: string }
-  | { type: 'loadSgf'; text: string | Uint8Array }
-  /** The player to move resigns. */
-  | { type: 'resign' }
-  /** While scoring: a stone toggles its whole group dead; an empty point toggles its region neutral. */
-  | { type: 'toggleDead'; at: Point }
-  /** While scoring: ends the game with the current count and records it in the SGF. */
-  | { type: 'acceptScore' }
-  /** Takes back an accepted score or resignation, or leaves scoring to play on. */
-  | { type: 'resumePlay' }
-  | { type: 'saveSgf' };
-
-/** Why an action was rejected. */
-export type ActionError =
-  | 'occupied' | 'suicide' | 'ko' | 'out-of-bounds'
-  | 'unknown-node' | 'invalid-size' | 'invalid-mark' | 'invalid-label' | 'invalid-comment'
-  | 'invalid-sgf' | 'unreplayable-sgf' | 'unknown-action'
-  | 'invalid-rules' | 'invalid-komi' | 'game-over' | 'scoring' | 'not-scoring';
-
-export type ActionResult =
-  | { readonly ok: true; readonly state: BoardState; /** Present for saveSgf. */ readonly sgf?: string }
-  | { readonly ok: false; readonly error: ActionError; readonly message?: string; readonly state: BoardState };
-
-export interface ChangeEvent {
-  /**
-   * What changed the board. Undo and redo aren't public actions, and the board has no undo control,
-   * so they don't occur at present.
-   */
-  readonly action: Action | { type: 'undo' } | { type: 'redo' };
-  readonly state: BoardState;
-  /** 'user' for a person's input on the board, 'api' for board.act. */
-  readonly source: 'user' | 'api';
-}
-
 export interface Board {
-  /** A snapshot of what the board shows. */
-  getState(): BoardState;
-  /** Applies an action, in either mode. Rejected actions change nothing and say why. */
-  act(action: Action): ActionResult;
-  /** Called after every change made by a person or by board.act. Returns a function that stops it. */
-  onChange(listener: (event: ChangeEvent) => void): () => void;
+  /** The game the board shows. */
+  readonly state: Game;
+  /** Shows another game value. onChange fires once, with source 'api'; showing the game already shown does nothing. */
+  show(game: Game): void;
+  /**
+   * Called after every change to the game shown: 'user' for a person's input (applied by an
+   * uncontrolled board, or returned by the intent handler), 'api' for show. Returns a function that stops it.
+   */
+  onChange(listener: (state: Game, event: { readonly source: 'user' | 'api'; readonly action?: Action }) => void): () => void;
+  /**
+   * Makes the board controlled: what a person does on it comes to the handler as an action, and the
+   * board changes nothing itself. A returned ok result is shown; a returned refusal's reason shows
+   * under the board; nothing returned leaves it to the caller to show. One handler; null makes the
+   * board uncontrolled again.
+   */
+  onIntent(handler: ((action: Action) => Result | void) | null): void;
   /**
    * Changes any of the settings in place, keeping the game, hover and focus. Focus in a part that
-   * a new mode or navigation setting hides moves to the board. Resolves to the settings in use:
-   * 'realistic' falls back to 'classic' without WebGL2.
+   * navigation: false hides moves to the board. Resolves to the settings in use: 'realistic' falls
+   * back to 'classic' without WebGL2.
    */
   configure(changes: Partial<BoardSettings>): Promise<BoardSettings>;
   readonly style: Style;
@@ -175,5 +80,5 @@ export interface Board {
   destroy(): void;
 }
 
-/** Mounts a board that people can play on, or review games on in review mode. */
+/** Mounts a board that shows a game and lets people play on it, or review it in review mode. */
 export function createBoard(container: HTMLElement, options?: BoardOptions): Promise<Board>;
