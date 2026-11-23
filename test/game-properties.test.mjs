@@ -1,0 +1,111 @@
+// Randomised checks of what the Lean model can't express: game values never change, move IDs are
+// never reused, play mode is a live game, and review-only functions are refused in play mode.
+// Long seeded sequences of actions go through apply, including going back to earlier values (undo).
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { apply, newGame, openSgf, saveSgf } from '../src/game.mjs';
+
+const REVIEW_ONLY = new Set(['markPoint', 'labelPoint', 'clearMark', 'setComment']);
+const NAVIGATION = new Set(['goToMove', 'nextMove', 'previousMove', 'setMode']);
+
+/** The latest move of the main line: from the start, each move's first continuation. */
+function latest(game) {
+  const first = new Map();
+  for (const m of game.moves) if (m.parentId !== null && !first.has(m.parentId)) first.set(m.parentId, m.id);
+  let id = game.moves[0].id;
+  while (first.has(id)) id = first.get(id);
+  return id;
+}
+
+function randomAction(random, game, seenIds) {
+  const point = () => ({ x: random(game.size + 2) - 1, y: random(game.size + 2) - 1 });
+  const stone = () => game.stones.length && random(2) ? (({ x, y }) => ({ x, y }))(game.stones[random(game.stones.length)]) : point();
+  const kind = random(100);
+  if (kind < 40) return { type: 'play', point: point() };
+  if (kind < 46) return { type: 'pass' };
+  if (kind < 47) return { type: 'resign' };
+  if (kind < 53) return { type: 'goToMove', move: random(5) ? seenIds[random(seenIds.length)] : 'nowhere' };
+  if (kind < 58) return { type: 'previousMove' };
+  if (kind < 61) return { type: 'nextMove' };
+  if (kind < 64) return { type: 'markPoint', point: point(), shape: ['circle', 'triangle', 'square', 'cross', 'selection'][random(5)] };
+  if (kind < 66) return { type: 'labelPoint', point: point(), text: 'ABC'[random(3)] };
+  if (kind < 68) return { type: 'clearMark', point: point() };
+  if (kind < 70) return { type: 'setComment', text: random(2) ? '' : `note ${random(9)}` };
+  if (kind < 80) return { type: 'markGroup', point: stone(), status: ['alive', 'dead', 'seki'][random(3)] };
+  if (kind < 83) return { type: 'acceptScore' };
+  if (kind < 86) return { type: 'resumePlay' };
+  if (kind < 90) return { type: 'setMode', mode: random(2) ? 'play' : 'review' };
+  // Malformed JSON from an agent.
+  return [{ type: 'play' }, { type: 'markPoint', point: point(), shape: 'star' }, { type: 'fly' }, null, { type: 'play', point: { x: 0.5, y: 1 } }][random(5)];
+}
+
+for (const seed of [1, 29, 314, 2718, 65537]) {
+  test(`seeded action sequence ${seed}: values never change, IDs never move, play mode stays live`, () => {
+    let state = seed;
+    const random = n => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return Math.floor(state / 2 ** 32 * n);
+    };
+    const size = [9, 13, 19][seed % 3];
+    let game = seed % 2 ? newGame({ size }) : openSgf(`(;FF[4]GM[1]SZ[${size}];B[cc];W[dd](;B[ee])(;B[ff]))`, { mode: 'play' }).game;
+    /** Every value made, with its JSON when it was made. */
+    const values = [{ game, json: JSON.stringify(game), sgf: saveSgf(game) }];
+    /** What each move ID named when first seen: its parent and move. */
+    const named = new Map();
+    const record = value => {
+      for (const m of value.moves) {
+        const what = JSON.stringify([m.parentId, m.move, m.moveNumber]);
+        if (!named.has(m.id)) named.set(m.id, what);
+        else assert.equal(named.get(m.id), what, `ID ${m.id} names a different move`);
+      }
+    };
+    record(game);
+    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0 };
+    for (let step = 0; step < 1500; step++) {
+      // Sometimes go back to an earlier value, as undo would, and go on from there.
+      if (random(25) === 0) {
+        game = values[random(values.length)].game;
+        counts.undo++;
+      }
+      const action = randomAction(random, game, [...named.keys()]);
+      const before = { json: JSON.stringify(game), sgf: saveSgf(game) };
+      const result = apply(game, action);
+      // The game given is never changed.
+      assert.equal(JSON.stringify(game), before.json);
+      assert.equal(saveSgf(game), before.sgf);
+      assert.equal(Object.isFrozen(result), true);
+      if (!result.ok) {
+        counts[result.error.code === 'invalid-action' ? 'invalid' : 'refused']++;
+        if (action && game.mode === 'play' && REVIEW_ONLY.has(action.type) && result.error.code !== 'invalid-action') {
+          assert.equal(result.error.code, 'not-in-review');
+          counts.reviewRefused++;
+        }
+        if (result.error.code === 'not-at-latest-move') counts.liveRefused++;
+        continue;
+      }
+      counts.ok++;
+      const next = result.game;
+      // Review-only functions never succeed in play mode.
+      assert.ok(!(game.mode === 'play' && REVIEW_ONLY.has(action.type)), `${action.type} succeeded in play mode`);
+      if (action.type !== 'openSgf') record(next);
+      // Play mode is a live game: a change other than navigation happens only at the latest move,
+      // and keeps every earlier move as it was; new moves only follow the latest move.
+      if (game.mode === 'play' && !NAVIGATION.has(action.type) && next !== game) {
+        counts.playModeChanges++;
+        assert.equal(game.move.id, latest(game), `${action.type} changed a live game away from its latest move`);
+        const old = new Map(game.moves.map(m => [m.id, JSON.stringify(m)]));
+        for (const [id, json] of old) assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json);
+        for (const m of next.moves) if (!old.has(m.id)) assert.equal(m.parentId, latest(game));
+      }
+      game = next;
+      values.push({ game, json: JSON.stringify(game), sgf: saveSgf(game) });
+    }
+    // Every value ever made is exactly as it was made.
+    for (const value of values) {
+      assert.equal(JSON.stringify(value.game), value.json);
+      assert.equal(saveSgf(value.game), value.sgf);
+    }
+    // The sequence exercised what it checks.
+    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo']) assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`);
+  });
+}
