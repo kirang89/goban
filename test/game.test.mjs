@@ -221,6 +221,24 @@ test('accepting the score ends the game and records it in the SGF', () => {
   assert.doesNotMatch(saveSgf(resumed), /RE\[|TB\[/);
 });
 
+test('accepting the score records the game’s own rules', () => {
+  const scoring = moves(split(newGame({ size: 9, rules: 'chinese' })), [null, null]);
+  const sgf = saveSgf(must(acceptScore(scoring)));
+  assert.match(sgf, /RU\[Chinese\]/);
+  assert.doesNotMatch(sgf, /RU\[Japanese\]/);
+});
+
+test('a new result at another move takes the old count off the record', () => {
+  const scored = must(acceptScore(moves(split(review(9)), [null, null])));
+  assert.match(saveSgf(scored), /TB\[aa\]/);
+  // Back before the passes, a variation ends by resignation instead.
+  const earlier = must(previousMove(must(previousMove(scored))));
+  const resigned = must(resign(must(play(earlier, at(0, 0)))));
+  const sgf = saveSgf(resigned);
+  assert.match(sgf, /RE\[B\+R\]/);
+  assert.doesNotMatch(sgf, /TB\[|TW\[/);
+});
+
 test('the player to move resigns, and resuming takes it back', () => {
   const resigned = must(resign(moves(newGame({ size: 9 }), [[2, 2]])));
   assert.deepEqual([resigned.phase, resigned.score.result, resigned.score.black, resigned.score.groups], ['over', 'B+R', null, []]);
