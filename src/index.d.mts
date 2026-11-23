@@ -1,27 +1,13 @@
-import type { LastMove, NodeId } from './game.mjs';
+import type { Color, LastMove, Mark, Point, Rules, Size, Stone } from './game.mjs';
+import type { NodeId } from './engine.mjs';
 
-export type Color = 'black' | 'white';
-export type Size = 9 | 13 | 19;
+export * from './game.mjs';
+
 export type Background = 'dark' | 'light' | 'transparent';
 /** 'classic' draws photographed artwork with Canvas 2D. 'realistic' path-traces the board with WebGL2. */
 export type Style = 'classic' | 'realistic';
 /** Where the realistic style's camera sits. The classic style is always drawn from the top. */
 export type View = 'top' | 'seated';
-/** Japanese counts territory and prisoners; Chinese counts area (stones and territory). */
-export type Rules = 'japanese' | 'chinese';
-
-export interface Point {
-  x: number;
-  y: number;
-}
-
-export interface Stone extends Point {
-  color: Color;
-}
-
-export type Mark =
-  | { at: Point; kind: 'circle' | 'triangle' | 'square' | 'cross' | 'selection' }
-  | { at: Point; kind: 'label'; text: string };
 
 export interface BoardOptions {
   /** Size of the first game. Defaults to 19. A newGame action can start a game of another size. */

@@ -10,7 +10,7 @@ import { markMoveTree, renderMoveTree } from './ui/move-tree.mjs';
 /** @import { Action, ActionResult, Background, Board, BoardOptions, BoardSettings, BoardState, ChangeEvent, Mark, Point, Size, Style, View } from './index.mjs' */
 /** @typedef {BoardSettings['mode']} Mode */
 /** @import { Cursor, Renderer, ResolvedFrame } from './renderers/types.d.mts' */
-/** @import { GameNode } from './game.mjs' */
+/** @import { EngineNode } from './engine.mjs' */
 
 /** @type {Partial<Record<string, [number, number]>>} */
 const directions = {
@@ -359,7 +359,7 @@ export async function createBoard(container, {
     };
   }
 
-  /** @param {GameNode} node */
+  /** @param {EngineNode} node */
   function nodeLabel(node) {
     const move = node.state.lastMove;
     if (node.parentId === null) return 'Start';

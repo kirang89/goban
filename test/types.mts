@@ -1,5 +1,4 @@
 import { createBoard, type Action, type ActionResult, type BoardState, type ChangeEvent } from '../src/index.mjs';
-import { createGame, IllegalMoveError } from '../src/game.mjs';
 
 // People: create a board; it drives itself.
 const board = await createBoard(document.createElement('div'));
@@ -80,14 +79,43 @@ board.stats;
 board.render({ size: 19 });
 board.destroy();
 
-const game = createGame({ size: 9 });
-const state = game.play({ x: 1, y: 0 });
-// @ts-expect-error Snapshots cannot expose writable captures.
-state.captures.black = 10;
-// @ts-expect-error Snapshot stones are immutable.
-state.stones[0].x = 2;
-// @ts-expect-error Passing is a separate operation.
-game.play(null);
-const error = new IllegalMoveError('ko');
-// @ts-expect-error Reasons are a closed union.
-const invalid: typeof error.reason = 'bad move';
+// The game core: values and pure functions.
+import {
+  apply, newGame, openSgf, play, saveSgf, markGroup, goToMove, setMode,
+  type Game, type GoError, type Result, type MoveId, type Score,
+} from '../src/game.mjs';
+const game: Game = newGame({ size: 9, rules: 'chinese', komi: 7.5, mode: 'review' });
+// @ts-expect-error Sizes are 9, 13 and 19.
+newGame({ size: 15 });
+// @ts-expect-error Modes are play and review.
+newGame({ mode: 'edit' });
+// @ts-expect-error Games are read-only.
+game.komi = 3;
+// @ts-expect-error Stones are read-only.
+game.stones[0].x = 2;
+const played: Result = play(game, { x: 3, y: 3 });
+if (played.ok) {
+  const next: Game = played.game;
+  const id: MoveId = next.move.id;
+  goToMove(next, id);
+} else {
+  const error: GoError = played.error;
+  if (error.code === 'ko') { const where: { x: number; y: number } = error.point; }
+  if (error.code === 'invalid-sgf') { const position: number = error.at; }
+  // @ts-expect-error Codes are a closed union.
+  if (error.code === 'out-of-bounds') {}
+}
+// @ts-expect-error Passing is a separate function.
+play(game, null);
+const score: Score | null = game.score;
+const status: 'alive' | 'dead' | 'seki' | undefined = score?.groups[0]?.status;
+markGroup(game, { x: 0, y: 0 }, 'seki');
+// @ts-expect-error Statuses are alive, dead and seki.
+markGroup(game, { x: 0, y: 0 }, 'neutral');
+apply(game, { type: 'markGroup', point: { x: 0, y: 0 }, status: 'dead' });
+apply(game, { type: 'openSgf', text: '(;GM[1])' });
+// @ts-expect-error Undo isn't a game function: keep the earlier value instead.
+apply(game, { type: 'undo' });
+const opened: Result = openSgf(new Uint8Array(), { mode: 'play' });
+const text: string = saveSgf(game);
+setMode(game, 'play');

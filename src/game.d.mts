@@ -1,57 +1,199 @@
-import type { Mark, Point, Size, Stone } from './index.mjs';
+// The game core: games are immutable values, and pure functions return new ones. It loads without
+// the DOM, so Node agents and servers can import './game.mjs' directly. './index.mjs' re-exports it.
 
-export type IllegalMoveReason = 'out-of-bounds' | 'occupied' | 'suicide' | 'ko';
+export type Color = 'black' | 'white';
+export type Size = 9 | 13 | 19;
+/** Japanese counts territory and prisoners; Chinese counts area (stones and territory). */
+export type Rules = 'japanese' | 'chinese';
+/** 'play' is a live game; 'review' allows variations from any move, marks and comments. */
+export type Mode = 'play' | 'review';
 
-export class IllegalMoveError extends Error {
-  readonly reason: IllegalMoveReason;
-  constructor(reason: IllegalMoveReason);
+export interface Point {
+  x: number;
+  y: number;
 }
+
+export interface Stone extends Point {
+  color: Color;
+}
+
+/** The shapes markPoint places. 'selection' is drawn as a dot. */
+export type Shape = 'circle' | 'triangle' | 'square' | 'cross' | 'selection';
+
+export type Mark =
+  | { at: Point; kind: Shape }
+  | { at: Point; kind: 'label'; text: string };
 
 export type PlayMove = Readonly<{
   kind: 'play';
   point: Readonly<Point>;
-  color: Stone['color'];
+  color: Color;
 }>;
 
 export type PassMove = Readonly<{
   kind: 'pass';
-  color: Stone['color'];
+  color: Color;
 }>;
 
 export type LastMove = PlayMove | PassMove;
 
-export interface GameState {
-  readonly size: Size;
-  readonly stones: readonly Readonly<Stone>[];
-  readonly next: Stone['color'];
-  readonly captures: Readonly<Record<Stone['color'], number>>;
-  readonly lastMove: LastMove | null;
+/**
+ * Opaque, and never reused within a game's history: an ID names the same move in every value that
+ * contains that move.
+ */
+export type MoveId = string;
+
+/** One move in the record. The record's first entry is the start of the game, with `move: null`. */
+export interface MoveSummary {
+  readonly id: MoveId;
+  readonly parentId: MoveId | null;
+  /** The move played; null for the start and for setup-only nodes in a file. */
+  readonly move: LastMove | null;
+  /** Moves and passes from the start to this one. */
   readonly moveNumber: number;
 }
 
-/** IDs are stable within a game record. */
-export type NodeId = number;
+/** A group's life status, as the players agree it while scoring. */
+export type GroupStatus = 'alive' | 'dead' | 'seki';
 
-export interface GameNode {
-  readonly id: NodeId;
-  readonly parentId: NodeId | null;
-  readonly children: readonly NodeId[];
-  readonly state: GameState;
-  readonly marks: readonly Mark[];
-  readonly comment: string | null;
+export interface Score {
+  /** As SGF RE writes it: 'B+3.5', 'W+0.5', '0' for a draw, or 'B+R' / 'W+R' after resignation. */
+  readonly result: string;
+  /** Points for each side, komi included for White; null after resignation. */
+  readonly black: number | null;
+  readonly white: number | null;
+  readonly territory: { readonly black: readonly Point[]; readonly white: readonly Point[] };
+  /**
+   * Empty points counted for neither side: points bordered by both colours, and, under Japanese
+   * rules, the empty areas a seki group touches. Dead stones' points count as empty.
+   */
+  readonly dame: readonly Point[];
+  /** Every group on the board, with its status. */
+  readonly groups: readonly { readonly stones: readonly Point[]; readonly color: Color; readonly status: GroupStatus }[];
 }
 
+/**
+ * A game: frozen, plain data. `JSON.stringify(game)` gives these fields. Only values made by this
+ * module's functions are games; a copy or a plain object is refused.
+ */
 export interface Game {
-  getState(): GameState;
-  play(point: Point): GameState;
-  pass(): GameState;
-  getNode(id?: NodeId): GameNode;
-  goTo(id: NodeId): GameNode;
-  previous(): GameNode;
-  next(childId?: NodeId): GameNode;
+  readonly size: Size;
+  readonly rules: Rules;
+  /** Points added to White's score. */
+  readonly komi: number;
+  readonly mode: Mode;
+  /** The position at the move being viewed. */
+  readonly stones: readonly Readonly<Stone>[];
+  readonly toPlay: Color;
+  /** Stones each side has captured. */
+  readonly prisoners: Readonly<Record<Color, number>>;
+  readonly lastMove: LastMove | null;
+  readonly moveNumber: number;
+  /** The move being viewed. */
+  readonly move: {
+    readonly id: MoveId;
+    readonly parentId: MoveId | null;
+    readonly children: readonly MoveId[];
+    readonly marks: readonly Mark[];
+    readonly comment: string | null;
+  };
+  /** Every move in the record, parents before children, variations in order. */
+  readonly moves: readonly MoveSummary[];
+  /**
+   * 'scoring' after two passes in a row, while groups are marked; 'over' at the move where the game
+   * ended (an accepted score, a resignation, or a file's result). Moves wait in both.
+   */
+  readonly phase: 'playing' | 'scoring' | 'over';
+  /** The count while scoring and once the game is over; null while playing. */
+  readonly score: Score | null;
 }
 
-export function createGame(options?: Readonly<{ size?: Size }>): Game;
+/**
+ * Why a function refused. These are situations a correct caller can run into; a programmer error,
+ * such as a point that isn't integers or a value that isn't a game, throws instead.
+ */
+export type GoError =
+  | { readonly code: 'occupied'; readonly point: Point; readonly message: string }
+  | { readonly code: 'suicide'; readonly point: Point; readonly message: string }
+  /** `point` can't be retaken yet. */
+  | { readonly code: 'ko'; readonly point: Point; readonly message: string }
+  | { readonly code: 'off-board'; readonly point: Point; readonly message: string }
+  | { readonly code: 'game-over'; readonly message: string }
+  /** Moves wait while the count is being agreed. */
+  | { readonly code: 'scoring'; readonly message: string }
+  | { readonly code: 'not-scoring'; readonly message: string }
+  /** Play mode is a live game: moves are only played at the latest move of the main line. */
+  | { readonly code: 'not-at-latest-move'; readonly message: string }
+  /** markGroup on an empty point. */
+  | { readonly code: 'not-a-group'; readonly point: Point; readonly message: string }
+  | { readonly code: 'not-in-review'; readonly message: string }
+  | { readonly code: 'unknown-move'; readonly move: MoveId; readonly message: string }
+  /** `at` is the character position where the file stopped making sense. */
+  | { readonly code: 'invalid-sgf'; readonly at: number; readonly message: string }
+  /** `move` is the node in the file, counting the start as 0, that can't be played. */
+  | { readonly code: 'unplayable-sgf'; readonly move: number; readonly message: string }
+  /** apply only: an action object it can't use. */
+  | { readonly code: 'invalid-action'; readonly message: string };
 
-/** @internal */
-export function createRecord(size: Size, entries: readonly import('./sgf.mjs').RecordEntry[]): Game;
+export type Result =
+  | { readonly ok: true; readonly game: Game }
+  | { readonly ok: false; readonly error: GoError };
+
+/** Every function that takes a game, as data, for apply. */
+export type Action =
+  | { type: 'play'; point: Point }
+  | { type: 'pass' }
+  | { type: 'resign' }
+  | { type: 'goToMove'; move: MoveId }
+  | { type: 'nextMove' }
+  | { type: 'previousMove' }
+  | { type: 'markPoint'; point: Point; shape: Shape }
+  | { type: 'labelPoint'; point: Point; text: string }
+  | { type: 'clearMark'; point: Point }
+  | { type: 'setComment'; text: string }
+  | { type: 'markGroup'; point: Point; status: GroupStatus }
+  | { type: 'acceptScore' }
+  | { type: 'resumePlay' }
+  | { type: 'setMode'; mode: Mode }
+  /** Opens a file as a new game in review mode; the game given to apply isn't used. */
+  | { type: 'openSgf'; text: string | Uint8Array };
+
+/** A new game, in play mode by default. Throws on bad options. Komi defaults to the rules' komi. */
+export function newGame(options?: { size?: Size; rules?: Rules; komi?: number; mode?: Mode }): Game;
+/** Opens an SGF file, in review mode by default, at its start; in play mode, at the latest move of its main line. */
+export function openSgf(text: string | Uint8Array, options?: { mode?: Mode }): Result;
+/** The game's SGF text. An untouched file comes back as it was read. */
+export function saveSgf(game: Game): string;
+
+/** The player to move plays at the point. In review mode, playing at an earlier move starts a variation. */
+export function play(game: Game, point: Point): Result;
+export function pass(game: Game): Result;
+/** The player to move resigns. */
+export function resign(game: Game): Result;
+
+export function goToMove(game: Game, move: MoveId): Result;
+/** Follows the first continuation; at the last move it returns the same game. */
+export function nextMove(game: Game): Result;
+/** At the start it returns the same game. */
+export function previousMove(game: Game): Result;
+
+/** Review only. Replaces whatever mark or label is on the point. */
+export function markPoint(game: Game, point: Point, shape: Shape): Result;
+/** Review only. The text is trimmed and can't be empty. */
+export function labelPoint(game: Game, point: Point, text: string): Result;
+/** Review only. */
+export function clearMark(game: Game, point: Point): Result;
+/** Review only. A comment on the move being viewed. */
+export function setComment(game: Game, text: string): Result;
+
+/** While scoring: sets the status of the whole group at the point. */
+export function markGroup(game: Game, point: Point, status: GroupStatus): Result;
+/** While scoring: ends the game with the current count and records it in the SGF. */
+export function acceptScore(game: Game): Result;
+/** Takes back an accepted score or resignation, or leaves scoring to play on. */
+export function resumePlay(game: Game): Result;
+
+export function setMode(game: Game, mode: Mode): Result;
+
+/** Calls the function an action names. A malformed action is refused with 'invalid-action'. */
+export function apply(game: Game, action: Action): Result;

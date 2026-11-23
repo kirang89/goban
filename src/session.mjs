@@ -1,4 +1,4 @@
-import { IllegalMoveError } from './game.mjs';
+import { IllegalMoveError } from './engine.mjs';
 import { nodeValues, parseSgf, replaySgf, rootValue, SgfError, SgfReplayError, withMarks, withProperties } from './sgf.mjs';
 import { DEFAULT_KOMI, groupAt, key, regionAt, score } from './scoring.mjs';
 
@@ -6,7 +6,7 @@ import { DEFAULT_KOMI, groupAt, key, regionAt, score } from './scoring.mjs';
 /** @typedef {import('./index.mjs').ActionError} ActionErrorCode */
 /** @typedef {{ type: 'undo' } | { type: 'redo' }} UndoAction Internal for now: no control or public action reaches it. */
 /** @typedef {import('./scoring.mjs').Rules} Rules */
-/** @import { Game, GameNode } from './game.mjs' */
+/** @import { Engine, EngineNode } from './engine.mjs' */
 /** @import { SgfDocument } from './sgf.mjs' */
 
 const SIZES = [9, 13, 19];
@@ -58,7 +58,7 @@ export function createSession(size) {
   let komi = DEFAULT_KOMI.japanese;
   /** @type {SgfDocument} */
   let record = emptyRecord(size, rules, komi);
-  /** @type {Game} */
+  /** @type {Engine} */
   let game = replaySgf(record);
   /** @type {ReadonlyMap<number, Marking>} Scoring marks by node. */
   let marking = new Map();
@@ -131,7 +131,7 @@ export function createSession(size) {
   /** @returns {BoardState} */
   function build() {
     const node = game.getNode();
-    /** @type {{ id: number, parentId: number|null, move: import('./game.mjs').LastMove|null }[]} */
+    /** @type {{ id: number, parentId: number|null, move: import('./engine.mjs').LastMove|null }[]} */
     const tree = [];
     for (let id = 0; id < record.nodes.length; id++) {
       const entry = game.getNode(id);
@@ -419,7 +419,7 @@ export function createSession(size) {
     }
   }
 
-  /** After play or pass: record a new continuation in the SGF document. @param {GameNode} parent */
+  /** After play or pass: record a new continuation in the SGF document. @param {EngineNode} parent */
   function syncNewNode(parent) {
     const node = game.getNode();
     if (node.id < record.nodes.length) return; // an existing continuation

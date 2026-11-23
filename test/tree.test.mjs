@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createGame } from '../src/game.mjs';
+import { createEngine } from '../src/engine.mjs';
 
 test('playing from an earlier node keeps both continuations and their positions', () => {
-  const game = createGame({ size: 9 });
+  const game = createEngine({ size: 9 });
   const root = game.getNode();
   game.play({ x: 1, y: 0 });
   game.play({ x: 0, y: 0 });
@@ -36,7 +36,7 @@ test('playing from an earlier node keeps both continuations and their positions'
 });
 
 test('jumping back to a ko position restores its recapture restriction', () => {
-  const game = createGame({ size: 9 });
+  const game = createEngine({ size: 9 });
   for (const move of [[1, 2], [2, 2], [3, 2], [1, 3], [2, 1], [3, 3], null, [2, 4], [2, 3]]) {
     if (move) game.play({ x: move[0], y: move[1] });
     else game.pass();

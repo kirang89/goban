@@ -3,7 +3,7 @@ const step = 40;
 const inset = 22;
 const svg = 'http://www.w3.org/2000/svg';
 
-/** @import { Game, GameNode, NodeId } from '../game.mjs' */
+/** @import { Engine, EngineNode, NodeId } from '../engine.mjs' */
 
 /**
  * @typedef {{
@@ -21,9 +21,9 @@ const drawn = new WeakMap();
  * Draws every node of the tree, then marks the current position. Call this when
  * the tree's shape or labels change; use markMoveTree when only the cursor moved.
  * @param {HTMLElement} container
- * @param {Game} game
+ * @param {Engine} game
  * @param {NodeId} root
- * @param {(node: GameNode) => string} describe
+ * @param {(node: EngineNode) => string} describe
  * @param {(id: NodeId) => void} select
  */
 export function renderMoveTree(container, game, root, describe, select) {
@@ -70,7 +70,7 @@ export function renderMoveTree(container, game, root, describe, select) {
 /**
  * Moves the current-position marks of a tree drawn by renderMoveTree.
  * @param {HTMLElement} container
- * @param {Game} game
+ * @param {Engine} game
  */
 export function markMoveTree(container, game) {
   const tree = drawn.get(container);
@@ -83,7 +83,7 @@ function hasFocusWithin(container) {
   return container.contains(active) && active !== container;
 }
 
-/** @param {HTMLElement} container @param {DrawnTree} tree @param {Game} game @param {boolean} hadFocus */
+/** @param {HTMLElement} container @param {DrawnTree} tree @param {Engine} game @param {boolean} hadFocus */
 function mark(container, tree, game, hadFocus) {
   const cursor = game.getNode();
   /** @type {Set<NodeId>} */
@@ -103,7 +103,7 @@ function mark(container, tree, game, hadFocus) {
   container.scrollTop = reveal(container.scrollTop, container.clientHeight, selected.offsetTop);
 }
 
-/** @param {Game} game @param {NodeId} root */
+/** @param {Engine} game @param {NodeId} root */
 function layout(game, root) {
   /** @type {{id:NodeId, column:number, lane:number|null, from?:{x:number,y:number}}[]} */
   const pending = [{ id: root, column: 0, lane: 0 }];

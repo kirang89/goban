@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { createGame, IllegalMoveError } from '../src/game.mjs';
+import { createEngine, IllegalMoveError } from '../src/engine.mjs';
 import { key, score } from '../src/scoring.mjs';
 
 const cwd = fileURLToPath(new URL('../verify/', import.meta.url));
@@ -13,7 +13,7 @@ function compare(size, moves) {
     cwd, input: JSON.stringify({ size, moves }), encoding: 'utf8',
   }));
   assert.equal(trace.length, moves.length);
-  const game = createGame({ size });
+  const game = createEngine({ size });
   for (const [index, move] of moves.entries()) {
     let result;
     try {
@@ -68,7 +68,7 @@ function compareScore(size, moves, { rules, komi = rules === 'chinese' ? 7.5 : 6
     cwd, encoding: 'utf8',
     input: JSON.stringify({ size, moves, rules: rules === 'chinese' ? 'area' : 'territory', komi2: komi * 2, dead, neutral, handicap }),
   }));
-  const game = createGame({ size });
+  const game = createEngine({ size });
   for (const move of moves) {
     try { move === null ? game.pass() : game.play(move); } catch (error) { if (!(error instanceof IllegalMoveError)) throw error; }
   }

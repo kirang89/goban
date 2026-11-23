@@ -1,5 +1,5 @@
 import type { Color, Mark, Point, Size } from './index.mjs';
-import type { Game, LastMove } from './game.mjs';
+import type { Engine, LastMove } from './engine.mjs';
 
 export type SetupStone = Readonly<{ point: Point; color: Color | null }>;
 
@@ -14,6 +14,8 @@ export interface RecordEntry {
 
 export class SgfError extends Error {
   readonly nodeId?: number;
+  /** The message without its "SGF node N:" prefix. */
+  readonly detail: string;
 }
 
 export class SgfReplayError extends SgfError {}
@@ -46,8 +48,8 @@ export interface SgfDocument {
 
 export const MAX_SGF_NODES: number;
 export function parseSgf(source: string | Uint8Array): SgfDocument;
-export function replaySgf(document: SgfDocument): Game;
-export function importSgf(source: string | Uint8Array): Game;
+export function replaySgf(document: SgfDocument): Engine;
+export function importSgf(source: string | Uint8Array): Engine;
 
 /** @internal Used by the board to save marks people place; not part of the SgfDocument API. */
 export function withMarks(document: SgfDocument, id: number, marks: readonly Mark[]): SgfDocument;
@@ -59,3 +61,5 @@ export function withProperties(document: SgfDocument, id: number, changes: Recor
 export function rootValue(document: SgfDocument, name: string): string | undefined;
 /** @internal Every value of a property on one node, unescaped. */
 export function nodeValues(document: SgfDocument, id: number, name: string): string[];
+/** @internal The marks and comment on one node, as replaySgf reads them. */
+export function nodeNotes(document: SgfDocument, id: number): { marks: Mark[]; comment: string | null };

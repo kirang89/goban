@@ -1,8 +1,8 @@
 // @ts-check
 
-import { createRecord } from './game.mjs';
+import { createRecord } from './engine.mjs';
 /** @import { Color, Mark, Point, Size } from './index.mjs' */
-/** @import { Game, LastMove } from './game.mjs' */
+/** @import { Engine, LastMove } from './engine.mjs' */
 /** @import { RecordEntry, SgfDecoding, SgfDocument, SgfNode, SgfProperty } from './sgf.d.mts' */
 
 const MAX_TEXT = 16 * 1024 * 1024;
@@ -43,7 +43,7 @@ export function parseSgf(source) {
 }
 
 /** Build a strict Go replay without changing the document.
- * @param {SgfDocument} document @returns {Game}
+ * @param {SgfDocument} document @returns {Engine}
  */
 export function replaySgf(document) {
   const { nodes } = document;
@@ -75,7 +75,7 @@ export function replaySgf(document) {
   }
 }
 
-/** @param {string|Uint8Array} source @returns {Game} */
+/** @param {string|Uint8Array} source @returns {Engine} */
 export function importSgf(source) {
   return replaySgf(parseSgf(source));
 }
@@ -167,6 +167,16 @@ export function rootValue(document, name) {
  */
 export function nodeValues(document, id, name) {
   return propertyValues(document.nodes[id]?.properties ?? [], name).map(decode);
+}
+
+/**
+ * The marks and comment on node `id`, as replaySgf reads them. Internal: the game core reads them
+ * straight from the record, so editing marks or a comment needs no replay.
+ * @param {SgfDocument} document @param {number} id @returns {{ marks: Mark[], comment: string|null }}
+ */
+export function nodeNotes(document, id) {
+  const { properties } = document.nodes[id];
+  return { marks: makeMarks(properties, readSize(document.nodes[0].properties)), comment: propertyValue(properties, 'C') ?? null };
 }
 
 const MARK_PROPERTIES = /** @type {const} */ ({ circle: 'CR', triangle: 'TR', square: 'SQ', cross: 'MA', selection: 'SL' });
