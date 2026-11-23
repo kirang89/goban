@@ -19,6 +19,7 @@ Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so 
 | `GobanRef/Group.lean` | Proofs that the model's group search matches the specification | Group search, liberty test, and the rules for accepted moves |
 | `GobanRef/Score.lean` | The reference for counting a finished game, with group statuses (alive, dead, seki), and its theorems | Every point is counted once, area scores cover the board, and komi only moves White's score |
 | `GobanRef/Region.lean` | Proofs that empty regions and territory match the specification | The empty-region search returns exactly the specification's region, and a point is territory exactly when its region borders only one colour's living stones and, under territory rules, no seki stone |
+| `GobanRef/Rules.lean` | How the area and territory counts of one position relate | The difference between the two margins is exactly stones, prisoners, komi, handicap, and the territory seki takes away |
 | `GobanRef/Seki.lean` | Proofs about marking a group seki | Area scores don't change, territory scores never rise, only regions touching the group change, and seki stones are never dead or prisoners |
 | `Test/Axioms.lean` | `#print axioms` for every theorem | Nothing by itself; `test/reference.test.mjs` checks each lists only the standard axioms |
 | `Test/Acceptance.lean` | Small worked examples, checked by evaluation | A pass, an out-of-bounds move, a capture, and four scored positions give the expected results |
@@ -123,6 +124,19 @@ Marking a group seki changes the status of a set of points `g` that aren't dead 
 | `seki_territory_never_raises` | Under territory rules, marking a group seki never raises either score |
 | `seki_changes_only_touching` | Under either rules, a point's count changes only if it's empty and its region touches the group |
 | `seki_stone_counted` | A seki stone is never among the dead points, so it is never a prisoner, and it counts as a living stone |
+
+### `GobanRef/Rules.lean`: area and territory counts relate exactly
+
+For one position and one set of statuses, counted under area rules with komi `ka` and under territory rules with komi `kt` (both in half points). Margins are Black minus White, in half points.
+
+| Theorem | Guarantee |
+|---|---|
+| `area_minus_territory` | The area margin minus the territory margin is exactly twice the difference in living stones, minus twice the difference in prisoners, minus the difference in komi, minus twice the handicap compensation, plus twice the difference in the territory seki takes away under territory rules |
+| `area_minus_territory_no_seki` | With no seki, the last term is zero: the margins differ by exactly the stones, the prisoners, the komi and the handicap |
+| `seki_territory_le_area` | The territory seki takes away is never negative, for either side |
+| `living_stones_same` | Both counts see the same living stones |
+
+The handoff asked for the relation without the seki term. That's only true without seki: under territory rules, seki takes territory away that area rules keep, so the general theorem carries that term, and the no-seki theorem is the statement as asked.
 
 ### `Test/Acceptance.lean`: worked examples
 
