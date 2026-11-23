@@ -4,13 +4,13 @@
 // browser driver's evaluation timeout is fine.
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
 await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, play } = await import('../src/index.mjs');
   const host = document.querySelector('main');
   // Wide enough for the full 768-sample budget, so leftover noise stays well under the limit.
   host.style.maxWidth = '480px';
   window.board = await createBoard(host, { style: 'realistic' });
   // Black at D16; White to play, so hovering previews a white stone.
-  window.board.act({ type: 'play', at: { x: 3, y: 3 } });
+  window.board.show(play(window.board.state, { x: 3, y: 3 }).game);
   const canvas = host.querySelector('canvas');
   window.brightness = (fx, fy) => {
     const c = document.createElement('canvas');

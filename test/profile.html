@@ -7,7 +7,7 @@
 window.profile = async (workload, count = 90) => {
   const host = document.querySelector('#board');
   const begin = performance.now();
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, openSgf } = await import('../src/index.mjs');
   const imported = performance.now();
   const board = await createBoard(host);
   const mounted = performance.now();
@@ -32,7 +32,7 @@ window.profile = async (workload, count = 90) => {
     const points = color => list.filter(s => s.color === color).map(s => `[${letters[s.x]}${letters[s.y]}]`).join('');
     return `(;GM[1]FF[4]SZ[19]AB${points('black') || '[]'}AW${points('white') || '[]'})`;
   };
-  const show = frame => board.act({ type: 'loadSgf', text: toSgf(frame) });
+  const show = frame => board.show(openSgf(toSgf(frame), { mode: 'play' }).game);
   const positions = Array.from({ length: 19 * 19 }, (_, i) => ({
     x: rect.left + rect.width * (0.5 + (i % 19 - 9) * 0.0469024),
     y: rect.top + rect.height * (0.4936 + (Math.floor(i / 19) - 9) * 0.0463841),

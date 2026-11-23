@@ -31,7 +31,7 @@ browser-test *checks:
     #!/bin/sh
     set -eu
     if [ "$#" -eq 0 ]; then
-        set -- browser modes agent undo sound scoring background hover keyboard teardown realistic realistic-drift realistic-picking touch examples example-tabs sgf-board phone layout resolution
+        set -- browser modes agent controlled show undo sound scoring background hover keyboard teardown realistic realistic-drift realistic-picking touch examples example-tabs sgf-board phone layout resolution
     fi
     for check do
         case "$check" in

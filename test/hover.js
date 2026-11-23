@@ -1,8 +1,9 @@
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
 const result = await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, newGame, play } = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  const board = await createBoard(host, { label: 'Hover board', mode: 'review' });
+  const board = await createBoard(host, { game: newGame({ mode: 'review' }), label: 'Hover board' });
+  const move = (x, y) => board.show(play(board.state, { x, y }).game);
   const canvas = host.querySelector('canvas');
   // Synthetic pointer events don't bubble, so send them to the element that takes input.
   const surface = host.querySelector('[role="application"]');
@@ -16,7 +17,7 @@ const result = await page.evaluate(async () => {
   const leave = () => surface.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
   const tool = name => { const radio = host.querySelector(`input[aria-label="${name}"]`); radio.checked = true; radio.dispatchEvent(new Event('change')); };
   try {
-    board.act({ type: 'play', at: { x: 8, y: 9 } });
+    move(8, 9);
     const before = capture();
     hover(0.5);
     const preview = capture();
@@ -29,14 +30,14 @@ const result = await page.evaluate(async () => {
 
     // The opponent's reply, made by code, keeps the preview under a still pointer.
     hover(0.5);
-    board.act({ type: 'play', at: { x: 0, y: 0 } });
+    move(0, 0);
     const kept = capture();
     leave();
     hover(0.5);
     if (capture() !== kept) return 'A move elsewhere dropped the preview under the pointer';
 
     // Playing at the hovered point replaces the preview with the stone.
-    board.act({ type: 'play', at: { x: 9, y: 9 } });
+    move(9, 9);
     const underPointer = capture();
     leave();
     if (underPointer !== capture()) return 'The preview stone stayed over the stone just played';

@@ -23,12 +23,12 @@ for (const { viewport, dpr, hd } of [
       // Once the sharp stones arrive, the board must redraw with them.
       await tab.goto('http://127.0.0.1:8768/test/fixture.html');
       const swapped = await tab.evaluate(async () => {
-        const { createBoard } = await import('../src/index.mjs');
+        const { createBoard, newGame, play } = await import('../src/index.mjs');
         const host = document.querySelector('main');
         host.style.maxWidth = '1000px';
-        const board = await createBoard(host, { size: 9 });
-        board.act({ type: 'play', at: { x: 4, y: 4 } });
-        board.act({ type: 'play', at: { x: 5, y: 4 } });
+        const board = await createBoard(host, { game: newGame({ size: 9 }) });
+        board.show(play(board.state, { x: 4, y: 4 }).game);
+        board.show(play(board.state, { x: 5, y: 4 }).game);
         const canvas = host.querySelector('canvas');
         const first = canvas.toDataURL();
         for (let i = 0; i < 100 && canvas.toDataURL() === first; i++) await new Promise(r => setTimeout(r, 50));

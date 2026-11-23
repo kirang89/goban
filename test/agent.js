@@ -1,45 +1,71 @@
-// The agent interface drives the same board as people: act, getState and onChange.
+// Agents and code use game values: try moves with the game functions, show the one they pick, and
+// follow every change, a person's or their own, with onChange.
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
-const result = await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+// Run code in the page itself, where the board lives (some drivers evaluate in an isolated world).
+const inPage = async code => {
+  await page.evaluate(code => {
+    delete document.documentElement.dataset.done;
+    delete document.documentElement.dataset.error;
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.textContent = `try { ${code} } catch (error) { document.documentElement.dataset.error = String(error?.stack ?? error); }
+      document.documentElement.dataset.done = '1';`;
+    document.documentElement.append(script);
+    script.remove();
+  }, code);
+  await page.waitForFunction(() => document.documentElement.dataset.done === '1');
+  const error = await page.evaluate(() => document.documentElement.dataset.error);
+  if (error) throw new Error(error);
+};
+const fromPage = async expression => {
+  await inPage(`document.documentElement.dataset.value = JSON.stringify(${expression});`);
+  return page.evaluate(() => JSON.parse(document.documentElement.dataset.value));
+};
+await inPage(`
+  window.g = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  const board = await createBoard(host, { size: 9, mode: 'review' });
-  window.board = board;
-  const events = [];
-  window.stop = board.onChange(event => events.push(`${event.source}:${event.action.type}`));
-  window.events = events;
-  const fail = message => { board.destroy(); return message; };
-  if (!board.act({ type: 'play', at: { x: 2, y: 2 } }).ok) return fail('Could not play');
-  const refused = board.act({ type: 'play', at: { x: 2, y: 2 } });
-  if (refused.ok || refused.error !== 'occupied') return fail('An occupied point was not refused');
-  board.act({ type: 'play', at: { x: 6, y: 6 } });
-  board.act({ type: 'mark', at: { x: 6, y: 6 }, kind: 'square' });
-  board.act({ type: 'label', at: { x: 4, y: 4 }, text: 'A' });
-  board.act({ type: 'comment', text: 'Corner approach' });
-  // The review panels follow what code does.
-  if (host.querySelector('.goban-comment').value !== 'Corner approach') return fail('The comment box did not show the comment');
-  if (host.querySelectorAll('.move-node').length !== 3) return fail('The move tree did not grow');
-  board.act({ type: 'previous' });
-  if (host.querySelector('.goban-comment').value !== '') return fail('The comment box kept a comment after moving back');
-  board.act({ type: 'play', at: { x: 2, y: 6 } });
-  const state = board.getState();
-  if (state.tree.length !== 4 || state.node.parentId !== 1) return fail('Playing from an earlier move did not start a variation');
-  if (!board.act({ type: 'goTo', node: 2 }).ok || board.getState().node.marks.length !== 2) return fail('Marks were not kept on their move');
-  const saved = board.act({ type: 'saveSgf' });
-  if (!saved.ok || !/C\[Corner approach\]/.test(saved.sgf) || !/SQ\[gg\]/.test(saved.sgf)) return fail('saveSgf did not include marks and comments');
-  const bad = board.act({ type: 'loadSgf', text: '(;GM[1' });
-  if (bad.ok || bad.error !== 'invalid-sgf' || board.getState().tree.length !== 4) return fail('A bad SGF replaced the game');
-  if (!board.act({ type: 'loadSgf', text: saved.sgf }).ok || board.getState().tree.length !== 4) return fail('The saved SGF did not load back');
-  return 'ok';
-});
-if (result !== 'ok') throw new Error(result);
-// A person's move reaches onChange as 'user'.
+  window.board = await g.createBoard(host, { game: g.newGame({ size: 9, mode: 'review' }) });
+  window.events = [];
+  window.stop = board.onChange((state, event) => events.push(event.source + ':' + (event.action?.type ?? 'show')));
+  const fail = message => { throw new Error(message); };
+  const show = result => { if (!result.ok) fail(result.error.message); board.show(result.game); };
+  show(g.play(board.state, { x: 2, y: 2 }));
+  // Trying a move changes nothing: the refusal is a value, and the game shown stays.
+  const before = board.state;
+  const refused = g.play(board.state, { x: 2, y: 2 });
+  if (refused.ok || refused.error.code !== 'occupied' || refused.error.point.x !== 2) fail('An occupied point was not refused with its point');
+  if (board.state !== before) fail('A refused try changed the game shown');
+  show(g.play(board.state, { x: 6, y: 6 }));
+  show(g.markPoint(board.state, { x: 6, y: 6 }, 'square'));
+  show(g.labelPoint(board.state, { x: 4, y: 4 }, 'A'));
+  show(g.setComment(board.state, 'Corner approach'));
+  // The review panels follow what code shows.
+  if (host.querySelector('.goban-comment').value !== 'Corner approach') fail('The comment box did not show the comment');
+  if (host.querySelectorAll('.move-node').length !== 3) fail('The move tree did not grow');
+  show(g.previousMove(board.state));
+  if (host.querySelector('.goban-comment').value !== '') fail('The comment box kept a comment after moving back');
+  show(g.play(board.state, { x: 2, y: 6 }));
+  const state = board.state;
+  if (state.moves.length !== 4 || state.move.parentId !== state.moves[1].id) fail('Playing from an earlier move did not start a variation');
+  show(g.goToMove(board.state, state.moves[2].id));
+  if (board.state.move.marks.length !== 2) fail('Marks were not kept on their move');
+  const saved = g.saveSgf(board.state);
+  if (!/C\\[Corner approach\\]/.test(saved) || !/SQ\\[gg\\]/.test(saved)) fail('saveSgf did not include marks and comments');
+  const bad = g.openSgf('(;GM[1');
+  if (bad.ok || bad.error.code !== 'invalid-sgf' || typeof bad.error.at !== 'number') fail('A bad SGF was not refused with its position');
+  const reopened = g.openSgf(saved);
+  if (!reopened.ok || reopened.game.moves.length !== 4 || reopened.game.mode !== 'review') fail('The saved SGF did not open back in review mode');
+  board.show(reopened.game);
+  // A malformed action from JSON is a refusal, not a throw.
+  if (g.apply(board.state, { type: 'play', at: { x: 1, y: 1 } }).error?.code !== 'invalid-action') fail('A malformed action was not refused');
+  board.show(g.newGame({ size: 9 }));
+`);
+// A person's move reaches onChange as 'user', with the action.
 const surface = page.getByRole('application');
 const box = await surface.boundingBox();
-await page.evaluate(() => window.board.act({ type: 'newGame' }));
 await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
-const events = await page.evaluate(() => window.events.join(' '));
-const expected = 'api:play api:play api:mark api:label api:comment api:previous api:play api:goTo api:loadSgf api:newGame user:play';
-await page.evaluate(() => { window.stop(); window.board.destroy(); });
+const events = await fromPage("events.join(' ')");
+const expected = 'api:show api:show api:show api:show api:show api:show api:show api:show api:show api:show user:play';
+await inPage('window.stop(); window.board.destroy();');
 if (events !== expected) throw new Error(`onChange saw: ${events}`);
-return 'act, getState and onChange drive and follow the board; the UI follows code and code follows people';
+return 'Code tries moves on values without changing the board, shows the ones it picks, and onChange follows both code (api) and people (user)';

@@ -1,6 +1,6 @@
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
 await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, newGame, play } = await import('../src/index.mjs');
   const host = document.querySelector('main');
   const before = Object.assign(document.createElement('button'), { textContent: 'Before' });
   host.before(before);
@@ -8,8 +8,8 @@ await page.evaluate(async () => {
   document.body.append(Object.assign(document.createElement('div'), { style: 'height: 3000px' }));
   window.unhandledKeys = [];
   addEventListener('keydown', event => { if (!event.defaultPrevented) window.unhandledKeys.push(event.key); });
-  window.board = await createBoard(host, { size: 9, label: 'Keyboard board' });
-  window.board.act({ type: 'play', at: { x: 4, y: 4 } });
+  window.board = await createBoard(host, { game: newGame({ size: 9 }), label: 'Keyboard board' });
+  window.board.show(play(window.board.state, { x: 4, y: 4 }).game);
   before.focus();
 });
 const board = page.getByRole('group', { name: 'Keyboard board' });
@@ -37,7 +37,7 @@ try {
   if (await page.evaluate(() => scrollY) !== scrolled) throw new Error('Arrow keys scrolled the page');
   if (await page.evaluate(() => window.unhandledKeys.some(key => key.startsWith('Arrow')))) throw new Error('The board did not claim its arrow keys');
   await page.keyboard.press('Enter');
-  if (await page.evaluate(() => JSON.stringify(window.board.getState().lastMove?.point)) !== '{"x":4,"y":6}') throw new Error('Enter did not play the focused point');
+  if (await page.evaluate(() => JSON.stringify(window.board.state.lastMove?.point)) !== '{"x":4,"y":6}') throw new Error('Enter did not play the focused point');
   await page.keyboard.press('Tab');
   if (await page.evaluate(() => document.activeElement?.getAttribute('role')) === 'application') throw new Error('Tab did not leave the board');
   if (await focusBoxShown()) throw new Error('The focus box stayed after leaving the board');

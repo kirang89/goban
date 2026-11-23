@@ -14,8 +14,9 @@ await inPage(`
     document.documentElement.dataset.plays = String(Number(document.documentElement.dataset.plays ?? 0) + 1);
     return play.call(this).catch(() => {});
   };
-  const { createBoard } = await import('../src/index.mjs');
-  window.board = await createBoard(document.querySelector('main'), { size: 9 });
+  const { createBoard, newGame, play: playMove } = await import('../src/index.mjs');
+  window.playMove = playMove;
+  window.board = await createBoard(document.querySelector('main'), { game: newGame({ size: 9 }) });
   document.documentElement.dataset.ready = '1';`);
 await page.waitForFunction(() => document.documentElement.dataset.ready === '1');
 const plays = () => page.evaluate(() => Number(document.documentElement.dataset.plays ?? 0));
@@ -39,7 +40,7 @@ try {
   await click(0.6, 0.5);
   if (await plays() !== 1) throw new Error('A refused move made a sound');
   // A move made by code is heard too.
-  await inPage(`window.board.act({ type: 'play', at: { x: 1, y: 1 } });`);
+  await inPage(`window.board.show(window.playMove(window.board.state, { x: 1, y: 1 }).game);`);
   await page.waitForTimeout(200);
   if (await plays() !== 2) throw new Error('A stone played by code was silent');
   // Navigation and marks aren't placements.

@@ -7,7 +7,7 @@
 window.benchmark = async () => {
   const host = document.querySelector('#board');
   const start = performance.now();
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, openSgf } = await import('../src/index.mjs');
   const imported = performance.now();
   const board = await createBoard(host);
   const canvas = host.querySelector('[role="application"] canvas');
@@ -30,7 +30,7 @@ window.benchmark = async () => {
     const points = color => list.filter(s => s.color === color).map(s => `[${letters[s.x]}${letters[s.y]}]`).join('');
     return `(;GM[1]FF[4]SZ[19]AB${points('black') || '[]'}AW${points('white') || '[]'})`;
   };
-  const show = frame => board.act({ type: 'loadSgf', text: toSgf(frame) });
+  const show = frame => board.show(openSgf(toSgf(frame), { mode: 'play' }).game);
   const rect = canvas.getBoundingClientRect();
   const moves = Array.from({length:60}, (_, i) => new PointerEvent('pointermove', {
     clientX:rect.left + rect.width*(0.41 + (i % 5)*0.0373),

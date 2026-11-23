@@ -1,14 +1,33 @@
-// Undo and redo aren't part of the board's interface or its public actions: no buttons, no
-// shortcuts, and act refuses them, in both modes.
+// Undo is going back to an earlier value, not a game function: the board has no Undo or Redo
+// buttons or shortcuts, and apply refuses undo and redo as actions it can't use, in both modes.
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
-await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
-  window.board = await createBoard(document.querySelector('main'), { size: 9, mode: 'review' });
+const inPage = async code => {
+  await page.evaluate(code => {
+    delete document.documentElement.dataset.done;
+    delete document.documentElement.dataset.error;
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.textContent = `try { ${code} } catch (error) { document.documentElement.dataset.error = String(error?.stack ?? error); }
+      document.documentElement.dataset.done = '1';`;
+    document.documentElement.append(script);
+    script.remove();
+  }, code);
+  await page.waitForFunction(() => document.documentElement.dataset.done === '1');
+  const error = await page.evaluate(() => document.documentElement.dataset.error);
+  if (error) throw new Error(error);
+};
+const fromPage = async expression => {
+  await inPage(`document.documentElement.dataset.value = JSON.stringify(${expression});`);
+  return page.evaluate(() => JSON.parse(document.documentElement.dataset.value));
+};
+await inPage(`
+  window.g = await import('../src/index.mjs');
+  window.board = await g.createBoard(document.querySelector('main'), { game: g.newGame({ size: 9, mode: 'review' }) });
   window.events = [];
-  window.board.onChange(event => window.events.push(`${event.source}:${event.action.type}`));
-});
+  board.onChange((state, event) => events.push(event.source + ':' + (event.action?.type ?? 'show')));
+`);
 const surface = page.getByRole('application');
-const moves = () => page.evaluate(() => window.board.getState().tree.length - 1);
+const moves = () => fromPage('board.state.moves.length - 1');
 const modifier = await page.evaluate(() => /Mac/.test(navigator.platform) ? 'Meta' : 'Control');
 try {
   if (await page.getByRole('button', { name: /^(Undo|Redo)$/ }).count()) throw new Error('The board shows Undo or Redo');
@@ -25,15 +44,17 @@ try {
   await page.keyboard.press('Control+y');
   if (await moves() !== 2) throw new Error('A keyboard shortcut changed the record');
 
-  // Code can't undo either.
-  for (const type of ['undo', 'redo']) {
-    const refused = await page.evaluate(type => window.board.act({ type }), type);
-    if (refused.ok || refused.error !== 'unknown-action') throw new Error(`act accepted ${type}`);
+  // Code can't undo through the game API either: it keeps the earlier value instead.
+  for (const mode of ['review', 'play']) {
+    for (const type of ['undo', 'redo']) {
+      const refused = await fromPage(`g.apply(g.setMode(board.state, '${mode}').game, { type: '${type}' })`);
+      if (refused.ok || refused.error.code !== 'invalid-action') throw new Error(`apply accepted ${type} in ${mode} mode`);
+    }
   }
   if (await moves() !== 2) throw new Error('A refused undo changed the record');
-  const events = await page.evaluate(() => window.events.join(' '));
+  const events = await fromPage("events.join(' ')");
   if (events !== 'user:play user:play') throw new Error(`onChange saw: ${events}`);
 } finally {
-  await page.evaluate(() => window.board.destroy());
+  await inPage('window.board.destroy();');
 }
-return 'No Undo or Redo controls or shortcuts, and act refuses undo and redo';
+return 'No Undo or Redo controls or shortcuts, and apply refuses undo and redo in both modes';

@@ -20,6 +20,8 @@
 .demo-section:first-child { padding-top: 0; border-top: 0; }
 .demo-heading { margin: 0; font-size: 14px; font-weight: 500; line-height: 1; }
 .demo-status { margin: 0; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.demo-refusal { margin: 0; color: var(--destructive, #b42318); font-size: 13px; }
+.demo-refusal:empty { display: none; }
 .demo-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .demo-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 72px; gap: 8px; }
 .demo-field { display: grid; gap: 8px; min-width: 0; }

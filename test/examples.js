@@ -1,4 +1,5 @@
-// The Board example: the board draws itself, and the page's own controls drive it through act and configure.
+// The Board example: the board draws itself, and the page's own controls drive it through the game
+// functions, show and configure.
 await page.goto('http://127.0.0.1:8768/examples/board.html');
 const board = page.getByRole('application');
 await board.waitFor({ timeout: 5000 });
@@ -31,13 +32,20 @@ await board.press('ArrowRight');
 await board.press('Enter');
 await previous.click();
 if (await position() !== 'Move 1 · Black K10' || !await next.isEnabled()) throw new Error('Previous did not step back');
+// Play mode is a live game: a move at an earlier move is refused, and the board says why.
 await board.evaluate(element => element.focus());
 await board.press('ArrowUp');
 await board.press('Enter');
+if (!/live game/.test(await note())) throw new Error('Play mode accepted a move at an earlier move');
 
-// Review mode from the page shows the tree, marks and comments, without recreating the board.
+// Review mode from the page shows the tree, marks and comments, without recreating the board, and
+// a move at an earlier move starts a variation.
 await panel.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Review' }).check();
 await reviewSide.waitFor();
+if (await position() !== 'Move 1 · Black K10') throw new Error('Switching mode moved away from the move shown');
+await board.evaluate(element => element.focus());
+await board.press('ArrowUp');
+await board.press('Enter');
 const tree = reviewSide.getByRole('region', { name: 'Move tree' });
 if (await tree.getByRole('button').count() !== 4) throw new Error('Playing from an earlier move should add a variation');
 

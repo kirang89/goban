@@ -15,12 +15,12 @@ const result = await page.evaluate(async () => {
   };
   const armed = () => density.filter(signal => !signal?.aborted).length;
   try {
-    const { createBoard } = await import('../src/index.mjs');
+    const { createBoard, newGame, play } = await import('../src/index.mjs');
     const host = document.querySelector('main');
     const boards = [];
     for (const size of [9, 13, 19]) {
-      const board = await createBoard(host, { size });
-      board.act({ type: 'play', at: { x: 0, y: 0 } });
+      const board = await createBoard(host, { game: newGame({ size }) });
+      board.show(play(board.state, { x: 0, y: 0 }).game);
       boards.push(board);
     }
     if (live.size !== 3) return `Expected each board to watch its size, found ${live.size} observers`;

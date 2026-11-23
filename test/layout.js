@@ -16,8 +16,8 @@ for (const [width, beside] of [[1440, true], [1024, true], [760, false], [390, f
       await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
       const doc = frame.contentDocument;
       doc.querySelector('main').style.maxWidth = 'none';
-      const { createBoard } = await import('../src/index.mjs');
-      const board = await createBoard(doc.querySelector('main'), { mode });
+      const { createBoard, newGame } = await import('../src/index.mjs');
+      const board = await createBoard(doc.querySelector('main'), { game: newGame({ mode }) });
       const box = el => el.getBoundingClientRect();
       const surface = box(doc.querySelector('[role="application"]'));
       const steps = box(doc.querySelector('.goban-steps'));

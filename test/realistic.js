@@ -1,16 +1,16 @@
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
 const result = await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, newGame, play } = await import('../src/index.mjs');
   const host = document.querySelector('main');
   const board = await createBoard(host, { style: 'realistic', coordinates: true });
-  const played = () => board.getState().moveNumber;
+  const played = () => board.state.moveNumber;
   try {
     if (board.style !== 'realistic' || board.view !== 'top') return `Expected realistic/top, got ${board.style}/${board.view}`;
-    board.act({ type: 'play', at: { x: 3, y: 3 } });
+    board.show(play(board.state, { x: 3, y: 3 }).game);
     const surface = host.querySelector('[role="application"]');
     const rect = surface.getBoundingClientRect();
     surface.dispatchEvent(new MouseEvent('click', { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height * 0.494, bubbles: true }));
-    const centre = board.getState().lastMove?.point;
+    const centre = board.state.lastMove?.point;
     if (JSON.stringify(centre) !== '{"x":9,"y":9}') return `Top view centre click gave ${JSON.stringify(centre)}`;
     surface.dispatchEvent(new MouseEvent('click', { clientX: rect.left + 3, clientY: rect.top + rect.height / 2, bubbles: true }));
     if (played() !== 2) return 'A click on the table margin played a move';
@@ -73,7 +73,7 @@ const result = await page.evaluate(async () => {
   try {
     const fallback = await createBoard(host, { style: 'realistic' });
     const style = fallback.style;
-    fallback.act({ type: 'newGame', size: 9 });
+    fallback.show(newGame({ size: 9 }));
     fallback.destroy();
     if (style !== 'classic') return 'Realistic style did not fall back to classic without WebGL2';
   } finally {

@@ -1,6 +1,6 @@
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
 await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, play } = await import('../src/index.mjs');
   const host = document.querySelector('main');
   const board = await createBoard(host, { background: 'light', coordinates: true });
   const canvas = host.querySelector('canvas');
@@ -8,7 +8,7 @@ await page.evaluate(async () => {
   const rgb = (x, y) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)].join(',');
   const isLight = () => ctx.getImageData(0, 0, 1, 1).data[0] > 225;
   if (!isLight()) throw new Error('Mount did not use the light background');
-  board.act({ type: 'play', at: { x: 9, y: 9 } });
+  board.show(play(board.state, { x: 9, y: 9 }).game);
   const center = () => rgb(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2));
   const stone = center();
   const hasGrain = () => {

@@ -76,7 +76,7 @@ export async function mountControls(container, board, { game = true } = {}) {
   // Game: what board.state says, and the actions the board leaves to the page. Each makes a new
   // value from the one shown and shows it; a refusal is the page's to explain.
   const status = element('p', { class: 'demo-status' });
-  const refusal = element('p', { class: 'demo-status', role: 'status' });
+  const refusal = element('p', { class: 'demo-refusal', role: 'status' });
   /** @param {(game: Game) => Result} change */
   const run = change => {
     const result = change(board.state);

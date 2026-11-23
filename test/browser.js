@@ -1,22 +1,22 @@
 // Mounting, clicks that play, the margin, refused moves, mark tools, and cleanup.
 await page.goto('http://127.0.0.1:8768/test/fixture.html');
 const setup = await page.evaluate(async () => {
-  const { createBoard } = await import('../src/index.mjs');
+  const { createBoard, newGame } = await import('../src/index.mjs');
   const host = document.querySelector('main');
-  const first = await createBoard(host, { size: 9 });
+  const first = await createBoard(host, { game: newGame({ size: 9 }) });
   first.destroy();
   if (host.children.length) return 'Destroy left DOM behind';
   // Review mode, for the mark tools.
-  window.board = await createBoard(host, { size: 9, label: 'Test Go board', mode: 'review' });
+  window.board = await createBoard(host, { game: newGame({ size: 9, mode: 'review' }), label: 'Test Go board' });
   return 'ok';
 });
 if (setup !== 'ok') throw new Error(setup);
 const group = page.getByRole('group', { name: 'Test Go board' });
 const surface = group.getByRole('application');
 const box = await surface.boundingBox();
-const last = () => page.evaluate(() => JSON.stringify(window.board.getState().lastMove?.point ?? null));
-const moves = () => page.evaluate(() => window.board.getState().moveNumber);
-const marks = () => page.evaluate(() => JSON.stringify(window.board.getState().node.marks));
+const last = () => page.evaluate(() => JSON.stringify(window.board.state.lastMove?.point ?? null));
+const moves = () => page.evaluate(() => window.board.state.moveNumber);
+const marks = () => page.evaluate(() => JSON.stringify(window.board.state.move.marks));
 try {
   await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
   if (await last() !== '{"x":4,"y":4}') throw new Error('A click on the centre did not play there');
@@ -36,7 +36,7 @@ try {
   await page.getByRole('radio', { name: 'Label' }).check();
   await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
   await surface.click({ position: { x: box.width * 0.078, y: box.height / 2 } });
-  if (await page.evaluate(() => window.board.getState().node.marks.map(m => m.text).join()) !== 'A,B') throw new Error('Labels did not count A, B');
+  if (await page.evaluate(() => window.board.state.move.marks.map(m => m.text).join()) !== 'A,B') throw new Error('Labels did not count A, B');
 } finally {
   await page.evaluate(() => window.board.destroy());
 }
