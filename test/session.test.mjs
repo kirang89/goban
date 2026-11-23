@@ -267,3 +267,110 @@ test('rules and komi come from New game or the file, with each ruleset’s defau
   state = session.apply({ type: 'loadSgf', text: '(;GM[1]SZ[9])' }).state;
   assert.deepEqual([state.rules, state.komi], ['japanese', 6.5]);
 });
+
+// A file from a picture (X black, O white, row 9 at the top), plus moves after the setup.
+const fromPicture = (rows, { km = 6.5, rules = 'Japanese', after = '' } = {}) => {
+  const L = 'abcdefghi';
+  const points = c => rows.flatMap((row, y) => [...row].flatMap((v, x) => (v === c ? [`[${L[x]}${L[y]}]`] : []))).join('');
+  const session = createSession(9);
+  const loaded = session.apply({ type: 'loadSgf', text: `(;FF[4]SZ[9]KM[${km}]RU[${rules}]AB${points('X')}AW${points('O')}${after})` });
+  assert.equal(loaded.ok, true, loaded.message);
+  return session;
+};
+const halves = Array(9).fill('....XO...');
+const toEnd = session => session.apply({ type: 'goTo', node: session.snapshot().tree.length - 1 });
+
+test('a ko fight: the retake waits, the capture is a prisoner, and two passes score it', () => {
+  // Black's F8 stone sits in White's area with E8 as the ko point.
+  const session = fromPicture(['....XO...', '...X.XO..', ...halves.slice(2)], { after: 'PL[W]' });
+  assert.equal(play(session, 4, 1).ok, true);
+  assert.equal(session.snapshot().captures.white, 1);
+  assert.equal(play(session, 5, 1).error, 'ko');
+  session.apply({ type: 'pass' });
+  session.apply({ type: 'pass' });
+  const { phase, score } = session.snapshot();
+  assert.deepEqual([phase, score.black, score.white, score.result], ['scoring', 35, 34.5, 'B+0.5']);
+});
+
+test('jigo: a drawn count is accepted as RE[0]', () => {
+  const session = fromPicture(halves, { km: 9, after: ';B[];W[]' });
+  toEnd(session);
+  assert.equal(session.snapshot().score.result, '0');
+  session.apply({ type: 'acceptScore' });
+  assert.equal(session.snapshot().phase, 'ended');
+  assert.match(session.apply({ type: 'saveSgf' }).sgf, /RE\[0\]/);
+});
+
+test('scoring marks stay with their move through navigation, resuming and passing again', () => {
+  const session = fromPicture(halves.map((row, y) => (y === 6 ? '.OOOXO...' : row)), { after: ';B[];W[]' });
+  toEnd(session);
+  const end = session.snapshot().node.id;
+  session.apply({ type: 'toggleDead', at: at(2, 6) });
+  assert.equal(session.snapshot().score.result, 'B+5.5');
+  session.apply({ type: 'previous' });
+  assert.deepEqual([session.snapshot().phase, session.snapshot().score], ['play', null]);
+  assert.equal(session.apply({ type: 'toggleDead', at: at(2, 6) }).error, 'not-scoring');
+  session.apply({ type: 'goTo', node: end });
+  assert.equal(session.snapshot().score.dead.length, 3);
+  session.apply({ type: 'resumePlay' });
+  assert.equal(session.snapshot().next, 'white');
+  session.apply({ type: 'pass' });
+  assert.deepEqual([session.snapshot().node.id, session.snapshot().score.result], [end, 'B+5.5']);
+});
+
+test('handicap: under Chinese rules White gets a point for each handicap stone', () => {
+  const chinese = fromPicture(halves, { km: 0.5, rules: 'Chinese', after: 'HA[3];W[];B[];W[]' });
+  toEnd(chinese);
+  assert.equal(chinese.handicap, 3);
+  // Black 9 stones + 36, White 9 stones + 27 + 0.5 komi + 3 handicap.
+  assert.deepEqual([chinese.snapshot().score.black, chinese.snapshot().score.white], [45, 39.5]);
+  const japanese = fromPicture(halves, { km: 0.5, after: 'HA[3];W[];B[];W[]' });
+  toEnd(japanese);
+  assert.equal(japanese.snapshot().score.white, 27.5);
+});
+
+test('an opened file’s result ends the game at its last move; earlier moves stay open', () => {
+  const session = createSession(9);
+  session.apply({ type: 'loadSgf', text: '(;FF[4]SZ[9]RE[W+R];B[ee];W[cc](;B[gg])(;B[dd]))' });
+  assert.equal(session.snapshot().phase, 'play');
+  session.apply({ type: 'goTo', node: 3 });
+  const { phase, score } = session.snapshot();
+  assert.deepEqual([phase, score.result, score.black], ['ended', 'W+R', null]);
+  assert.equal(play(session, 0, 0).error, 'game-over');
+  // A variation from an earlier move can be played without touching the result.
+  session.apply({ type: 'goTo', node: 2 });
+  assert.equal(play(session, 1, 1).ok, true);
+  assert.match(session.apply({ type: 'saveSgf' }).sgf, /RE\[W\+R\]/);
+  // The side branch isn't where the game ended.
+  session.apply({ type: 'goTo', node: 4 });
+  assert.equal(session.snapshot().phase, 'play');
+});
+
+test('a scored game saves and reopens with the same count, dead stones, and neutral areas', () => {
+  const session = fromPicture(halves.map((row, y) => (y === 6 ? '.OOOXO...' : row)), { after: ';B[];W[]' });
+  toEnd(session);
+  session.apply({ type: 'toggleDead', at: at(2, 6) });
+  session.apply({ type: 'toggleDead', at: at(7, 0) }); // White's area marked neutral
+  session.apply({ type: 'acceptScore' });
+  const before = session.snapshot().score;
+  const reopened = createSession(9);
+  reopened.apply({ type: 'loadSgf', text: session.apply({ type: 'saveSgf' }).sgf });
+  toEnd(reopened);
+  const after = reopened.snapshot();
+  assert.equal(after.phase, 'ended');
+  assert.deepEqual([after.score.result, after.score.black, after.score.white, after.score.dead.length, after.score.neutral.length],
+    [before.result, before.black, before.white, 3, 27]);
+  // Resuming takes the result and its territory out of the file.
+  reopened.apply({ type: 'resumePlay' });
+  assert.equal(reopened.snapshot().phase, 'scoring');
+  assert.doesNotMatch(reopened.apply({ type: 'saveSgf' }).sgf, /RE\[|TB\[|TW\[/);
+});
+
+test('compressed TB and TW point lists are read, and a file’s own result text stands', () => {
+  const session = fromPicture(halves, { after: ';B[];W[]TB[aa:di]TW[ga:ii]' });
+  const text = session.apply({ type: 'saveSgf' }).sgf.replace('(;FF[4]', '(;FF[4]RE[B+3]');
+  session.apply({ type: 'loadSgf', text });
+  toEnd(session);
+  const { score } = session.snapshot();
+  assert.deepEqual([score.result, score.black, score.territory.black.length, score.territory.white.length], ['B+3', 36, 36, 27]);
+});

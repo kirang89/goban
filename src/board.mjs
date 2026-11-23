@@ -24,10 +24,18 @@ const TOOLS = [
 /** A result in words: "B+3.5" reads "Black wins by 3.5". @param {string} result */
 function describe(result) {
   if (result === '0') return 'Draw';
-  const match = /^([BW])\+(.+)$/.exec(result);
+  if (/^(draw|jigo)$/i.test(result)) return 'Draw';
+  if (/^void$/i.test(result)) return 'No result';
+  if (result === '?') return 'Result unknown';
+  const match = /^([BW])\+(.*)$/.exec(result);
   if (!match) return result;
   const who = match[1] === 'B' ? 'Black' : 'White';
-  return match[2] === 'R' ? `${who} wins by resignation` : `${who} wins by ${match[2]}`;
+  // SGF results: B+R or B+Resign, B+T or B+Time, B+F or B+Forfeit, B+3.5, or just B+.
+  const how = match[2];
+  if (/^r(esign)?$/i.test(how)) return `${who} wins by resignation`;
+  if (/^t(ime)?$/i.test(how)) return `${who} wins on time`;
+  if (/^f(orfeit)?$/i.test(how)) return `${who} wins by forfeit`;
+  return how ? `${who} wins by ${how}` : `${who} wins`;
 }
 
 /** What a rejected action means, for the board's message line. */
@@ -357,6 +365,14 @@ export async function createBoard(container, {
     /** @type {(import('./index.mjs').Color|null)[]} */
     const stones = Array(state.size * state.size).fill(null);
     for (const stone of state.stones) stones[stone.y * state.size + stone.x] = stone.color;
+    // While counting, dead stones come off the board and are drawn faded instead.
+    const counted = state.score && state.score.black !== null ? state.score : undefined;
+    const dead = counted?.dead.map(point => {
+      const i = point.y * state.size + point.x;
+      const color = /** @type {import('./index.mjs').Color} */ (stones[i]);
+      stones[i] = null;
+      return { ...point, color };
+    });
     const last = state.lastMove?.kind === 'play' ? state.lastMove.point : undefined;
     const covered = last && state.node.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
     return {
@@ -364,7 +380,9 @@ export async function createBoard(container, {
       stones,
       marks: state.node.marks,
       lastMove: covered ? undefined : last,
-      territory: state.score && state.score.black !== null ? state.score.territory : undefined,
+      territory: counted?.territory,
+      dead,
+      neutral: counted?.neutral,
       background: current.background === 'transparent'
         ? (pageIsDark(surface) ? 'transparent-on-dark' : 'transparent-on-light')
         : current.background,
@@ -395,7 +413,7 @@ export async function createBoard(container, {
     if (state.score) {
       const { black, white, result } = state.score;
       scoreLine.textContent = black === null ? describe(result)
-        : `Black ${black} · White ${white} (komi ${state.komi}, ${state.rules === 'chinese' ? 'area' : 'territory'}) · ${describe(result)}`;
+        : `Black ${black} · White ${white} (komi ${state.komi}${state.rules === 'chinese' && session.handicap ? ` + ${session.handicap} handicap` : ''}, ${state.rules === 'chinese' ? 'area' : 'territory'}) · ${describe(result)}`;
     }
     scoreHint.hidden = accept.hidden = state.phase !== 'scoring';
     pass.disabled = resign.disabled = state.phase !== 'play';

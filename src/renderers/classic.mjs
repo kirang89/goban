@@ -166,10 +166,11 @@ export async function createClassicRenderer(container, { coordinates }) {
   }
 
   /** @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame */
-  function drawStones(ctx, { size, stones }) {
+  function drawStones(ctx, { size, stones, dead }) {
     for (const [i, color] of stones.entries()) {
       if (color) drawStone(ctx, size, { x: i % size, y: Math.floor(i / size) }, color);
     }
+    for (const stone of dead ?? []) drawStone(ctx, size, stone, stone.color, DEAD_OPACITY);
   }
 
   /** @param {boolean} [cursorOnly] Only the cursor changed since the last paint. */
@@ -344,14 +345,46 @@ function drawGrid(ctx, size, palette) {
   ctx.restore();
 }
 
+/** How strongly dead stones show while counting: clearly there, clearly not in play. */
+export const DEAD_OPACITY = 0.45;
+
 /**
- * Territory as small filled squares in the owner's colour, the usual SGF TB/TW markers. Squares on
- * stones show those stones are dead.
+ * Dead stones as faded discs, for renderers without stone sprites (the realistic renderer's decal).
+ * @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {MarkLayout} layout
+ */
+export function drawDeadDiscs(ctx, frame, { project, spacing }) {
+  const radius = spacing(frame.size) * 0.47;
+  for (const stone of frame.dead ?? []) {
+    const [x, y] = project(frame.size, stone);
+    ctx.globalAlpha = DEAD_OPACITY;
+    ctx.fillStyle = stone.color === 'black' ? '#151513' : '#f6f3ea';
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+}
+
+/**
+ * Counting marks. Territory is small filled squares in the owner's colour, the usual SGF TB/TW
+ * markers; on a faded stone the square shows whose prisoner it is. Points that count for neither
+ * side get a small grey cross.
  * @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {MarkLayout} layout
  */
 export function drawTerritory(ctx, frame, { project, spacing }) {
   if (!frame.territory) return;
   const half = spacing(frame.size) * 0.13;
+  ctx.strokeStyle = '#6f7469';
+  ctx.lineWidth = Math.max(1.5, half / 3);
+  ctx.lineCap = 'round';
+  for (const point of frame.neutral ?? []) {
+    const [x, y] = project(frame.size, point);
+    const r = half * 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
+    ctx.moveTo(x + r, y - r); ctx.lineTo(x - r, y + r);
+    ctx.stroke();
+  }
   for (const [color, points] of /** @type {const} */ ([['black', frame.territory.black], ['white', frame.territory.white]])) {
     ctx.fillStyle = color === 'black' ? '#151513' : '#f6f3ea';
     ctx.strokeStyle = color === 'black' ? '#f6f3ea99' : '#151513aa';

@@ -63,18 +63,17 @@ for (const size of [9, 13, 19]) {
 }
 
 // Scoring: replay the moves in both, score the final position in both, and compare.
-function compareScore(size, moves, { rules, dead = [], neutral = [] }) {
-  const komi = rules === 'chinese' ? 7.5 : 6.5;
+function compareScore(size, moves, { rules, komi = rules === 'chinese' ? 7.5 : 6.5, dead = [], neutral = [], handicap = 0 }) {
   const lean = JSON.parse(execFileSync('lake', ['env', 'lean', '--run', 'ScoreMain.lean'], {
     cwd, encoding: 'utf8',
-    input: JSON.stringify({ size, moves, rules: rules === 'chinese' ? 'area' : 'territory', komi2: komi * 2, dead, neutral }),
+    input: JSON.stringify({ size, moves, rules: rules === 'chinese' ? 'area' : 'territory', komi2: komi * 2, dead, neutral, handicap }),
   }));
   const game = createGame({ size });
   for (const move of moves) {
     try { move === null ? game.pass() : game.play(move); } catch (error) { if (!(error instanceof IllegalMoveError)) throw error; }
   }
   const js = score(game.getState(), {
-    rules, komi, dead: new Set(dead.map(p => key(p.x, p.y))), neutral: new Set(neutral.map(p => key(p.x, p.y))),
+    rules, komi, handicap, dead: new Set(dead.map(p => key(p.x, p.y))), neutral: new Set(neutral.map(p => key(p.x, p.y))),
   });
   assert.deepEqual(
     { black2: js.black * 2, white2: js.white * 2, territoryBlack: js.territory.black.length, territoryWhite: js.territory.white.length, neutral: js.neutral.length },
@@ -113,3 +112,37 @@ for (const size of [9, 13, 19]) {
     }
   });
 }
+
+// A picture (X black, O white, row 9 at the top) as alternating moves, with passes where one
+// colour has more stones. Every group in a picture has a liberty, so nothing is captured on the way.
+function movesFrom(rows) {
+  const of = c => rows.flatMap((row, y) => [...row].flatMap((v, x) => (v === c ? [point(x, y)] : [])));
+  const black = of('X'), white = of('O');
+  return Array.from({ length: Math.max(black.length, white.length) }, (_, i) => [black[i] ?? null, white[i] ?? null]).flat();
+}
+
+test('Lean and Goban agree on seki, ko, jigo, two eyes, and an empty board', () => {
+  const halves = Array(9).fill('....XO...');
+  const halfPoints = lean => [lean.black2 / 2, lean.white2 / 2];
+  // Seki without eyes: A9 and D9 are shared liberties.
+  const seki = movesFrom(['.XX.XO...', 'OOOOXO...', 'XXXXXO...', ...halves.slice(3)]);
+  assert.deepEqual(halfPoints(compareScore(9, seki, { rules: 'japanese' })), [24, 33.5]);
+  assert.deepEqual(halfPoints(compareScore(9, seki, { rules: 'chinese' })), [39, 47.5]);
+  // Seki with an eye each, marked neutral under Japanese rules.
+  const sekiEyes = movesFrom(['.X.O.OX..', 'XXXOOOX..', 'OOOXXXX..', ...Array(6).fill('..OX.....')]);
+  compareScore(9, sekiEyes, { rules: 'japanese', neutral: [point(0, 0), point(4, 0)] });
+  compareScore(9, sekiEyes, { rules: 'chinese' });
+  // Ko: White takes at E8, Black's retake is refused, both pass.
+  const ko = [...movesFrom(['....XO...', '...X.XO..', ...halves.slice(2)]), null, point(4, 1), point(5, 1), null, null];
+  assert.deepEqual(halfPoints(compareScore(9, ko, { rules: 'japanese' })), [35, 34.5]);
+  assert.deepEqual(halfPoints(compareScore(9, ko, { rules: 'chinese' })), [44, 44.5]);
+  // Jigo with whole-number komi.
+  assert.deepEqual(halfPoints(compareScore(9, movesFrom(halves), { rules: 'japanese', komi: 9 })), [36, 36]);
+  // Two eyes inside the other side's area.
+  assert.deepEqual(halfPoints(compareScore(9, movesFrom(['.O.OXO...', 'OOOOXO...', 'XXXXXO...', ...halves.slice(3)]), { rules: 'chinese' })), [37, 51.5]);
+  // An empty board: nothing is anyone's.
+  assert.equal(compareScore(9, [null, null], { rules: 'japanese' }).neutral, 81);
+  // Handicap: White gets a point per stone under area rules only.
+  assert.deepEqual(halfPoints(compareScore(9, movesFrom(halves), { rules: 'chinese', handicap: 3 })), [45, 46.5]);
+  assert.deepEqual(halfPoints(compareScore(9, movesFrom(halves), { rules: 'japanese', handicap: 3 })), [36, 33.5]);
+});

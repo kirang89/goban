@@ -1,6 +1,6 @@
 import { IllegalMoveError } from './game.mjs';
-import { parseSgf, replaySgf, rootValue, SgfError, SgfReplayError, withMarks, withProperties } from './sgf.mjs';
-import { DEFAULT_KOMI, groupAt, regionAt, score } from './scoring.mjs';
+import { nodeValues, parseSgf, replaySgf, rootValue, SgfError, SgfReplayError, withMarks, withProperties } from './sgf.mjs';
+import { DEFAULT_KOMI, groupAt, key, regionAt, score } from './scoring.mjs';
 
 /** @import { Action, ActionResult, BoardState, Color, Mark, Point, Size } from './index.mjs' */
 /** @typedef {import('./index.mjs').ActionError} ActionErrorCode */
@@ -28,8 +28,22 @@ const validKomi = komi => typeof komi === 'number' && Number.isFinite(komi) && M
 /**
  * Scoring marks for one move after two passes: stones marked dead and empty points marked neutral.
  * @typedef {{ dead: readonly string[], neutral: readonly string[] }} Marking
- * @typedef {{ text: string, node: number, resigned: boolean }} Result
+ * The game's result, at the move where it ended. `counted` results come with a count there (an
+ * accepted score, or a file's TB/TW); others (resignation, time, a file's bare RE) don't.
+ * @typedef {{ text: string, node: number, counted: boolean }} Result
  */
+
+/** SGF points ("cd") and compressed rectangles ("aa:cc") as "x,y" keys. @param {string} value */
+function pointKeys(value) {
+  const [from, to = from] = value.split(':');
+  const [x1, y1, x2, y2] = [from[0], from[1], to[0], to[1]].map(c => (c ?? '').charCodeAt(0) - 97);
+  if (![x1, y1, x2, y2].every(v => v >= 0 && v < 19)) return [];
+  const keys = [];
+  for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
+    for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) keys.push(key(x, y));
+  }
+  return keys;
+}
 
 /**
  * The board's game: one SGF document as the record, replayed into a game for the rules, plus the
@@ -48,8 +62,10 @@ export function createSession(size) {
   let game = replaySgf(record);
   /** @type {ReadonlyMap<number, Marking>} Scoring marks by node. */
   let marking = new Map();
-  /** @type {Result|null} Set when the game ends: accepted score or resignation. */
+  /** @type {Result|null} Set when the game ends: accepted score, resignation, or a file's result. */
   let ended = null;
+  /** Handicap stones from the file's HA, which area scoring compensates. */
+  let handicap = 0;
   /** Bumped when the tree's shape or labels change, so views know to redraw it. */
   let treeVersion = 0;
   /**
@@ -80,9 +96,9 @@ export function createSession(size) {
     return cached ??= build();
   }
 
-  /** Play, scoring (two passes in a row at this move), or ended. */
+  /** Play, scoring (two passes in a row at this move), or ended (at the move where it ended). */
   function phase() {
-    if (ended) return 'ended';
+    if (ended && game.getNode().id === ended.node) return 'ended';
     const node = game.getNode();
     const last = node.state.lastMove;
     if (last?.kind !== 'pass' || node.parentId === null) return 'play';
@@ -93,19 +109,20 @@ export function createSession(size) {
   function countAt(id) {
     const state = game.getNode(id).state;
     const marks = marking.get(id) ?? { dead: [], neutral: [] };
-    return score(state, { rules, komi, dead: new Set(marks.dead), neutral: new Set(marks.neutral) });
+    return score(state, { rules, komi, handicap, dead: new Set(marks.dead), neutral: new Set(marks.neutral) });
   }
 
   /** @returns {BoardState['score']} */
   function currentScore() {
     const current = phase();
     if (current === 'play') return null;
-    if (ended?.resigned) {
+    if (current === 'ended' && ended && !ended.counted) {
       return Object.freeze({ result: ended.text, black: null, white: null, territory: Object.freeze({ black: [], white: [] }), dead: [], neutral: [] });
     }
-    const counted = countAt(ended ? ended.node : game.getNode().id);
+    const counted = countAt(game.getNode().id);
     return Object.freeze({
-      result: counted.result, black: counted.black, white: counted.white,
+      // An opened file's result stands as written, even if this count would differ.
+      result: current === 'ended' && ended ? ended.text : counted.result, black: counted.black, white: counted.white,
       territory: Object.freeze({ black: counted.territory.black, white: counted.territory.white }),
       dead: counted.dead, neutral: counted.neutral,
     });
@@ -146,10 +163,41 @@ export function createSession(size) {
     rules = rulesFrom(rootValue(record, 'RU'));
     const km = Number.parseFloat(rootValue(record, 'KM') ?? '');
     komi = Number.isFinite(km) ? km : DEFAULT_KOMI[rules];
+    const ha = Number.parseInt(rootValue(record, 'HA') ?? '', 10);
+    handicap = ha >= 2 ? ha : 0;
     marking = new Map();
     ended = null;
+    resultFromFile();
     undoStack = [];
     redoStack = [];
+  }
+
+  /**
+   * A file's RE ends the game at the last move of its main line. TB and TW there, if any, give
+   * the count: stones on the other side's territory were dead, and empty points the count would
+   * give someone but the file doesn't were neutral.
+   */
+  function resultFromFile() {
+    const text = rootValue(record, 'RE')?.trim();
+    if (!text) return;
+    let node = game.getNode(0);
+    while (node.children.length) node = game.getNode(node.children[0]);
+    const listed = (/** @type {string} */ name) => new Set(nodeValues(record, node.id, name).flatMap(pointKeys));
+    const tb = listed('TB'), tw = listed('TW');
+    const counted = tb.size + tw.size > 0;
+    if (counted) {
+      const { state } = node;
+      const dead = state.stones.filter(s => (s.color === 'black' ? tw : tb).has(key(s.x, s.y))).map(s => key(s.x, s.y));
+      const first = score(state, { rules, komi, handicap, dead: new Set(dead), neutral: new Set() });
+      const neutral = [...first.territory.black, ...first.territory.white].map(p => key(p.x, p.y)).filter(k => !tb.has(k) && !tw.has(k));
+      marking = new Map([[node.id, Object.freeze({ dead: Object.freeze(dead), neutral: Object.freeze(neutral) })]]);
+    }
+    ended = { text, node: node.id, counted };
+  }
+
+  /** A new result elsewhere replaces the old one: its count comes off that move. @param {SgfDocument} next @param {number} id */
+  function withoutOldCount(next, id) {
+    return ended?.counted && ended.node !== id && ended.node < next.nodes.length ? withProperties(next, ended.node, { TB: null, TW: null }) : next;
   }
 
   /** @param {Point} at */
@@ -287,8 +335,8 @@ export function createSession(size) {
         // The player to move resigns.
         const winner = /** @type {Color} */ (game.getState().next === 'black' ? 'white' : 'black');
         const text = `${winner === 'black' ? 'B' : 'W'}+R`;
-        replace(withProperties(record, 0, { RE: [text] }), id);
-        ended = { text, node: id, resigned: true };
+        replace(withoutOldCount(withProperties(record, 0, { RE: [text] }), id), id);
+        ended = { text, node: id, counted: false };
         remember(before, id, id);
         return;
       }
@@ -322,12 +370,12 @@ export function createSession(size) {
         const id = game.getNode().id;
         const counted = countAt(id);
         const before = saved();
-        let next = withProperties(record, 0, {
+        let next = withoutOldCount(withProperties(record, 0, {
           RE: [counted.result], KM: [String(komi)], RU: [rules === 'chinese' ? 'Chinese' : 'Japanese'],
-        });
+        }), id);
         next = withProperties(next, id, { TB: sgfPoints(counted.territory.black), TW: sgfPoints(counted.territory.white) });
         replace(next, id);
-        ended = { text: counted.result, node: id, resigned: false };
+        ended = { text: counted.result, node: id, counted: true };
         remember(before, id, id);
         return;
       }
@@ -338,7 +386,7 @@ export function createSession(size) {
           // Take the result back; a scored game returns to scoring, a resignation to play.
           const before = saved();
           let next = withProperties(record, 0, { RE: null });
-          if (!ended.resigned) next = withProperties(next, ended.node, { TB: null, TW: null });
+          if (ended.counted) next = withProperties(next, ended.node, { TB: null, TW: null });
           const at = ended.node;
           replace(next, at);
           ended = null;
@@ -390,6 +438,8 @@ export function createSession(size) {
     /** The document as saved: original bytes for an untouched file, UTF-8 otherwise. */
     toBytes: () => record.toBytes(),
     get treeVersion() { return treeVersion; },
+    /** Handicap stones that area scoring compensates White for. */
+    get handicap() { return handicap; },
     get canUndo() { return undoStack.length > 0; },
     get canRedo() { return redoStack.length > 0; },
   };

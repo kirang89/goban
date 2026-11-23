@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Scoring review</title>
+  <link rel="icon" href="data:,">
+  <style>
+    body { margin: 0; padding: 16px; background: #f6f4ef; color: #1e211d; font: 14px/1.5 system-ui, sans-serif; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 24px; max-width: 1500px; margin: 0 auto; align-items: start; }
+    @media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } }
+    aside { display: grid; gap: 14px; padding: 16px; border: 1px solid #d6d2c6; border-radius: 10px; background: #fbfaf7; }
+    h1 { margin: 0; font-size: 16px; }
+    h2 { margin: 8px 0 0; font: 600 11px/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #6f7469; }
+    p { margin: 0; color: #4b4f47; }
+    .scenarios { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { height: 34px; padding: 0 12px; border: 1px solid #d6d2c6; border-radius: 8px; background: #fff; font: 500 13px system-ui, sans-serif; cursor: pointer; }
+    button.active { border-color: #26392f; background: #26392f; color: #fff; }
+    ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; }
+    li { color: #1e211d; }
+    .expect { display: block; margin-top: 2px; color: #26392f; font: 500 12px ui-monospace, monospace; }
+    .live { padding: 10px; border-radius: 8px; background: #1f231f; color: #dfe6d9; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="board"></div>
+    <aside aria-label="Scoring review">
+      <h1>Scoring review</h1>
+      <p>Black walls column E and White column F. Black's area is A–D (36 points), White's is G–J (27). White has invaded Black's area at <b>B8</b>, Black has invaded White's at <b>H2</b>. Follow the steps; each shows the count you should see in the board's score panel.</p>
+      <div class="scenarios">
+        <button id="japanese" type="button">Japanese scenario</button>
+        <button id="chinese" type="button">Chinese scenario</button>
+        <button id="seki" type="button">Seki</button>
+        <button id="seki-eyes" type="button">Seki with eyes</button>
+        <button id="ko" type="button">Ko</button>
+        <button id="jigo" type="button">Jigo</button>
+        <button id="miai" type="button">Two eyes (miai)</button>
+      </div>
+      <h2 id="rules-title">Steps</h2>
+      <ol id="steps"></ol>
+      <h2>Live state (from board.getState)</h2>
+      <div class="live" id="live" aria-live="polite"></div>
+    </aside>
+  </main>
+  <script type="module">
+    import { createBoard } from '../src/index.mjs';
+
+    const board = await createBoard(document.querySelector('#board'), { size: 9, label: 'Scoring review board' });
+    const letters = 'abcdefghi';
+    const moves = [];
+    for (let y = 0; y < 9; y++) moves.push([4, y], [5, y]); // Black E, White F, alternating
+    moves.push([7, 7], [1, 1]); // Black invades at H2, White at B8
+    const sgf = rules => `(;FF[4]GM[1]CA[UTF-8]SZ[9]KM[${rules === 'chinese' ? 7.5 : 6.5}]RU[${rules === 'chinese' ? 'Chinese' : 'Japanese'}]` +
+      moves.map(([x, y], i) => `;${i % 2 ? 'W' : 'B'}[${letters[x]}${letters[y]}]`).join('') + ')';
+
+    // What the score panel should show at each step.
+    const expected = {
+      japanese: [
+        ['Press <b>Pass</b> twice (Black passes, then White).', 'Scoring · Black 0 · White 6.5 · White wins by 6.5 (both invaders alive, so every empty point gets a grey ×: it counts for nobody)'],
+        ['Click the white stone at <b>B8</b> to mark it dead.', 'B8 fades and gets a black square · Black 37 (36 territory + 1 prisoner) · White 6.5 · Black wins by 30.5'],
+        ['Click the black stone at <b>H2</b> to mark it dead.', 'Black 37 · White 34.5 (27 + 1 prisoner + 6.5 komi) · Black wins by 2.5'],
+        ['Click an empty point in Black\'s area, e.g. <b>A9</b>, to make it neutral; click it again to restore.', 'Neutral: Black 1 · White 34.5 · White wins by 33.5 → restored: Black wins by 2.5'],
+        ['Press <b>Accept score</b>. Then try clicking the board.', 'Game over: Black wins by 2.5 · clicks place nothing'],
+        ['Press <b>Save SGF</b> and open the file in a text editor.', 'RE[B+2.5], KM[6.5], RU[Japanese] on the root; TB[…] and TW[…] on the last move'],
+        ['Press <b>Undo</b>, then <b>Resume play</b>.', 'Undo → Scoring again · Resume play → White to play (back before White\'s pass)'],
+        ['Press <b>Resign</b>.', 'Game over: Black wins by resignation (White, to move, resigned)'],
+        ['Optional: switch <b>Renderer</b> to WebGL and repeat from step 1.', 'Territory squares and dead-stone squares show on the 3D board too'],
+      ],
+      chinese: [
+        ['Press <b>Pass</b> twice.', 'Scoring · Black 10 (stones) · White 17.5 (10 stones + 7.5 komi) · White wins by 7.5'],
+        ['Click the white stone at <b>B8</b> to mark it dead.', 'Black 46 (10 stones, H2 still alive, + 36 area) · White 16.5 (9 stones + 7.5) · Black wins by 29.5'],
+        ['Click the black stone at <b>H2</b> to mark it dead.', 'Black 45 (9 stones + 36 area) · White 43.5 (9 stones + 27 area + 7.5) · Black wins by 1.5 · 45 + 43.5 − 7.5 = 81, the whole board'],
+        ['Press <b>Accept score</b>, then <b>Save SGF</b>.', 'Game over: Black wins by 1.5 · RE[B+1.5], KM[7.5], RU[Chinese]'],
+      ],
+    };
+
+    // More positions, drawn as pictures (X black, O white, row 9 at the top), already ended by two passes.
+    const halves = Array(9).fill('....XO...');
+    const pictures = {
+      seki: { title: 'Seki without eyes, Japanese, komi 6.5', rows: ['.XX.XO...', 'OOOOXO...', 'XXXXXO...', ...halves.slice(3)], steps: [
+        ['Look at the top-left corner: Black B9–C9 and White A8–D8 share the liberties A9 and D9. Neither can play there without being captured.', 'A9 and D9 show grey ×: they count for nobody · Black 24 · White 33.5 · White wins by 9.5'],
+        ['Press <b>Load the Chinese seki</b> below. Under area rules the seki stones count.', 'Same position, Chinese: Black 39 · White 47.5 · White wins by 8.5'],
+      ] },
+      'seki-eyes': { title: 'Seki with one eye each, Japanese, komi 6.5', rows: ['.X.O.OX..', 'XXXOOOX..', 'OOOXXXX..', ...Array(6).fill('..OX.....')], steps: [
+        ['Black\'s group has an eye at A9, White\'s at E9, and they share C9. Japanese rules don\'t count eyes in seki, but the board can\'t tell them from territory.', 'C9 is ×; A9 shows a black square and E9 a white one · Black 37 · White 19.5'],
+        ['Click A9, then E9, to mark the eyes neutral.', 'Both turn to × · Black 36 · White 18.5 · Black wins by 17.5'],
+      ] },
+      ko: { title: 'Ko, Japanese, komi 6.5', rows: ['....XO...', '...X.XO..', ...halves.slice(2)], after: 'PL[W]', live: true, steps: [
+        ['Black\'s F8 is in atari inside White\'s area. Click E8 as White to take the ko.', 'F8 is captured · Captures: White 1'],
+        ['Click F8 as Black to retake at once.', 'Refused: the ko must wait a move'],
+        ['Press Pass twice (Black, then White).', 'Scoring · Black 35 · White 34.5 (27 + 1 prisoner + 6.5) · Black wins by 0.5'],
+        ['Optional: the same under Chinese rules would be White wins by 0.5. The prisoner only counts under Japanese rules.', ''],
+      ] },
+      jigo: { title: 'Jigo, Japanese, komi 9', km: 9, rows: halves, steps: [
+        ['Black has 36 points, White 27 + 9 komi.', 'Black 36 · White 36 · Draw'],
+        ['Press Accept score, then Save SGF.', 'Game over: Draw · RE[0]'],
+      ] },
+      miai: { title: 'Two eyes inside the other side\'s area, Japanese', rows: ['.O.OXO...', 'OOOOXO...', 'XXXXXO...', ...halves.slice(3)], steps: [
+        ['White\'s group in the top-left has two eyes, A9 and C9: if Black takes one, White keeps the other (miai), so it lives.', 'A9 and C9 are White\'s territory · Black 24 · White 35.5 · White wins by 11.5'],
+        ['Click the white group, then click it again.', 'Marked dead it would give Black the corner; clicking again restores it'],
+      ] },
+    };
+    const sgfFromPicture = ({ rows, km = 6.5, after = '' }, live) => {
+      const at = c => rows.flatMap((row, y) => [...row].flatMap((v, x) => v === c ? [`[${letters[x]}${letters[y]}]`] : [])).join('');
+      return `(;FF[4]GM[1]CA[UTF-8]SZ[9]KM[${km}]RU[Japanese]AB${at('X')}AW${at('O')}${after}${live ? '' : ';B[];W[]'})`;
+    };
+    function loadPicture(name) {
+      const scenario = pictures[name];
+      board.act({ type: 'loadSgf', text: sgfFromPicture(scenario, scenario.live) });
+      board.act({ type: 'goTo', node: board.getState().tree.length - 1 });
+      document.querySelectorAll('.scenarios button').forEach(button => button.classList.toggle('active', button.id === name));
+      document.querySelector('#rules-title').textContent = `Steps: ${scenario.title}`;
+      steps.replaceChildren(...scenario.steps.map(([what, expect]) => {
+        const item = document.createElement('li');
+        item.innerHTML = what + (expect ? `<span class="expect">Expect: ${expect}</span>` : '');
+        return item;
+      }));
+      if (name === 'seki') {
+        const row = document.createElement('li');
+        const chinese = document.createElement('button');
+        chinese.type = 'button';
+        chinese.textContent = 'Load the Chinese seki';
+        chinese.addEventListener('click', () => {
+          board.act({ type: 'loadSgf', text: sgfFromPicture(scenario).replace('KM[6.5]RU[Japanese]', 'KM[7.5]RU[Chinese]') });
+          board.act({ type: 'goTo', node: board.getState().tree.length - 1 });
+        });
+        row.append(chinese);
+        steps.append(row);
+      }
+      show();
+    }
+
+    const steps = document.querySelector('#steps');
+    function load(rules) {
+      board.act({ type: 'loadSgf', text: sgf(rules) });
+      // Show the end of the game, ready for the passes.
+      const { tree } = board.getState();
+      board.act({ type: 'goTo', node: tree.length - 1 });
+      document.querySelectorAll('.scenarios button').forEach(button => button.classList.toggle('active', button.id === rules));
+      document.querySelector('#rules-title').textContent = `Steps: ${rules === 'chinese' ? 'Chinese (area), komi 7.5' : 'Japanese (territory), komi 6.5'}`;
+      steps.replaceChildren(...expected[rules].map(([what, expect]) => {
+        const item = document.createElement('li');
+        item.innerHTML = `${what}<span class="expect">Expect: ${expect}</span>`;
+        return item;
+      }));
+      show();
+    }
+
+    const live = document.querySelector('#live');
+    function show() {
+      const { phase, next, rules, komi, score } = board.getState();
+      live.textContent = [
+        `phase: ${phase}   rules: ${rules}   komi: ${komi}   next: ${next}`,
+        score ? `score: Black ${score.black} · White ${score.white} · ${score.result}` : 'score: (none during play)',
+        score ? `territory: Black ${score.territory.black.length} · White ${score.territory.white.length} · neutral ${score.neutral.length} · dead ${score.dead.map(p => 'ABCDEFGHJ'[p.x] + (9 - p.y)).join(', ') || '–'}` : '',
+      ].join('\n');
+    }
+    window.board = board;
+    board.onChange(show);
+    document.querySelector('#japanese').addEventListener('click', () => load('japanese'));
+    document.querySelector('#chinese').addEventListener('click', () => load('chinese'));
+    for (const name of Object.keys(pictures)) document.querySelector('#' + name).addEventListener('click', () => loadPicture(name));
+    load('japanese');
+  </script>
+</body>
+</html>

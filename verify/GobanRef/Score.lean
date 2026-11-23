@@ -11,13 +11,14 @@ seki group under Japanese rules).
 
 - Territory rules (Japanese): territory, plus captures, plus dead stones taken off,
   with komi for White.
-- Area rules (Chinese): living stones plus territory, with komi for White.
+- Area rules (Chinese): living stones plus territory, with komi for White, plus a point for
+  each handicap stone (Black's extra stones would otherwise count for Black).
 
 Scores are in half points (`komi2` is twice the komi), so a komi of 6.5 stays exact.
 
 The theorems at the end show that counting covers every point on the board exactly
 once, and that under area rules the two scores and the neutral points always add up
-to the whole board plus komi.
+to the whole board plus komi and handicap compensation.
 -/
 
 namespace GobanRef.Score
@@ -102,6 +103,8 @@ structure Settings where
   capturesWhite : Nat
   dead : List Point
   neutral : List Point
+  /-- Black's handicap stones; area rules give White a point for each. -/
+  handicap : Nat := 0
 
 structure Result where
   /-- Scores in half points; White's includes komi. -/
@@ -122,7 +125,7 @@ def score (size : Nat) (cells : Array (Option Color)) (s : Settings) : Result :=
       count := c }
   | .area =>
     { black2 := 2 * ((c.stonesBlack + c.territoryBlack : Nat) : Int)
-      white2 := 2 * ((c.stonesWhite + c.territoryWhite : Nat) : Int) + s.komi2
+      white2 := 2 * ((c.stonesWhite + c.territoryWhite + s.handicap : Nat) : Int) + s.komi2
       count := c }
 
 /-! ## Every point counted once -/
@@ -151,12 +154,12 @@ theorem count_total (size : Nat) (cells : Array (Option Color)) (neutral : List 
 
 /--
 Under area rules nothing is counted twice or missed: Black's and White's scores and the
-neutral points add up to the whole board, plus komi.
+neutral points add up to the whole board, plus komi and the handicap compensation.
 -/
 theorem area_scores_cover_board (size : Nat) (cells : Array (Option Color)) (s : Settings)
     (h : s.rules = .area) :
     (score size cells s).black2 + (score size cells s).white2 + 2 * ((score size cells s).count.neutral : Int)
-      = 2 * ((size * size : Nat) : Int) + s.komi2 := by
+      = 2 * ((size * size : Nat) : Int) + s.komi2 + 2 * (s.handicap : Int) := by
   have total := count_total size (removePoints size cells s.dead) s.neutral
   simp only [Count.total] at total
   simp only [score, h]

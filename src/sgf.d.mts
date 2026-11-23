@@ -57,3 +57,5 @@ export function withProperties(document: SgfDocument, id: number, changes: Recor
 
 /** @internal The first value of a root property, unescaped. */
 export function rootValue(document: SgfDocument, name: string): string | undefined;
+/** @internal Every value of a property on one node, unescaped. */
+export function nodeValues(document: SgfDocument, id: number, name: string): string[];

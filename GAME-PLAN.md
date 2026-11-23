@@ -67,11 +67,12 @@ The board's Undo and Redo buttons and shortcuts reverse record edits: added move
 
 ## Task 7: Game end and scoring
 
-Two passes in a row start scoring. People mark dead stones by clicking groups, and mark neutral areas by clicking empty points. Then they accept the count, which records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF, or resume play. Resign ends the game at once. Japanese territory or Chinese area rules are chosen per game, with adjustable komi. Counting lives in `src/scoring.mjs`, which is internal. Agents use the `resign`, `toggleDead`, `acceptScore`, and `resumePlay` actions, and read `phase` and `score` from the state. Scoring edits undo like other edits. A Lean reference for counting (`verify/GobanRef/Score.lean`) proves that every point is counted once and that area scores cover the board. Node tests compare its counts with the JavaScript on fixed and seeded positions.
+Two passes in a row start scoring. People mark dead stones by clicking groups, and mark neutral areas by clicking empty points. Then they accept the count, which records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF, or resume play. Resign ends the game at once. Japanese territory or Chinese area rules are chosen per game, with adjustable komi. Counting lives in `src/scoring.mjs`, which is internal. Agents use the `resign`, `toggleDead`, `acceptScore`, and `resumePlay` actions, and read `phase` and `score` from the state. Scoring edits undo like other edits. Under Chinese rules White gets a point per handicap stone (`HA`). An opened file's `RE` ends the game at the last move of its main line, with dead stones and neutral areas rebuilt from its `TB`/`TW`. Earlier moves stay open for variations. A Lean reference for counting (`verify/GobanRef/Score.lean`) proves that every point is counted once and that area scores cover the board. Node tests compare its counts with the JavaScript on fixed and seeded positions.
 
 ## Deferred
 
 - Automatic dead-stone detection and seki handling, which need an engine.
+- Unresolved ko: the count takes the position as it stands, so players should settle a ko before passing.
 
 - Position-only SGF export. Export the current position as a setup diagram with its marks and comment, separate from whole-record save.
 - Partial-board rendering. Keep all state and points in full-board coordinates so a crop can be added without changing the game API.

@@ -9,7 +9,8 @@ From the repo root, run `just serve` to start the local server. If you don't hav
 Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in the sidebar. Switching tabs keeps each demo’s state.
 
 - [Board](http://127.0.0.1:8768/examples/#board): the whole page is one `createBoard` call. Click, tap, or use the arrow keys and Enter to play. Use the controls beside the board, or under it on narrow screens:
-  - **Pass**, **Resign**, and **New game** at 19×19, 13×13 or 9×9, with Japanese (territory) or Chinese (area) rules and komi (6.5 or 7.5 by default, adjustable).
+  - **Pass**, **Resign**, and **New game** at 19×19, 13×13 or 9×9, with Japanese (territory) or Chinese (area) rules and komi (6.5 or 7.5 by default, adjustable). Under Chinese rules White also gets a point per handicap stone in opened handicap games.
+  - **Opened games:** a file's result (`RE`) shows at its last move, with its count when the file has territory (`TB`/`TW`). Earlier moves stay open for trying variations.
   - **Scoring:** two passes in a row start it. Click a group to mark it dead, or an empty area to count it for neither side, for dame or the eyes of a seki group under Japanese rules. Then **Accept score** ends the game, saving the result, komi, rules and territory to the SGF, or **Resume play** goes back. The board shows each side's territory as small squares.
   - **Undo** and **Redo**, or Ctrl/⌘+Z and Ctrl/⌘+Shift+Z (or Ctrl+Y), reverse edits: added moves, marks and comments. Moving around the record isn't an edit. New game and Open SGF start a fresh history.
   - The **Tool** row places circle, triangle, square, cross, dot and letter marks instead of stones. Click a mark again to take it off.

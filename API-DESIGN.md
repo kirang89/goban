@@ -17,6 +17,9 @@ board.onChange(listener);  // follow every change, by a person or by act
   - People click groups to mark them dead and empty areas to count them for neither side, which covers dame and Japanese seki eyes, since no program can tell those from territory without reading the position.
   - **Accept score** records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF. **Resign** ends the game as `B+R` or `W+R`, and **Resume play** goes back.
   - Rules are Japanese (territory and prisoners) or Chinese (area), with default komi 6.5 and 7.5, set by New game or read from a file's `RU` and `KM`.
+  - Under Chinese rules, White gets a point per handicap stone from the file's `HA`.
+  - An opened file's `RE` ends the game at the last move of its main line. Its `TB`/`TW` give the dead stones and neutral areas, so saving a scored game and opening it again gives the same count.
+  - `phase` is `'ended'` only at that move, so earlier moves stay open for variations. The result stays as the file writes it.
   - Agents use the same actions (`resign`, `toggleDead`, `acceptScore`, `resumePlay`, and `newGame` with `rules` and `komi`) and read `phase` and `score` from `getState()`.
 - **Undo and redo** belong to the board's controls (buttons, Ctrl/⌘+Z, Ctrl/⌘+Shift+Z, Ctrl+Y). They reverse record edits, not navigation, keep the last 200 edits, and start afresh with New game or Open SGF. After undo the board shows the edited move, or its surviving parent if the move was removed. `act` refuses undo and redo, but `onChange` reports a person's undo and redo, so agents following the board stay in step.
 - **Code** sends actions shaped like the controls: `play`, `pass`, `newGame`, `previous`, `next`, `goTo`, `mark`, `label`, `unmark`, `comment`, `loadSgf`, and `saveSgf`.

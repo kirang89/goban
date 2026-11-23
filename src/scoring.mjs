@@ -6,7 +6,8 @@
 // but can't be told apart from territory without reading the position.
 //
 // Japanese (territory): territory + prisoners (captures, plus dead stones taken off) + komi for White.
-// Chinese (area): living stones + territory + komi for White. Prisoners don't count.
+// Chinese (area): living stones + territory + komi for White, plus a point for each handicap stone.
+// Prisoners don't count.
 
 /** @import { Color, Point, Size } from './index.mjs' */
 
@@ -16,7 +17,7 @@
  * @typedef {{
  *   black: number, white: number, result: string,
  *   territory: { black: Point[], white: Point[] }, neutral: Point[], dead: Point[],
- *   detail: { black: { territory: number, stones: number, prisoners: number }, white: { territory: number, stones: number, prisoners: number, komi: number } },
+ *   detail: { black: { territory: number, stones: number, prisoners: number }, white: { territory: number, stones: number, prisoners: number, komi: number, handicap: number } },
  * }} Score
  */
 
@@ -27,11 +28,13 @@ export const key = (x, y) => `${x},${y}`;
 
 /**
  * @param {{ size: Size, stones: readonly { x: number, y: number, color: Color }[], captures: Readonly<Record<Color, number>> }} position
- * @param {{ rules: Rules, komi: number, dead: ReadonlySet<string>, neutral: ReadonlySet<string> }} options
+ * @param {{ rules: Rules, komi: number, handicap?: number, dead: ReadonlySet<string>, neutral: ReadonlySet<string> }} options
  *   `dead`: stones marked dead, by "x,y". `neutral`: any empty point of a region marked neutral.
+ *   `handicap`: Black's handicap stones. Under area rules White gets a point for each, because
+ *   Black's extra stones would otherwise count for Black.
  * @returns {Score}
  */
-export function score({ size, stones, captures }, { rules, komi, dead, neutral }) {
+export function score({ size, stones, captures }, { rules, komi, handicap = 0, dead, neutral }) {
   /** @type {(Color|null)[]} */
   const board = Array(size * size).fill(null);
   const deadStones = { black: 0, white: 0 };
@@ -87,13 +90,14 @@ export function score({ size, stones, captures }, { rules, komi, dead, neutral }
   };
   const stonesCounted = { black: japanese ? 0 : living.black, white: japanese ? 0 : living.white };
   const black = territory.black.length + prisoners.black + stonesCounted.black;
-  const white = territory.white.length + prisoners.white + stonesCounted.white + komi;
+  const compensation = japanese ? 0 : handicap;
+  const white = territory.white.length + prisoners.white + stonesCounted.white + komi + compensation;
   return {
     black, white, result: result(black - white),
     territory, neutral: neutralPoints, dead: deadPoints,
     detail: {
       black: { territory: territory.black.length, stones: stonesCounted.black, prisoners: prisoners.black },
-      white: { territory: territory.white.length, stones: stonesCounted.white, prisoners: prisoners.white, komi },
+      white: { territory: territory.white.length, stones: stonesCounted.white, prisoners: prisoners.white, komi, handicap: compensation },
     },
   };
 }

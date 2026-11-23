@@ -161,6 +161,14 @@ export function rootValue(document, name) {
   return propertyValue(document.nodes[0].properties, name);
 }
 
+/**
+ * Every value of a property on node `id`, unescaped. Internal: the board reads a result's TB and TW.
+ * @param {SgfDocument} document @param {number} id @param {string} name @returns {string[]}
+ */
+export function nodeValues(document, id, name) {
+  return propertyValues(document.nodes[id]?.properties ?? [], name).map(decode);
+}
+
 const MARK_PROPERTIES = /** @type {const} */ ({ circle: 'CR', triangle: 'TR', square: 'SQ', cross: 'MA', selection: 'SL' });
 
 /**

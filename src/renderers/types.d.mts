@@ -14,6 +14,10 @@ export interface ResolvedFrame {
   lastMove?: Point;
   /** While scoring and after the game: each side's territory, dead stones' points included. */
   territory?: { readonly black: readonly Point[]; readonly white: readonly Point[] };
+  /** While scoring and after the game: stones marked dead. They are left out of `stones` and drawn faded. */
+  dead?: readonly Stone[];
+  /** While scoring and after the game: points that count for neither side (dame, or regions marked neutral). */
+  neutral?: readonly Point[];
   background: ResolvedBackground;
 }
 

@@ -73,6 +73,11 @@ try {
   const state = await fromPage('board.getState()');
   if (state.rules !== 'chinese' || state.komi !== 7.5 || state.phase !== 'play') throw new Error('New game did not use the chosen rules');
 
+  // An opened file's result shows at its last move.
+  await inPage(`board.act({ type: 'loadSgf', text: '(;FF[4]SZ[9]RE[B+Time];B[ee];W[cc])' }); board.act({ type: 'goTo', node: 2 });`);
+  if ((await read()).status !== 'Game over: Black wins on time') throw new Error(`An opened result read: ${(await read()).status}`);
+  await inPage(`board.act({ type: 'newGame' });`);
+
   // The WebGL renderer shows territory too: marking a group dead changes the picture.
   await inPage(`await board.configure({ style: 'realistic' }); ${split} board.act({ type: 'pass' }); board.act({ type: 'pass' });`);
   await page.waitForTimeout(800);
@@ -89,4 +94,4 @@ try {
 } finally {
   await inPage('window.board?.destroy();');
 }
-return 'Two passes start scoring, clicks mark dead stones, accept and resign end the game, undo and resume work, rules set komi, and WebGL shows territory';
+return 'Two passes start scoring, clicks mark dead stones, accept and resign end the game, undo and resume work, rules set komi, opened results show, and WebGL shows territory';

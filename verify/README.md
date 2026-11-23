@@ -85,14 +85,14 @@ The reference for `src/scoring.mjs`:
 - **Dead stones:** they come off the board first.
 - **Empty points:** each belongs to the empty region around it. That region is one side's territory when it borders only that side's stones and isn't marked neutral; otherwise it's neutral.
 - **Territory rules:** count territory, plus captures, plus dead stones taken off.
-- **Area rules:** count living stones plus territory.
+- **Area rules:** count living stones plus territory. White also gets a point for each handicap stone.
 
 White adds komi under both rulesets. Scores are in half points, so komi such as 6.5 stays exact. Dead stones are a set: a point listed twice is one prisoner.
 
 | Theorem | Guarantee |
 |---|---|
 | `count_total` | Every point of the board is counted exactly once: as a black or white stone, black or white territory, or neutral |
-| `area_scores_cover_board` | Under area rules, Black's and White's scores plus the neutral points add up to the whole board plus komi: nothing is counted twice or missed |
+| `area_scores_cover_board` | Under area rules, Black's and White's scores plus the neutral points add up to the whole board plus komi and handicap compensation: nothing is counted twice or missed |
 | `komi_moves_white_only` | Komi changes White's score by exactly the komi and leaves Black's alone |
 
 ### `Test/Acceptance.lean`: worked examples

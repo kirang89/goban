@@ -1,5 +1,5 @@
 import { vertexShader, traceShader, displayShader, woodShader, tableShader } from './realistic-shaders.mjs';
-import { aspectRatio as classicAspect, drawMark, drawTerritory, palettes } from './classic.mjs';
+import { aspectRatio as classicAspect, drawDeadDiscs, drawMark, drawTerritory, palettes } from './classic.mjs';
 import { columnName } from '../frame.mjs';
 import { watchSize } from './watch-size.mjs';
 
@@ -394,6 +394,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     };
     if (frame.lastMove) drawMark(decalCtx, frame, { at: frame.lastMove, kind: 'circle' }, layout);
     for (const mark of frame.marks) drawMark(decalCtx, frame, mark, layout);
+    drawDeadDiscs(decalCtx, frame, layout);
     drawTerritory(decalCtx, frame, layout);
     gl.bindTexture(gl.TEXTURE_2D, decalTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, decal);
@@ -641,7 +642,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       frame = next;
       const sameLayout = prev && prev.size === next.size && prev.background === next.background;
       const sameMarks = prev && sameLayout && JSON.stringify(prev.marks) === JSON.stringify(next.marks) &&
-        JSON.stringify(prev.territory) === JSON.stringify(next.territory) &&
+        JSON.stringify([prev.territory, prev.dead, prev.neutral]) === JSON.stringify([next.territory, next.dead, next.neutral]) &&
         (prev.lastMove === next.lastMove || (next.lastMove && samePoint(next.lastMove, prev.lastMove)));
       if (!sameMarks) uploadDecal();
       uploadStones();
