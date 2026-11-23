@@ -28,55 +28,68 @@
     <div class="side">
     <section class="agent" aria-label="Agent">
       <h2>Agent</h2>
-      <p>Code drives the same board through <code>board.act()</code>, reads it with <code>board.getState()</code>, and follows every change with <code>board.onChange()</code>.</p>
+      <p>Code tries moves with <code>play(board.state, point)</code>, which leaves the game shown unchanged, shows the result with <code>board.show()</code>, and follows every change with <code>board.onChange()</code>. Controlled, the board hands each click to <code>board.onIntent()</code> instead.</p>
       <div class="actions">
         <button id="move" type="button">Play a legal move</button>
         <button id="mark" type="button">Mark the last move</button>
         <button id="load" type="button">Load a game</button>
       </div>
       <label><input id="reply" type="checkbox"> Reply to each move you play</label>
+      <label><input id="controlled" type="checkbox"> Controlled: <code>board.onIntent(action =&gt; apply(board.state, action))</code></label>
       <pre id="log" aria-live="polite"></pre>
     </section>
     </div>
   </main>
   <script type="module">
-    import { createBoard } from '../src/index.mjs';
+    import { apply, createBoard, markPoint, newGame, openSgf, pass, play } from '../src/index.mjs';
     import { mountControls } from './controls.mjs';
 
-    const board = await createBoard(document.querySelector('#board'), { size: 9, label: 'Agent board' });
+    const board = await createBoard(document.querySelector('#board'), { game: newGame({ size: 9 }), label: 'Agent board' });
     const log = document.querySelector('#log');
     const write = text => { log.textContent = `${text}\n${log.textContent}`.slice(0, 6000); };
 
     // Follow every change, whether a person or code made it.
-    board.onChange(({ action, source, state }) => {
-      write(`${source}: ${JSON.stringify(action)} → ${state.next} to play, move ${state.moveNumber}`);
-      if (source === 'user' && action.type === 'play' && document.querySelector('#reply').checked) playLegalMove();
+    board.onChange((state, { source, action }) => {
+      const what = action ? JSON.stringify(action, (key, value) => value instanceof Uint8Array ? `${value.length} bytes` : value) : 'show';
+      write(`${source}: ${what} → ${state.toPlay} to play, move ${state.moveNumber}, ${state.mode} mode`);
+      if (source === 'user' && action?.type === 'play' && document.querySelector('#reply').checked) playLegalMove();
     });
 
     function playLegalMove() {
-      const { size } = board.getState();
-      // Try points in a random order until the rules accept one; rejected moves change nothing.
-      const points = Array.from({ length: size * size }, (_, i) => ({ x: i % size, y: Math.floor(i / size) }))
+      const game = board.state;
+      // Try points in a random order until the rules accept one; a refused try changes nothing.
+      const points = Array.from({ length: game.size * game.size }, (_, i) => ({ x: i % game.size, y: Math.floor(i / game.size) }))
         .sort(() => Math.random() - 0.5);
-      for (const at of points) {
-        if (board.act({ type: 'play', at }).ok) return;
+      for (const point of points) {
+        const result = play(game, point);
+        if (result.ok) return board.show(result.game);
       }
-      board.act({ type: 'pass' });
+      const passed = pass(game);
+      if (passed.ok) board.show(passed.game);
+      else write(`refused: ${passed.error.code}`);
     }
 
     document.querySelector('#move').addEventListener('click', playLegalMove);
     document.querySelector('#mark').addEventListener('click', () => {
-      const { lastMove } = board.getState();
-      if (lastMove?.kind === 'play') board.act({ type: 'mark', at: lastMove.point, kind: 'triangle' });
-      else write('No stone to mark yet.');
+      const { lastMove } = board.state;
+      if (lastMove?.kind !== 'play') return write('No stone to mark yet.');
+      // Marks are for review mode: in play mode this is refused with a reason.
+      const result = markPoint(board.state, lastMove.point, 'triangle');
+      if (result.ok) board.show(result.game);
+      else write(`refused: ${result.error.code} (${result.error.message})`);
     });
-    // The demo's game actions and settings, through act and configure.
+    document.querySelector('#controlled').addEventListener('change', event => {
+      board.onIntent(event.target.checked ? action => apply(board.state, action) : null);
+      write(event.target.checked ? 'controlled: intents go to onIntent' : 'uncontrolled: the board applies intents itself');
+    });
+    // The demo's game actions and settings, through the game functions, show and configure.
     await mountControls(document.querySelector('.side'), board);
 
     document.querySelector('#load').addEventListener('click', async () => {
       const text = await (await fetch('./sgf/marked-variation.sgf')).text();
-      const result = board.act({ type: 'loadSgf', text });
-      write(result.ok ? `api: loaded a game with ${result.state.tree.length} nodes` : `rejected: ${result.error}`);
+      const result = openSgf(text);
+      if (result.ok) board.show(result.game);
+      write(result.ok ? `api: opened a game with ${result.game.moves.length} moves, in review mode` : `refused: ${result.error.code}`);
     });
   </script>
 </body>

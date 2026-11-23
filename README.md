@@ -1,6 +1,6 @@
 # Goban
 
-A dependency-free Go board for the browser. Create one and people can play on it, or review and annotate games in review mode: legal play, moves and variations, marks and labels, comments, and SGF files. Everything else, from passing and scoring to settings, is a small JSON API. It draws a straight-grained wooden board with slate and shell stones, as photographed artwork or path-traced in WebGL, at 9×9, 13×13, or 19×19.
+A dependency-free Go board for the browser. Create one and people can play on it, or review and annotate games in review mode: legal play, moves and variations, marks and labels, comments, and SGF files. Games are immutable values with a small set of pure functions, so agents and servers can use them without a board. It draws a straight-grained wooden board with slate and shell stones, as photographed artwork or path-traced in WebGL, at 9×9, 13×13, or 19×19.
 
 ## Try it
 
@@ -10,116 +10,106 @@ Open the [examples gallery](http://127.0.0.1:8768/examples/) and pick a tab in t
 
 - [Play](http://127.0.0.1:8768/examples/#play): a board in play mode. Click, tap, or use the arrow keys and Enter to play; ← and → under the board step through moves. The panel beside the board is the page's own, built on the API, to show what a page can add:
   - **Pass**, **Resign**, and **New game** at 19×19, 13×13 or 9×9, with Japanese (territory) or Chinese (area) rules and komi (6.5 or 7.5 by default, adjustable). Under Chinese rules White also gets a point per handicap stone in opened handicap games.
-  - **Scoring:** two passes in a row start it. Click a group on the board to mark it dead, or an empty area to count it for neither side, for dame or the eyes of a seki group under Japanese rules. The board shows each side's territory as small squares and the count under the board. Then **Accept score** ends the game, saving the result, komi, rules and territory to the SGF, or **Resume play** goes back.
-  - **Mode**, **Renderer**, **View**, **Background**, **Coordinates**, **Navigation**, **FPS** and **Stone sound** change the board through `configure`. The stone sound is take 1 from [GoStoneSounds by billhails2](https://freesound.org/people/billhails2/sounds/588317/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), and it loads only once it's turned on.
+  - **Scoring:** two passes in a row start it. Click a group on the board to move it from alive to dead to seki. Points bordered by both colours count for neither side, and under Japanese rules so do the empty areas a seki group touches. The board shows each side's territory as small squares and the count under the board. Then **Accept score** ends the game, saving the result, komi, rules and territory to the SGF, or **Resume play** goes back.
+  - **Mode** switches the game between play and review with `setMode` and `show`. **Renderer**, **View**, **Background**, **Coordinates**, **Navigation**, **FPS** and **Stone sound** change the board through `configure`. The stone sound is take 1 from [GoStoneSounds by billhails2](https://freesound.org/people/billhails2/sounds/588317/) ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), and it loads only once it's turned on.
 - [Review](http://127.0.0.1:8768/examples/#review): the same page in review mode, with an example file open. The board's sidebar adds:
   - The **Tool** row, which places circle, triangle, square, cross, dot and letter marks instead of stones. Click a mark again to take it off.
   - **Moves**, the game tree. Select any move to go there, and play from an earlier move to start a variation.
   - **Comment**, a note on the current move.
-  - **Open SGF** and **Save SGF**, which read and write files. An untouched file saves byte for byte. A file's result (`RE`) shows at its last move, with its count when the file has territory (`TB`/`TW`).
-- [Agent API](http://127.0.0.1:8768/examples/#agent): code drives the same board with `board.act()`, reads it with `board.getState()`, and follows every change, a person's or its own, with `board.onChange()`.
+  - **Open SGF** and **Save SGF**, which read and write files. An untouched UTF-8 file saves byte for byte. A file's result (`RE`) shows at its last move, with its count when the file has territory (`TB`/`TW`).
+- [Agent API](http://127.0.0.1:8768/examples/#agent): code tries moves with `play(board.state, point)`, shows the one it picks with `board.show()`, and follows every change, a person's or its own, with `board.onChange()`. A switch makes the board controlled with `board.onIntent()`.
 
 ## API
 
 ```js
-import { createBoard } from './src/index.mjs';
+import { createBoard, newGame, apply, play, openSgf } from './src/index.mjs';
 
-const board = await createBoard(document.querySelector('#board'));
-// Optional: createBoard(container, { size: 13, label: 'Club game', mode: 'review', navigation: false,
-//   style: 'realistic', view: 'seated', coordinates: false, background: 'light' })
+const board = await createBoard(el);                                   // playable; a new 19×19 game
+
+const board = await createBoard(el, { game: newGame({ size: 9, rules: 'chinese' }) });
+board.onIntent(action => apply(board.state, action));                  // controlled: ok results show, refusals show why
+
+const r = play(board.state, { x: 2, y: 2 });                           // agents: try a move; the game is unchanged
+if (!r.ok && r.error.code === 'ko') console.log(r.error.point);
+
+const opened = openSgf(text);                                          // review mode by default
+if (opened.ok) board.show(opened.game);
+```
+
+There are two parts, and they depend on each other in one direction only:
+
+- **Games are values.** A game is a frozen object: the record, the move being viewed, the position there, the scoring status and result, its mode, rules and komi. Functions take a game and return a new one; nothing is changed in place, so code can keep, compare and throw away values freely. Undo is showing an earlier value. `src/game.mjs` holds them and imports nothing from the board or the DOM, so Node agents and servers can import it directly.
+- **The board shows a game value.** It turns a person's clicks, keys and controls into actions, and either applies them itself (uncontrolled, the default) or hands them to your code (controlled).
+
+`src/index.mjs` exports both. Types are in [`src/index.d.mts`](src/index.d.mts) and [`src/game.d.mts`](src/game.d.mts). Points are zero-based `{ x, y }` from the top-left.
+
+### Games
+
+- **Making games:**
+  - `newGame({ size?, rules?, komi?, mode? })` returns a game: size 9, 13 or 19 (default 19), `'japanese'` (territory, the default) or `'chinese'` (area) rules, komi (the rules' default of 6.5 or 7.5; whole or half points), and `mode`. It throws on bad options.
+  - `openSgf(text, { mode? })` opens an SGF file (text or bytes) and returns a result. It opens in review mode at the start; `{ mode: 'play' }` resumes the file as a live game from its latest move. The file's `RU`, `KM` and `HA` set the rules, komi and handicap, and its `RE` ends the game at the last move of the main line, with its count when the file has `TB`/`TW`.
+  - `saveSgf(game)` returns the SGF text: the whole document, including every variation and properties the board can't show. An untouched UTF-8 file comes back as it was read. Adding moves, marks or comments writes UTF-8, and updates a file's declared encoding to match.
+- **Playing:** `play(game, point)`, `pass(game)` and `resign(game)` (the player to move resigns). The rules are simple ko, no suicide, and captures count as prisoners.
+- **Moves:** `goToMove(game, moveId)`, `nextMove(game)` (the first continuation) and `previousMove(game)`. At either end they return the same game.
+- **Review markup** (review mode only): `markPoint(game, point, shape)` with `'circle'`, `'triangle'`, `'square'`, `'cross'` or `'selection'` (a dot), `labelPoint(game, point, text)`, `clearMark(game, point)`, and `setComment(game, text)` on the move being viewed.
+- **Scoring:** two passes in a row start it. `markGroup(game, point, 'alive' | 'dead' | 'seki')` sets the status of the whole group at a point. Dead groups come off as prisoners. Points bordered by both colours are dame automatically. Under Japanese rules the empty areas a seki group touches count for nobody; under Chinese rules seki changes nothing, since seki eyes count for their owner. `acceptScore(game)` ends the game and writes `RE`, `KM`, `RU`, `TB` and `TW` into the record; `resumePlay(game)` takes a result back or leaves scoring.
+- **Mode:** `setMode(game, 'play' | 'review')`. New games start in play mode and opened files in review mode.
+  - **Play mode is a live game:** moves, passes, resigning and scoring happen only at the latest move of the main line. Navigating back is fine, but playing there is refused with `not-at-latest-move`. Resuming from scoring keeps both passes and play goes on after them.
+  - **Review mode** allows playing from any move, which starts a variation, and marks and comments, which play mode refuses with `not-in-review`. Resuming from scoring goes back before the second pass.
+- **Actions as data:** `apply(game, action)` calls the function an action names, for the board's intents and for agents that speak JSON: `{ type: 'play', point }`, `{ type: 'markGroup', point, status }`, `{ type: 'goToMove', move }`, and so on, one per function above, plus `{ type: 'openSgf', text }`.
+
+Every function except `newGame` and `saveSgf` returns a result, `{ ok: true, game }` or `{ ok: false, error }`:
+
+```js
+const r = play(game, { x: 4, y: 4 });
+if (r.ok) game = r.game;                    // the old value is untouched
+else console.log(r.error.code, r.error.message);
+```
+
+- **Refusals are typed values,** for situations a correct caller can run into: `occupied`, `suicide`, `ko` and `off-board` (each with the `point`), `game-over`, `scoring`, `not-scoring`, `not-at-latest-move`, `not-a-group` (with the `point`), `not-in-review`, `unknown-move` (with the `move`), `invalid-sgf` (with the character position `at`), `unplayable-sgf` (with the `move` in the file), and, from `apply` only, `invalid-action`. Each has a `message` that reads well under a board.
+- **Programmer errors throw** a `TypeError` or `RangeError`: a value that isn't a game made by these functions, a point that isn't integer `{ x, y }`, an empty label, an unknown shape, status or mode, or bad `newGame` options. `apply` takes untrusted JSON, so it turns any malformed action into `invalid-action` instead; only a value that isn't a game throws.
+
+A game's fields are plain, frozen data, and `JSON.stringify(game)` gives all of them:
+
+- `size`, `rules`, `komi`, `mode`
+- `stones`, `toPlay`, `prisoners`, `lastMove` and `moveNumber` at the move being viewed
+- `move`: that move's `id`, `parentId`, `children`, `marks` and `comment`
+- `moves`: every move in the record, with its `id`, `parentId`, `move` and `moveNumber`. Move IDs are opaque strings, never reused within a game's history, so an ID names the same move in every value that holds it.
+- `phase`: `'playing'`, `'scoring'` after two passes, or `'over'` at the move where the game ended
+- `score` while scoring and once the game is over: `black` and `white` (komi included for White; `null` after resignation), the `result` as SGF writes it (`'B+3.5'`, `'W+R'`, `'0'`), `territory`, `dame`, and `groups`, each with its `stones`, `color` and `status`
+
+### The board
+
+```js
+const board = await createBoard(container, {
+  game: newGame({ size: 13 }), label: 'Club game', navigation: false,
+  style: 'realistic', view: 'seated', coordinates: false, background: 'light',
+});
 ```
 
 That's enough for people to play: clicks play legal stones, and navigation sits under the board.
 
-- `createBoard(container, options?)` mounts the board in the container. Options are `size` (9, 13, or 19, default 19), `label` (the board's accessible name), `mode`, `navigation`, `style`, `view`, `coordinates` (default `true`), and `background`. Games start with Japanese rules and 6.5 komi; `newGame` changes them.
-- `mode` decides what the board shows:
-  - `'play'` (the default): just the board and, unless `navigation` is `false`, ← Move N → under it. While scoring, clicks mark groups dead or areas neutral.
-  - `'review'`: adds a sidebar with the mark and label tools, the move tree, a comment box, and Open and Save SGF. The sidebar sits beside the board, or under it when the container is narrower than about 760 px.
-  - In both, one line under the board shows the count while scoring, the result once the game is over, or why a click was refused. There are no buttons for passing, resigning, scoring, new games or settings: pages add their own with `act` and `configure`, as the examples do.
+- `createBoard(container, options?)` mounts the board. Options are `game` (default `newGame()`), `label` (the board's accessible name), `navigation`, `style`, `view`, `coordinates` (default `true`) and `background`. Size and mode come from the game.
+- **What the board shows follows the game's mode:**
+  - **Play mode:** just the board and, unless `navigation` is `false`, ← Move N → under it. While scoring, a click on a group moves it from alive to dead to seki and back.
+  - **Review mode:** adds a sidebar with the mark and label tools, the move tree, a comment box, and Open and Save SGF. The sidebar sits beside the board, or under it when the container is narrower than about 760 px.
+  - In both, one line under the board shows the count while scoring, the result once the game is over, or why a person's action was refused. There are no buttons for passing, resigning, scoring, new games or settings: pages add their own with the game functions, `show` and `configure`, as the examples do.
+- `board.state` is the game shown, and `board.show(game)` shows another one.
+- `board.onChange((state, { source, action }) => …)` is called after every change to the game shown: `source` is `'user'` for a person's action, which comes with the `action`, and `'api'` for `show`. Showing the game already shown does nothing. It returns a function that stops it.
+- **Uncontrolled** (the default), the board applies a person's actions to its game itself.
+- **Controlled:** `board.onIntent(handler)` hands each action a person takes on the board to the handler, and the board changes nothing itself. If the handler returns `{ ok: true, game }`, the board shows that game; if it returns a refusal, the board shows the reason under the board; if it returns nothing, it's handled, and the page calls `show` when it wants. There's one handler; `onIntent(null)` makes the board uncontrolled again.
+  - The board's actions are `play` (clicks and the keyboard), `markGroup` (clicks while scoring), `goToMove`, `nextMove` and `previousMove` (navigation and the move tree), `markPoint`, `labelPoint` and `clearMark` (the review tools), `setComment` (the comment box) and `openSgf` (Open SGF). Save SGF only reads the game with `saveSgf(board.state)`.
 - `background` is `'dark'` (charcoal, the default), `'light'` (warm off-white), or `'transparent'`. With `'transparent'`, the page shows through and Goban picks light or dark coordinate text from the solid CSS colours behind the board. After a page theme change, call `configure({ background: 'transparent' })` to read them again. Coordinate contrast is not inferred from images or gradients.
 - `style: 'realistic'` path-traces the board with WebGL2 in a warm, softly lit room. `'classic'` (the default) draws the photographed artwork with Canvas 2D. `view` is `'top'` (the default, framed like the classic board) or `'seated'` (a player's angle, 4:3). The realistic style needs WebGL2 with float colour buffers; without them the board falls back to classic.
   - **Refining:** after each change its image looks clean within about a second, then keeps refining for several more seconds, using the GPU. Only the area around a played or previewed stone is redrawn.
   - **Frame budget:** where the browser offers GPU timer queries, each frame does a measured amount of GPU work. That's about 12 ms while the pointer moves or a stone was just played, so frames stay at 60 fps, and about 20 ms otherwise, so the image finishes sooner. Boards on the same page share that budget. Without timer queries, the board steers by frame intervals instead.
-- `board.configure(changes)` changes any of `style`, `view`, `coordinates`, `background`, `stats`, `mode`, `navigation`, and `sound` in place, keeping the game, hover, and keyboard focus. Focus in a part that a new `mode` or `navigation` hides moves to the board. It resolves to the settings in use. `board.style`, `board.view`, and `board.coordinates` report the current settings.
+- `board.configure(changes)` changes any of `style`, `view`, `coordinates`, `background`, `stats`, `navigation`, and `sound` in place, keeping the game, hover, and keyboard focus. Focus in navigation that's being hidden moves to the board. It resolves to the settings in use. `board.style`, `board.view`, and `board.coordinates` report the current settings.
   - `stats: true` shows the realistic style's frame rate and sampling progress in a caption under the board.
-  - `sound: true` plays a placement sound for every stone placed, by a person or by `act`. The clip loads the first time it's turned on.
+  - `sound: true` plays a placement sound for every stone placed. The clip loads the first time it's turned on.
   - Both start off and can only be set through `configure`.
 - `board.destroy()` removes the board, its listeners, and any WebGL context.
 
-### For agents and code
-
-Pages, agents and code use the same board as people, through the same rules.
-
-```js
-board.act({ type: 'play', at: { x: 3, y: 3 } });          // { ok: true, state }
-board.act({ type: 'play', at: { x: 3, y: 3 } });          // { ok: false, error: 'occupied', state }
-board.act({ type: 'mark', at: { x: 3, y: 3 }, kind: 'triangle' });
-const { sgf } = board.act({ type: 'saveSgf' });
-
-const state = board.getState();   // frozen: size, stones, next, captures, lastMove, moveNumber, node, tree
-const stop = board.onChange(({ action, state, source }) => {
-  if (source === 'user' && action.type === 'play') respondTo(state);   // 'user' for people, 'api' for act
-});
-```
-
-- `board.act(action)` applies an action through the same code path as a person's clicks, and the board updates to match. Every action works in both modes.
-- **Actions:**
-  - play and pass: `{ type: 'play', at }`, `{ type: 'pass' }`
-  - new game: `{ type: 'newGame', size? }`
-  - navigation: `{ type: 'previous' }`, `{ type: 'next' }`, `{ type: 'goTo', node }`
-  - marks: `{ type: 'mark', at, kind }`, `{ type: 'label', at, text }`, `{ type: 'unmark', at }`
-  - comments: `{ type: 'comment', text }`
-  - files: `{ type: 'loadSgf', text }` (a string or bytes), `{ type: 'saveSgf' }`, which returns the SGF text
-  - game end: `{ type: 'resign' }`, `{ type: 'toggleDead', at }` (while scoring), `{ type: 'acceptScore' }`, `{ type: 'resumePlay' }`, and `newGame` also takes `rules` (`'japanese'` or `'chinese'`) and `komi`
-- **Rejected actions** change nothing and give a reason: `occupied`, `suicide`, `ko`, `out-of-bounds`, `unknown-node`, `invalid-sgf`, `unreplayable-sgf`, `game-over`, `scoring`, `not-scoring`, `invalid-komi`, and others.
-- `board.getState()` returns a frozen, JSON-serializable snapshot:
-  - `size`, `stones`, `next`, `captures`, `lastMove` and `moveNumber`
-  - `node`: the current node's `id`, `parentId`, `children`, `marks` and `comment`
-  - `tree`: every node's `id`, `parentId` and `move`
-  - `rules` and `komi`, and `phase`: `'play'`, `'scoring'` after two passes, or `'ended'`
-  - `score` while scoring and after the game: points for each side (komi included for White, `null` after resignation), the `result` as SGF writes it (`'B+3.5'`, `'W+R'`, `'0'`), territory, dead stones and neutral points
-- `board.onChange(listener)` is called after every change, by a person or by `act`, with the action, the new state, and its `source`. It returns a function that stops it.
-- Undo and redo have no controls and no public API for now; `act` refuses them with `unknown-action`.
-
-Types are in [`src/index.d.mts`](src/index.d.mts). Points are zero-based from the top-left. For code that needs no board on screen, the rules engine and SGF module below work on their own.
-
-### SGF files
-
-**Open SGF** and **Save SGF** in review mode, or the `loadSgf` and `saveSgf` actions, cover most needs:
-- **Saving:** saves the whole document, including every variation and properties the board can't display. An untouched file saves byte for byte.
-- **Edits:** adding moves, marks, or comments formats the file again as UTF-8, and if the file declared another encoding, the export updates that declaration.
-- **Bad files:** a malformed file, or one that can't be played through, is refused with a reason, and the open game stays.
-
-To work with SGF without a board:
-
-```js
-import { parseSgf, replaySgf } from './src/sgf.mjs';
-
-const record = parseSgf(new Uint8Array(await file.arrayBuffer()));
-const bytes = record.toBytes(); // works even when strict replay is unavailable
-const game = replaySgf(record);
-const { state, marks, comment } = game.getNode();
-```
-
-`parseSgf` accepts bytes or decoded text. It retains collections, empty nodes, and properties the game does not interpret. For byte input it uses a BOM or the first root’s encoding declaration when present; otherwise it tries UTF-8, then Windows-1252. If the declaration names an unknown encoding or does not fit the bytes, it falls back the same way instead of failing. `document.decoding` reports the encoding used, the declared one, and whether it fell back;  `replaySgf` supports one 9×9, 13×13, or 19×19 Go game and uses Goban’s strict rules. If it cannot project the record, it throws `SgfReplayError` without changing the document. `importSgf` remains shorthand for parsing and replaying in one call. See the [public-file compatibility checks](SGF-CORPUS.md).
-
-### Game rules without a board
-
-```js
-import { createGame, IllegalMoveError } from './src/game.mjs';
-
-const game = createGame({ size: 19 });
-try {
-  game.play({ x: 3, y: 3 });
-} catch (error) {
-  if (!(error instanceof IllegalMoveError)) throw error;
-  console.warn(error.reason);
-}
-
-const { size, stones, next, lastMove } = game.getState();
-```
-
-Use `game.pass()` to pass. The game uses simple ko, disallows suicide, and counts captures. It does not score or end the game after two passes. Snapshots are frozen and serializable. For review, `game.getNode()` returns the current node with its stable ID, parent, child IDs, and state. Use `previous()`, `next(childId?)`, or `goTo(id)` to move the cursor. `next()` follows the first child. Play from a past node to add a variation, or replay an existing move to follow its existing child. The [Lean reference checks](verify/README.md) are separate from the browser runtime. See [API design](API-DESIGN.md) for how the board, the rules engine, and the SGF module fit together.
+The [Lean reference checks](verify/README.md) are separate from the browser runtime. See [API design](API-DESIGN.md) for how the game core, the board and the internal modules fit together, and the [public-file compatibility checks](SGF-CORPUS.md) for how SGF files from the wild open.
 
 Goban draws at the display’s pixel density up to 2,048 backing pixels wide. It loads lossless 240 px stone sprites only when a stone would outgrow the standard 120 px sprite. The wood uses the same full-resolution artwork at every size.
 

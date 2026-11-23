@@ -1,5 +1,7 @@
 # Goban game API plan
 
+This file records how the API was planned, task by task; early tasks describe APIs that later tasks replaced. The current design is in [API design](API-DESIGN.md).
+
 Keep `createBoard()` as a renderer: it takes a `Frame` and reports intersections. Add a browser-independent game layer beside it. An app can render a diagram without a game, or wire a game to the same board for local play, review, or agent use.
 
 ## First slice: local play and state inspection
@@ -59,17 +61,17 @@ A comment can be added or edited on any move, including moves in variations, and
 - SGF open and save
 - renderer and display settings
 
-Agents and code use `getState`, `act` (JSON actions shaped like the controls), and `onChange`. All of them go through the same session as the UI. `render(frame)` and `onIntersection` are gone. See [API design](API-DESIGN.md).
+Agents and code used `getState`, `act` (JSON actions shaped like the controls), and `onChange`, through the same session as the UI. `render(frame)` and `onIntersection` are gone. Task 9 replaced the agent API with game values; see [API design](API-DESIGN.md).
 
 ## Task 6: Undo and redo
 
 Undo and redo reverse record edits: added moves and passes, marks, labels, and comments. They don't step through game history. When undo removes the viewed node, the board shows its surviving parent. New game and Open SGF start a fresh history, and the history keeps 200 edits.
 
-Task 8 removed the Undo and Redo buttons and shortcuts. The history is still kept inside the board, but nothing can reach it until undo and redo get a public API, which waits on the decision about separating games from boards.
+Task 8 removed the Undo and Redo buttons and shortcuts. Task 9 settled undo: games are values, so undo is going back to an earlier value. The core has no undo; an uncontrolled board keeps the values it has shown, out of reach until a control needs them.
 
 ## Task 7: Game end and scoring
 
-Two passes in a row start scoring. People mark dead stones by clicking groups, and mark neutral areas by clicking empty points. Then they accept the count, which records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF, or resume play. Resign ends the game at once. Japanese territory or Chinese area rules are chosen per game, with adjustable komi. Counting lives in `src/scoring.mjs`, which is internal. Agents use the `resign`, `toggleDead`, `acceptScore`, and `resumePlay` actions, and read `phase` and `score` from the state. Scoring edits undo like other edits. Under Chinese rules White gets a point per handicap stone (`HA`). An opened file's `RE` ends the game at the last move of its main line, with dead stones and neutral areas rebuilt from its `TB`/`TW`. Earlier moves stay open for variations. A Lean reference for counting (`verify/GobanRef/Score.lean`) proves that every point is counted once and that area scores cover the board. Node tests compare its counts with the JavaScript on fixed and seeded positions.
+Two passes in a row start scoring. People marked dead stones by clicking groups, and neutral areas by clicking empty points (Task 9 replaced neutral areas with seki groups). Then they accept the count, which records `RE`, `KM`, `RU`, and `TB`/`TW` in the SGF, or resume play. Resign ends the game at once. Japanese territory or Chinese area rules are chosen per game, with adjustable komi. Counting lives in `src/scoring.mjs`, which is internal. Agents use the `resign`, `toggleDead`, `acceptScore`, and `resumePlay` actions, and read `phase` and `score` from the state. Scoring edits undo like other edits. Under Chinese rules White gets a point per handicap stone (`HA`). An opened file's `RE` ends the game at the last move of its main line, with dead stones and neutral areas rebuilt from its `TB`/`TW`. Earlier moves stay open for variations. A Lean reference for counting (`verify/GobanRef/Score.lean`) proves that every point is counted once and that area scores cover the board. Node tests compare its counts with the JavaScript on fixed and seeded positions.
 
 ## Task 8: Board UI by mode
 
@@ -80,11 +82,15 @@ The board shows only what a mode needs, and pages add the rest through the API:
 - **Code only:** Pass, Resign, Accept score, Resume play, and New game are `act` actions, with no buttons. Style, view, background, coordinates, stats, and the stone sound are `configure` settings, with no settings panel. `mode` and `navigation` are `createBoard` options and settings too, and switch live.
 - **Examples:** the example pages have their own controls for these actions and settings, built on `act` and `configure`.
 
+## Task 9: Functional game API
+
+Games are immutable values, and the board displays one. `src/game.mjs` holds the public game API: `newGame`, `openSgf`, `saveSgf`, one function per action (`play`, `pass`, `resign`, `goToMove`, `nextMove`, `previousMove`, `markPoint`, `labelPoint`, `clearMark`, `setComment`, `markGroup`, `acceptScore`, `resumePlay`, `setMode`) and `apply` for actions as data. Known refusals are typed `GoError` values; programmer errors throw. Mode is on the game: play mode is a live game (moves only at the latest move of the main line) and refuses review markup; review mode branches. Scoring marks whole groups alive, dead or seki; under Japanese rules the empty areas a seki group touches count for nobody. Move IDs are opaque and never reused. The board takes a `game` option and has `state`, `show`, `onChange(state, event)` and `onIntent`; it's uncontrolled by default and controlled with an intent handler. `getState`, `act`, the old `onChange`, the `size` and `mode` options and `configure({ mode })` are gone, and `parseSgf`, `replaySgf`, `importSgf`, `createGame` (now the internal `createEngine`) and `IllegalMoveError` are internal. The Lean reference gained group statuses with seki, a declarative empty region, the exact relation between area and territory counts, and capture and balance theorems.
+
 ## Deferred
 
-- Automatic dead-stone detection and seki handling, which need an engine.
+- Automatic dead-stone detection and seki reading, which need an engine. People mark groups dead or seki by hand.
 - Unresolved ko: the count takes the position as it stands, so players should settle a ko before passing.
 
 - Position-only SGF export. Export the current position as a setup diagram with its marks and comment, separate from whole-record save.
 - Partial-board rendering. Keep all state and points in full-board coordinates so a crop can be added without changing the game API.
-- Engine requests and KataGo integration. For now, agents use `getState`, `act`, and `onChange`, and `createGame` works without a DOM.
+- Engine requests and KataGo integration. For now, agents use the game functions, which work without a DOM.

@@ -6,7 +6,7 @@ The checks work at three levels:
 
 1. **Specification:** the rules stated as plain definitions (`GobanRef/Spec.lean`).
 2. **Reference model:** an executable version of the rules (`GobanRef.lean`). Proofs in `GobanRef.lean` and `GobanRef/Group.lean` connect the model to the specification.
-3. **JavaScript:** `src/game.mjs` and `src/scoring.mjs`. Node tests compare them with the reference model after every action, and on the final count (`test/reference.test.mjs`).
+3. **JavaScript:** `src/engine.mjs` (the rules engine inside the game core) and `src/scoring.mjs`. Node tests compare them with the reference model after every action, and on the final count (`test/reference.test.mjs`).
 
 Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so the proofs do not show that the JavaScript is correct. They show that the model it is compared against is.
 
@@ -120,7 +120,7 @@ Seven examples, each checked by running the model. The scoring examples use `dec
 
 ## Comparison with the JavaScript
 
-`test/reference.test.mjs` runs the model through `Main.lean` and compares it with `src/game.mjs` after every action:
+`test/reference.test.mjs` runs the model through `Main.lean` and compares it with `src/engine.mjs` after every action:
 
 - two fixed sequences covering captures, suicide, illegal moves, ko and passes;
 - three seeded random games of 240 moves on each of 9×9, 13×13 and 19×19.

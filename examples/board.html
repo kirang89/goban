@@ -18,17 +18,21 @@
     <div id="board"></div>
   </main>
   <script type="module">
-    import { createBoard } from '../src/index.mjs';
+    import { createBoard, newGame, openSgf } from '../src/index.mjs';
     import { mountControls } from './controls.mjs';
 
-    // ?mode=review opens in review mode; ?sgf=name.sgf opens one of the example files.
+    // ?mode=review starts in review mode; ?sgf=name.sgf opens one of the example files.
     const query = new URLSearchParams(location.search);
     const mode = query.get('mode') === 'review' ? 'review' : 'play';
-    const board = await createBoard(document.querySelector('#board'), { mode });
+    let game = newGame({ mode });
     const file = query.get('sgf');
-    if (file && /^[\w-]+\.sgf$/.test(file)) board.act({ type: 'loadSgf', text: await (await fetch(`./sgf/${file}`)).text() });
+    if (file && /^[\w-]+\.sgf$/.test(file)) {
+      const opened = openSgf(await (await fetch(`./sgf/${file}`)).text(), { mode });
+      if (opened.ok) game = opened.game;
+    }
+    const board = await createBoard(document.querySelector('#board'), { game });
 
-    // The board draws itself; passing, resigning, scoring, new games and settings are the page's.
+    // The board draws itself; passing, resigning, scoring, new games, the mode and settings are the page's.
     await mountControls(document.querySelector('main'), board);
   </script>
 </body>

@@ -1,8 +1,11 @@
 // The examples' own controls. The board only draws itself, navigation and, in review mode, its
-// review tools; a page adds whatever else it needs through board.act and board.configure. This
-// panel does that for the demos: game actions, a new game, and every board setting.
+// review tools; a page adds whatever else it needs with the game functions, board.show and
+// board.configure. This panel does that for the demos: game actions, a new game, the mode, and every
+// board setting. It uses only the public API.
 
-/** @import { Board, BoardSettings } from '../src/index.mjs' */
+import { acceptScore, newGame, pass, resign, resumePlay, setMode } from '../src/index.mjs';
+
+/** @import { Board, BoardSettings, Game, Result } from '../src/index.mjs' */
 
 let ids = 0;
 
@@ -70,38 +73,54 @@ function select(label, options) {
 export async function mountControls(container, board, { game = true } = {}) {
   const panel = element('aside', { class: 'demo-panel', 'aria-label': 'Demo controls' });
 
-  // Game: what getState says, and the actions the board leaves to the page.
+  // Game: what board.state says, and the actions the board leaves to the page. Each makes a new
+  // value from the one shown and shows it; a refusal is the page's to explain.
   const status = element('p', { class: 'demo-status' });
-  const pass = button('Pass', () => board.act({ type: 'pass' }));
-  const resign = button('Resign', () => board.act({ type: 'resign' }));
-  const accept = button('Accept score', () => board.act({ type: 'acceptScore' }), true);
-  const resume = button('Resume play', () => board.act({ type: 'resumePlay' }));
+  const refusal = element('p', { class: 'demo-status', role: 'status' });
+  /** @param {(game: Game) => Result} change */
+  const run = change => {
+    const result = change(board.state);
+    if (result.ok) board.show(result.game);
+    else refusal.textContent = result.error.message;
+  };
+  const passButton = button('Pass', () => run(pass));
+  const resignButton = button('Resign', () => run(resign));
+  const accept = button('Accept score', () => run(acceptScore), true);
+  const resume = button('Resume play', () => run(resumePlay));
   const size = select('Size', [['19', '19×19'], ['13', '13×13'], ['9', '9×9']]);
   const rules = select('Rules', [['japanese', 'Japanese'], ['chinese', 'Chinese']]);
   const komiId = `demo-komi-${++ids}`;
   const komi = /** @type {HTMLInputElement} */ (element('input', { id: komiId, type: 'number', step: '0.5', min: '-100', max: '100', value: '6.5' }));
   rules.control.addEventListener('change', () => { komi.value = rules.control.value === 'chinese' ? '7.5' : '6.5'; });
-  const newGame = button('New game', () => board.act({
-    type: 'newGame',
-    size: /** @type {9|13|19} */ (Number(size.control.value)),
-    rules: /** @type {'japanese'|'chinese'} */ (rules.control.value),
-    komi: Number(komi.value),
-  }), true);
+  // A new game keeps the page's mode.
+  const start = button('New game', () => {
+    try {
+      board.show(newGame({
+        size: /** @type {9|13|19} */ (Number(size.control.value)),
+        rules: /** @type {'japanese'|'chinese'} */ (rules.control.value),
+        komi: Number(komi.value),
+        mode: board.state.mode,
+      }));
+    } catch (error) {
+      refusal.textContent = error instanceof Error ? error.message : String(error);
+    }
+  }, true);
   if (game) {
     panel.append(
-      element('section', { class: 'demo-section' }, heading('Game'), status,
-        element('div', { class: 'demo-row' }, pass, resign, accept, resume)),
+      element('section', { class: 'demo-section' }, heading('Game'), status, refusal,
+        element('div', { class: 'demo-row' }, passButton, resignButton, accept, resume)),
       element('section', { class: 'demo-section' }, heading('New game'),
         element('div', { class: 'demo-grid' }, size.field, rules.field,
           element('div', { class: 'demo-field' }, element('label', { class: 'demo-label', for: komiId }, 'Komi'), komi)),
-        newGame),
+        start),
     );
   }
 
   // Board settings, all through configure.
   /** @param {Partial<BoardSettings>} changes */
   const set = changes => board.configure(changes).then(show, error => console.error(error));
-  const mode = choice('Mode', [['play', 'Play'], ['review', 'Review']], value => set({ mode: /** @type {'play'|'review'} */ (value) }));
+  // Mode is on the game: the page makes a value in the other mode and shows it.
+  const mode = choice('Mode', [['play', 'Play'], ['review', 'Review']], value => run(game => setMode(game, /** @type {'play'|'review'} */ (value))));
   const style = choice('Renderer', [['classic', 'Classic'], ['realistic', 'WebGL']], value => set({ style: /** @type {'classic'|'realistic'} */ (value) }));
   const view = choice('View', [['top', 'Top'], ['seated', 'Seated']], value => set({ view: /** @type {'top'|'seated'} */ (value) }));
   const background = choice('Background', [['dark', 'Dark'], ['light', 'Light'], ['transparent', 'Transparent']],
@@ -115,7 +134,6 @@ export async function mountControls(container, board, { game = true } = {}) {
 
   /** @param {BoardSettings} settings */
   function show(settings) {
-    mode.value = settings.mode;
     style.value = settings.style;
     view.value = settings.view;
     background.value = settings.background;
@@ -128,12 +146,14 @@ export async function mountControls(container, board, { game = true } = {}) {
   }
 
   function follow() {
-    const { phase, next, captures, score } = board.getState();
-    const turn = next === 'black' ? 'Black to play' : 'White to play';
-    status.textContent = `${phase === 'ended' ? `Game over (${score?.result})` : phase === 'scoring' ? 'Scoring' : turn} · Captures: Black ${captures.black}, White ${captures.white}`;
-    pass.disabled = resign.disabled = phase !== 'play';
+    const { phase, toPlay, prisoners, score } = board.state;
+    const turn = toPlay === 'black' ? 'Black to play' : 'White to play';
+    status.textContent = `${phase === 'over' ? `Game over (${score?.result})` : phase === 'scoring' ? 'Scoring' : turn} · Prisoners: Black ${prisoners.black}, White ${prisoners.white}`;
+    refusal.textContent = '';
+    passButton.disabled = resignButton.disabled = phase !== 'playing';
     accept.hidden = phase !== 'scoring';
-    resume.hidden = phase === 'play';
+    resume.hidden = phase === 'playing';
+    mode.value = board.state.mode;
   }
 
   board.onChange(follow);
