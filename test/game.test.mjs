@@ -100,6 +100,15 @@ test('opens SGF records, refuses bad ones with details, and saves untouched file
   assert.deepEqual([unplayable.code, unplayable.move], ['unplayable-sgf', 2]);
 });
 
+test('an untouched UTF-8 file with a byte-order mark saves with it', () => {
+  const text = '(;FF[4]GM[1]CA[UTF-8]SZ[9]C[Fuseki — 布石];B[ee])';
+  const bytes = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]);
+  const game = must(openSgf(bytes));
+  assert.deepEqual(new TextEncoder().encode(saveSgf(game)), bytes);
+  // Edited, it's written as UTF-8 text again.
+  assert.match(saveSgf(must(setComment(game, 'x'))), /C\[x\]/);
+});
+
 test('a new game has an empty board at the chosen size', () => {
   const game = newGame({ size: 9 });
   assert.deepEqual([game.size, game.stones.length, game.moves.length], [9, 0, 1]);

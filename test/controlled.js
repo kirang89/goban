@@ -81,6 +81,16 @@ try {
   await open('game.sgf', '(;FF[4]GM[1]SZ[9];B[ee];W[cc](;B[gg])(;B[dd]))');
   if (await fromPage('[board.state.mode, board.state.moves.length, board.state.moveNumber]').then(JSON.stringify) !== '["review",5,0]') throw new Error('Open SGF through the handler did not open the file in review mode at its start');
   if (await page.locator('.move-node').count() !== 5) throw new Error('The move tree did not show the opened file');
+  // The review tools reach the handler too: the move tree, the comment box and the mark tools.
+  await page.locator('.move-node').last().click();
+  if (await fromPage('board.state.moveNumber') !== 3) throw new Error('Choosing a move in the tree did not go there through the handler');
+  await page.getByLabel('Comment').fill('Through the handler');
+  await page.getByLabel('Comment').blur();
+  if (await fromPage('board.state.move.comment') !== 'Through the handler') throw new Error('The comment did not go through the handler');
+  await page.getByRole('radio', { name: 'Triangle' }).check();
+  await surface.click(at(0, 0));
+  if (await fromPage('board.state.move.marks.map(m => m.kind).join()') !== 'triangle') throw new Error('The mark did not go through the handler');
+  await page.getByRole('radio', { name: 'Play stones' }).check();
   await open('broken.sgf', '(;GM[1]SZ[9];B[zz');
   if (!/isn’t a valid SGF/.test(await message())) throw new Error(`A bad file through the handler showed: "${await message()}"`);
   if (await fromPage('board.state.moves.length') !== 5) throw new Error('A bad file replaced the open game');
@@ -90,10 +100,10 @@ try {
   if (await fromPage('[board.state.size, board.state.mode, board.state.moves.length].join()') !== '13,review,2') throw new Error('Open SGF on an uncontrolled board did not open the file in review mode');
 
   const events = await fromPage("events.join(' ')");
-  const expected = 'user:play user:previousMove user:nextMove api:show user:play api:show user:openSgf user:openSgf';
+  const expected = 'user:play user:previousMove user:nextMove api:show user:play api:show user:openSgf user:goToMove user:setComment user:markPoint user:openSgf';
   if (events !== expected) throw new Error(`onChange saw: ${events}`);
   const seen = await fromPage("intents.join(' ')");
-  if (seen !== 'play play previousMove play nextMove later:play openSgf openSgf') throw new Error(`The handler saw: ${seen}`);
+  if (seen !== 'play play previousMove play nextMove later:play openSgf goToMove setComment markPoint openSgf') throw new Error(`The handler saw: ${seen}`);
 } finally {
   await inPage('window.board.destroy();');
 }
