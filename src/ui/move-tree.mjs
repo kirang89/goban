@@ -1,5 +1,6 @@
-const step = 46;
-const inset = 24;
+// Nodes are 28px across, 40px apart, with room around the edge for the current-move ring.
+const step = 40;
+const inset = 22;
 const svg = 'http://www.w3.org/2000/svg';
 
 /** @import { Game, GameNode, NodeId } from '../game.mjs' */
@@ -43,7 +44,7 @@ export function renderMoveTree(container, game, root, describe, select) {
   for (const { node, x, y, from } of entries) {
     if (from) {
       const edge = doc.createElementNS(svg, 'path');
-      edge.setAttribute('d', `M ${from.x} ${from.y} H ${from.x + 16} L ${x} ${y}`);
+      edge.setAttribute('d', `M ${from.x} ${from.y} H ${from.x + 14} L ${x} ${y}`);
       edges.append(edge);
       tree.edges.set(node.id, edge);
     }
@@ -128,5 +129,5 @@ function layout(game, root) {
 
 /** @param {number} scroll @param {number} size @param {number} center */
 function reveal(scroll, size, center) {
-  return Math.min(Math.max(scroll, center + 20 - size), center - 20);
+  return Math.min(Math.max(scroll, center + inset - size), center - inset);
 }

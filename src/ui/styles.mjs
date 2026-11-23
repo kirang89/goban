@@ -18,13 +18,15 @@ const css = `
   --muted: oklch(0.945 0.006 85);
   --muted-foreground: oklch(0.52 0.012 90);
   --border: oklch(0.88 0.008 85);
-  --input: oklch(0.86 0.008 85);
+  --input: oklch(0.88 0.008 85);
   --ring: oklch(0.6 0.05 150);
   --destructive: oklch(0.55 0.17 32);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-xl: calc(var(--radius) + 4px);
   --goban-control: 36px;
+  --goban-stone-black: #1d1f1c;
+  --goban-stone-white: #fbfaf6;
   --goban-font: ui-sans-serif, system-ui, sans-serif;
   --goban-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / .05);
   --goban-focus-ring: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent);
@@ -53,9 +55,9 @@ const css = `
 .goban-status { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--foreground); font-size: 16px; font-weight: 600; line-height: 1.3; }
 .goban-status[data-turn]:not([data-turn=""])::before {
   content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%;
-  background: #1d1f1c; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .25);
+  background: var(--goban-stone-black);
 }
-.goban-status[data-turn="white"]::before { background: #fbfaf6; box-shadow: inset 0 0 0 1px var(--input); }
+.goban-status[data-turn="white"]::before { background: var(--goban-stone-white); box-shadow: inset 0 0 0 1px var(--input); }
 .goban-captures { margin-top: -6px; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
 .goban-history { margin-inline-start: auto; }
 .goban-message { margin: 0; color: var(--destructive); font-size: 13px; }
@@ -66,7 +68,7 @@ const css = `
 /* New game */
 .goban-new-game { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 72px; gap: 8px; }
 .goban-new-game .select, .goban-new-game .input { width: 100%; }
-.goban-caption { color: var(--muted-foreground); font-size: 13px; font-weight: 400; }
+.goban .goban-caption { color: var(--muted-foreground); font-size: 13px; font-weight: 400; }
 .goban-new-game + .goban-row .btn { flex: 1; }
 
 /* Navigation */
@@ -101,7 +103,8 @@ const css = `
   .goban .btn[data-variant="outline"]:hover, .goban .btn[data-variant="ghost"]:hover { background-color: var(--muted); }
 }
 .goban .btn[data-variant="outline"]:focus-visible { border-color: var(--ring); box-shadow: var(--goban-focus-ring); }
-.goban .btn[data-size="icon"] { width: var(--goban-control); padding: 0; font-size: 16px; }
+.goban .btn[data-size="icon"] { width: var(--goban-control); padding: 0; }
+.goban .btn svg { flex-shrink: 0; pointer-events: none; }
 
 /* Basecoat: button group, and the toggle group built from radio buttons in one */
 .goban .button-group { isolation: isolate; display: inline-flex; width: fit-content; align-items: stretch; }
@@ -131,7 +134,7 @@ const css = `
 /* Basecoat: switch */
 .goban .goban-switches { display: grid; gap: 4px; }
 .goban .goban-switch { justify-content: space-between; min-height: 32px; font-weight: 400; cursor: pointer; }
-.goban .goban-switch:has(input:disabled) { color: var(--muted-foreground); cursor: default; }
+.goban .goban-switch:has(input:disabled) { opacity: .5; cursor: default; }
 .goban .input[type="checkbox"][role="switch"] {
   appearance: none; display: inline-flex; flex-shrink: 0; align-items: center; position: relative;
   width: 32px; height: 18.4px; margin: 0; padding: 0; border: 1px solid transparent; border-radius: 9999px;
@@ -144,7 +147,7 @@ const css = `
 .goban .input[type="checkbox"][role="switch"]:checked { background-color: var(--primary); }
 .goban .input[type="checkbox"][role="switch"]:checked::before { translate: calc(100% - 2px) 0; }
 .goban .input[type="checkbox"][role="switch"]:focus-visible { border-color: var(--ring); box-shadow: var(--goban-focus-ring); }
-.goban .input[type="checkbox"][role="switch"]:disabled { opacity: .5; cursor: default; }
+.goban .input[type="checkbox"][role="switch"]:disabled { cursor: default; }
 
 /* Basecoat: alert, for the score */
 .goban .alert {
@@ -155,28 +158,32 @@ const css = `
 .goban .alert .goban-row { margin-top: 6px; }
 
 /* The board surface */
-.goban [role="application"]:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: 6px; }
-.goban canvas { border-radius: 6px; }
+.goban [role="application"] { border-radius: var(--radius-md); outline: none; }
+.goban [role="application"]:focus-visible { box-shadow: var(--goban-focus-ring); }
+.goban canvas { border-radius: var(--radius-md); }
 
-/* Move tree */
+/* Move tree: a bordered field like the others, stones as small stones, the current path in primary. */
 .goban-tree {
-  overflow: auto; max-height: 240px; border: 1px solid var(--border); border-radius: var(--radius-md);
-  background: var(--muted); outline: none;
+  overflow: auto; max-height: 220px; border: 1px solid var(--input); border-radius: var(--radius-md);
+  background: var(--background); box-shadow: var(--goban-shadow-xs); outline: none; transition: border-color .15s, box-shadow .15s;
 }
 .goban-tree:focus-visible { border-color: var(--ring); box-shadow: var(--goban-focus-ring); }
 .goban-tree .move-graph { position: relative; }
 .goban-tree .move-graph svg { position: absolute; inset: 0; pointer-events: none; }
-.goban-tree .move-graph path { fill: none; stroke: oklch(0.76 0.01 90); stroke-width: 1.5; }
-.goban-tree .move-graph path.active { stroke: var(--primary); stroke-width: 2.5; }
+.goban-tree .move-graph path { fill: none; stroke: var(--border); stroke-width: 1.5; stroke-linejoin: round; }
+.goban-tree .move-graph path.active { stroke: var(--primary); stroke-width: 2; }
 .goban-tree .move-node {
-  position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px;
-  display: grid; place-items: center; margin: 0; padding: 0; border: 1px solid oklch(0.72 0.01 90); border-radius: 50%;
-  background: #fbfaf6; color: #262821; cursor: pointer; font: 600 11px var(--goban-font); font-variant-numeric: tabular-nums;
+  position: absolute; transform: translate(-50%, -50%); width: 28px; height: 28px;
+  display: grid; place-items: center; margin: 0; padding: 0; border: 1px solid var(--input); border-radius: 50%;
+  background: var(--goban-stone-white); color: var(--foreground); box-shadow: var(--goban-shadow-xs);
+  cursor: pointer; outline: none; font: 600 11px/1 var(--goban-font); font-variant-numeric: tabular-nums;
+  transition: box-shadow .15s;
 }
-.goban-tree .move-node.black { background: #1d1f1c; border-color: #1d1f1c; color: #fbfaf6; }
-.goban-tree .move-node.root { background: var(--background); border-color: var(--input); color: var(--muted-foreground); }
-.goban-tree .move-node[aria-current="step"] { outline: 2px solid var(--primary); outline-offset: 3px; }
-.goban-tree .move-node:focus-visible { outline: 2px dashed var(--ring); outline-offset: 4px; }
+.goban-tree .move-node.black { background: var(--goban-stone-black); border-color: var(--goban-stone-black); color: var(--goban-stone-white); }
+.goban-tree .move-node.root { background: var(--muted); color: var(--muted-foreground); }
+.goban-tree .move-node[aria-current="step"] { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--primary); }
+.goban-tree .move-node:focus-visible { box-shadow: var(--goban-focus-ring); }
+.goban-tree .move-node[aria-current="step"]:focus-visible { box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--primary), 0 0 0 7px color-mix(in oklab, var(--ring) 50%, transparent); }
 `;
 
 /** @type {WeakSet<Document>} */

@@ -4,7 +4,7 @@ import { pageIsDark } from './page-tone.mjs';
 import { createSession, nextLabel } from './session.mjs';
 import { territoryStrength } from './scoring.mjs';
 import { installStyles } from './ui/styles.mjs';
-import { button, fieldLabel, segmented, select, toggle } from './ui/controls.mjs';
+import { button, fieldLabel, icon, segmented, select, toggle } from './ui/controls.mjs';
 import { markMoveTree, renderMoveTree } from './ui/move-tree.mjs';
 
 /** @import { Action, ActionResult, Background, Board, BoardOptions, BoardSettings, BoardState, ChangeEvent, Mark, Point, Size, Style, View } from './index.mjs' */
@@ -16,11 +16,25 @@ const directions = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
 
-/** @type {[tool: string, symbol: string, name: string][]} */
+/** @typedef {[tag: string, attributes: Record<string, string|number>][]} Shapes */
+/**
+ * The mark tools, each drawn as an icon of the mark it places, except the label tool's letter.
+ * @type {[tool: string, symbol: Shapes|string, name: string][]}
+ */
 const TOOLS = [
-  ['play', '●', 'Play stones'], ['circle', '○', 'Circle'], ['triangle', '△', 'Triangle'], ['square', '□', 'Square'],
-  ['cross', '×', 'Cross'], ['selection', '•', 'Dot'], ['label', 'A', 'Label'],
+  ['play', [['circle', { cx: 12, cy: 12, r: 7, fill: 'currentColor' }]], 'Play stones'],
+  ['circle', [['circle', { cx: 12, cy: 12, r: 7 }]], 'Circle'],
+  ['triangle', [['path', { d: 'M12 4.5 19.5 18h-15Z' }]], 'Triangle'],
+  ['square', [['rect', { x: 5.5, y: 5.5, width: 13, height: 13, rx: 1 }]], 'Square'],
+  ['cross', [['path', { d: 'M6.5 6.5l11 11M17.5 6.5l-11 11' }]], 'Cross'],
+  ['selection', [['circle', { cx: 12, cy: 12, r: 3.5, fill: 'currentColor' }]], 'Dot'],
+  ['label', 'A', 'Label'],
 ];
+/** @type {Record<'previous'|'next', Shapes>} */
+const ARROWS = {
+  previous: [['path', { d: 'm12 19-7-7 7-7' }], ['path', { d: 'M19 12H5' }]],
+  next: [['path', { d: 'M5 12h14' }], ['path', { d: 'm12 5 7 7-7 7' }]],
+};
 
 /** A result in words: "B+3.5" reads "Black wins by 3.5". @param {string} result */
 function describe(result) {
@@ -93,9 +107,9 @@ export async function createBoard(container, {
 
   const steps = doc.createElement('div');
   steps.className = 'goban-steps';
-  const previous = button(doc, '←', { icon: true, label: 'Previous move', onClick: () => perform({ type: 'previous' }, 'user') });
+  const previous = button(doc, icon(doc, ARROWS.previous), { icon: true, label: 'Previous move', onClick: () => perform({ type: 'previous' }, 'user') });
   const position = doc.createElement('output');
-  const next = button(doc, '→', { icon: true, label: 'Next move', onClick: () => perform({ type: 'next' }, 'user') });
+  const next = button(doc, icon(doc, ARROWS.next), { icon: true, label: 'Next move', onClick: () => perform({ type: 'next' }, 'user') });
   steps.append(previous, position, next);
   main.append(group, steps);
 
@@ -194,7 +208,7 @@ export async function createBoard(container, {
 
   // Tools: play stones, or place and remove marks and labels.
   let tool = 'play';
-  const tools = segmented(doc, 'Tool', TOOLS.map(([value, symbol, name]) => [value, symbol, name]), tool, value => {
+  const tools = segmented(doc, 'Tool', TOOLS.map(([value, symbol, name]) => [value, typeof symbol === 'string' ? symbol : icon(doc, symbol), name]), tool, value => {
     tool = value;
     moveCursor();
   });
