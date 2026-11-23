@@ -99,6 +99,12 @@ function makeDocument(nodes, original, decoding) {
     toBytes() {
       return original ? original.slice() : serializeUtf8(nodes);
     },
+    toText() {
+      // Text is saved as UTF-8, so only an untouched UTF-8 file keeps its own text. Anything else is
+      // written out again, with its charset declaration changed to match.
+      const utf8 = original && decoding?.encoding === 'utf-8';
+      return new TextDecoder('utf-8', { ignoreBOM: true }).decode(utf8 ? original : serializeUtf8(nodes));
+    },
     /** @param {number} parentId @param {LastMove} move */
     withMove(parentId, move) {
       if (!Number.isInteger(parentId) || !nodes[parentId]) throw new RangeError(`Unknown SGF node: ${parentId}`);

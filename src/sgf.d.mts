@@ -40,6 +40,8 @@ export interface SgfDocument {
   readonly decoding?: SgfDecoding;
   /** Original bytes for untouched byte input; edited documents use UTF-8. */
   toBytes(): Uint8Array;
+  /** The document as text to save as UTF-8: an untouched UTF-8 file as read, otherwise written out again declaring UTF-8. */
+  toText(): string;
   /** Return a new document with a move appended as the parent's last continuation. */
   withMove(parentId: number, move: LastMove): SgfDocument;
   /** Return a new document with the comment set on one node. */

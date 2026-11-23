@@ -109,6 +109,20 @@ test('an untouched UTF-8 file with a byte-order mark saves with it', () => {
   assert.match(saveSgf(must(setComment(game, 'x'))), /C\[x\]/);
 });
 
+test('a file in another encoding saves as UTF-8 text that says so, and reopens the same', () => {
+  const ascii = text => [...new TextEncoder().encode(text)];
+  // 黑棋 in GBK, declared as GBK.
+  const gbk = new Uint8Array([...ascii('(;FF[4]CA[GBK]SZ[9]C['), 0xba, 0xda, 0xc6, 0xe5, ...ascii('];B[ee])')]);
+  // René in Latin-1, wrongly declared as UTF-8.
+  const mislabelled = new Uint8Array([...ascii('(;FF[4]CA[UTF-8]SZ[9]PB[Ren'), 0xe9, ...ascii('];B[ee])')]);
+  for (const [bytes, expected] of [[gbk, '(;FF[4]CA[UTF-8]SZ[9]C[黑棋];B[ee])'], [mislabelled, '(;FF[4]CA[UTF-8]SZ[9]PB[René];B[ee])']]) {
+    const saved = saveSgf(must(openSgf(bytes)));
+    assert.equal(saved, expected);
+    // The board writes the text as UTF-8; reopened, it reads the same.
+    assert.equal(saveSgf(must(openSgf(new TextEncoder().encode(saved)))), expected);
+  }
+});
+
 test('a new game has an empty board at the chosen size', () => {
   const game = newGame({ size: 9 });
   assert.deepEqual([game.size, game.stones.length, game.moves.length], [9, 0, 1]);

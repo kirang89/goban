@@ -458,7 +458,7 @@ export function openSgf(text, options = {}) {
 /** @param {Game} game @returns {string} */
 export function saveSgf(game) {
   const { record } = open(game);
-  return new TextDecoder(record.decoding?.encoding ?? 'utf-8', { ignoreBOM: true }).decode(record.toBytes());
+  return record.toText();
 }
 
 // --- Moves --------------------------------------------------------------------------------------
