@@ -162,7 +162,7 @@ export type Action =
 export function newGame(options?: { size?: Size; rules?: Rules; komi?: number; mode?: Mode }): Game;
 /** Opens an SGF file, in review mode by default, at its start; in play mode, at the latest move of its main line. */
 export function openSgf(text: string | Uint8Array, options?: { mode?: Mode }): Result;
-/** The game's SGF text. An untouched file comes back as it was read. */
+/** The game's SGF text. An untouched UTF-8 file comes back as it was read; anything else is written out again, declaring UTF-8. */
 export function saveSgf(game: Game): string;
 
 /** The player to move plays at the point. In review mode, playing at an earlier move starts a variation. */
