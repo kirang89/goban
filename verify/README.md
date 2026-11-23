@@ -18,6 +18,7 @@ Levels 1 and 2 are linked by proof. Levels 2 and 3 are linked only by tests, so 
 | `GobanRef/Spec.lean` | Declarative definitions of the rules | Nothing by itself; it is what the proofs compare against |
 | `GobanRef/Group.lean` | Proofs that the model's group search matches the specification | Group search, liberty test, and the rules for accepted moves |
 | `GobanRef/Score.lean` | The reference for counting a finished game, with group statuses (alive, dead, seki), and its theorems | Every point is counted once, area scores cover the board, and komi only moves White's score |
+| `GobanRef/Capture.lean` | Proofs about what an accepted placement does to the board | It removes exactly the opponent groups next to the new stone left without liberties, never the mover's stones; stones and capture counts balance; and no group without liberties is left on any board play reaches |
 | `GobanRef/Region.lean` | Proofs that empty regions and territory match the specification | The empty-region search returns exactly the specification's region, and a point is territory exactly when its region borders only one colour's living stones and, under territory rules, no seki stone |
 | `GobanRef/Rules.lean` | How the area and territory counts of one position relate | The difference between the two margins is exactly stones, prisoners, komi, handicap, and the territory seki takes away |
 | `GobanRef/Seki.lean` | Proofs about marking a group seki | Area scores don't change, territory scores never rise, only regions touching the group change, and seki stones are never dead or prisoners |
@@ -103,6 +104,23 @@ White adds komi under both rulesets. Scores are in half points, so komi such as 
 | `area_scores_cover_board` | Under area rules, Black's and White's scores plus the neutral points add up to the whole board plus komi and handicap compensation: nothing is counted twice or missed |
 | `komi_moves_white_only` | Komi changes White's score by exactly the komi and leaves Black's alone |
 
+### `GobanRef/Capture.lean`: captures and balance
+
+`placed b p` is the board with the mover's stone on `p`, before captures. `Captured` describes, in the specification's words, the points of opponent groups next to the new stone that it left without liberties.
+
+| Theorem | Guarantee |
+|---|---|
+| `accepted_captures` | After an accepted move, the captured points held opponent stones and are empty, and every other point is as it was once the stone was placed: the move removes exactly the opponent groups next to it left without liberties |
+| `accepted_keeps_mover` | An accepted move never removes the mover's stones |
+| `accepted_stone` | After an accepted move, the new stone is on the board |
+| `accepted_balance` | Stones after the move are stones before, plus one, minus the number captured (the stones that left the board), and the mover's capture count rises by exactly that number |
+| `accepted_all_have_liberties` | If every group had a liberty before an accepted move, every group has one after it |
+| `reachable_all_have_liberties` | On every board reached from an empty board by accepted placements and passes, every group has a liberty |
+
+The proof follows the capture loop with an invariant (`Inv`): the board so far is the placed board with some points `R` taken off, `R` is a union of whole opponent groups next to the new stone that have no liberties, and every neighbour looked at that starts such a group is in `R`. Two groups of one colour are never next to each other, so taking one off never changes another's stones or liberties (`connected_same`, `hasLiberty_same`).
+
+The "no group without liberties" theorem needs the board before the move to have none, because the model accepts any board, including set-up ones with a group already out of liberties. `reachable_all_have_liberties` closes that gap for every board play can reach.
+
 ### `GobanRef/Region.lean`: empty regions and territory
 
 | Theorem | Guarantee |
@@ -154,12 +172,10 @@ Seven examples, each checked by running the model. The scoring examples use `dec
 
 ## Not yet proved
 
-- Captures remove exactly the opponent groups left with no liberties, and never your own stones.
-- No group without liberties is ever left on the board after a move.
-- Stones and capture counts balance: stones after a move are stones before, plus one, minus those captured.
 - Ko and suicide match an independent definition, not just the model's own checks.
 - Board sizes are limited to what the JavaScript accepts. The model accepts any size, including 0.
 - SGF features the JavaScript supports: setup stones (`AB`, `AW`, `AE`), moves with an explicit colour, setting the player to move (`PL`), and branching game trees.
+- The game core's own rules: play mode as a live game (`not-at-latest-move`), move IDs never being reused, game values never changing, and mode gating. The model has no game tree or values, so `test/game-properties.test.mjs` checks these with long seeded sequences of actions instead.
 
 ## Comparison with the JavaScript
 

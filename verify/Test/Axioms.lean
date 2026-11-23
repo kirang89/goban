@@ -4,6 +4,7 @@ import GobanRef.Score
 import GobanRef.Seki
 import GobanRef.Region
 import GobanRef.Rules
+import GobanRef.Capture
 
 /-!
 Prints the axioms every theorem depends on. Each must list only `propext`, `Classical.choice`
@@ -41,3 +42,10 @@ runs this file and checks the output.
 #print axioms GobanRef.Rules.area_minus_territory_no_seki
 #print axioms GobanRef.Rules.seki_territory_le_area
 #print axioms GobanRef.Rules.living_stones_same
+-- GobanRef.Capture
+#print axioms GobanRef.Capture.accepted_captures
+#print axioms GobanRef.Capture.accepted_keeps_mover
+#print axioms GobanRef.Capture.accepted_balance
+#print axioms GobanRef.Capture.accepted_all_have_liberties
+#print axioms GobanRef.Capture.reachable_all_have_liberties
+#print axioms GobanRef.Capture.accepted_stone
