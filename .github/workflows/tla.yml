@@ -26,3 +26,5 @@ jobs:
       # The runner's preinstalled Java is enough; TLC needs 11 or later.
       - name: Run tla/check.sh
         run: tla/check.sh Engine Game GameResults
+      - name: Check that the planted bugs are caught
+        run: tla/bugs/run.sh
