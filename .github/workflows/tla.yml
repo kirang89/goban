@@ -1,6 +1,7 @@
 name: Check the TLA+ models
 on:
   push:
+    branches: [main]
     paths: ['tla/**', '.github/workflows/tla.yml']
   pull_request:
     paths: ['tla/**', '.github/workflows/tla.yml']
