@@ -71,10 +71,9 @@ Points are zero-based `{ x, y }` from the top-left. The full API, including ever
 ## Architecture
 
 ```mermaid
-%%{init: {"fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif", "themeVariables": {"fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif", "fontSize": "14px"}, "flowchart": {"nodeSpacing": 40, "rankSpacing": 55, "padding": 14}}}%%
-flowchart TD
-    Page(["Your page"])
-    Page --> Index("<b>Entry point</b><br/>src/index.mjs")
+%%{init: {"fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif", "themeVariables": {"fontFamily": "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"Noto Sans\", Helvetica, Arial, sans-serif", "fontSize": "13px"}, "flowchart": {"nodeSpacing": 20, "rankSpacing": 40, "padding": 8}}}%%
+flowchart LR
+    Index("<b>Entry point</b><br/>src/index.mjs")
 
     subgraph browser ["Browser only"]
         Board("<b>Board</b><br/>src/board.mjs, src/ui/")
@@ -107,7 +106,7 @@ flowchart TD
 
     classDef part fill:#8c959f1f,stroke:#8c959f,stroke-width:1px
     classDef check fill:transparent,stroke:#8c959f,stroke-width:1px,stroke-dasharray:4 3
-    class Page,Index,Board,Renderers,Game,Engine,Scoring,Sgf part
+    class Index,Board,Renderers,Game,Engine,Scoring,Sgf part
     class Lean,Tla check
     style browser fill:#8c959f0d,stroke:#8c959f80,stroke-width:1px
     style core fill:#8c959f0d,stroke:#8c959f80,stroke-width:1px
