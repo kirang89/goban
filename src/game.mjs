@@ -470,6 +470,16 @@ function notLive(data) {
   return data.mode === 'play' && data.cursor !== latestOf(data.record) ? refuse('not-at-latest-move') : undefined;
 }
 
+/**
+ * A game ends only at the latest move of its main line, in either mode: that's where an SGF file's
+ * one result (RE) belongs, and where opening the file puts it back.
+ * @param {Inside} data
+ */
+function notLatest(data) {
+  if (data.cursor === latestOf(data.record)) return undefined;
+  return data.mode === 'play' ? refuse('not-at-latest-move') : refuse('not-at-latest-move', {}, 'A game ends at the latest move of its main line.');
+}
+
 /** Moves and passes wait once the game is over, and while it is being scored. @param {Inside} data */
 function notPlaying(data) {
   const phase = phaseOf(data);
@@ -529,20 +539,14 @@ export function pass(game) {
   return moved(data);
 }
 
-/** A new result elsewhere replaces the old one: its count comes off that move. @param {Inside} data @param {SgfDocument} record */
-function withoutOldCount(data, record) {
-  const { ended } = data;
-  return ended?.counted && ended.node !== data.cursor ? withProperties(record, ended.node, { TB: null, TW: null }) : record;
-}
-
 /** @param {Game} game @returns {Result} */
 export function resign(game) {
   const data = open(game);
-  const refused = notLive(data) ?? (phaseOf(data) === 'over' ? refuse('game-over') : undefined);
+  const refused = notLatest(data) ?? (phaseOf(data) === 'over' ? refuse('game-over') : undefined);
   if (refused) return refused;
   // The player to move resigns.
   const text = `${stateAt(data, data.cursor).next === 'black' ? 'W' : 'B'}+R`;
-  const record = withoutOldCount(data, withProperties(data.record, 0, { RE: [text] }));
+  const record = withProperties(data.record, 0, { RE: [text] });
   return next(data, { record, ended: { text, node: data.cursor, counted: false } });
 }
 
@@ -646,12 +650,12 @@ const sgfPoints = points => points.map(({ x, y }) => LETTERS[x] + LETTERS[y]);
 /** @param {Game} game @returns {Result} */
 export function acceptScore(game) {
   const data = open(game);
-  const refused = notLive(data) ?? (phaseOf(data) !== 'scoring' ? refuse('not-scoring') : undefined);
+  const refused = notLatest(data) ?? (phaseOf(data) !== 'scoring' ? refuse('not-scoring') : undefined);
   if (refused) return refused;
   const counted = countAt(data, data.cursor);
-  let record = withoutOldCount(data, withProperties(data.record, 0, {
+  let record = withProperties(data.record, 0, {
     RE: [counted.result], KM: [String(data.komi)], RU: [data.rules === 'chinese' ? 'Chinese' : 'Japanese'],
-  }));
+  });
   record = withProperties(record, data.cursor, { TB: sgfPoints(counted.territory.black), TW: sgfPoints(counted.territory.white) });
   return next(data, { record, ended: { text: counted.result, node: data.cursor, counted: true } });
 }

@@ -1,6 +1,6 @@
 # Goban game API plan
 
-This file records how the API was planned, task by task; early tasks describe APIs that later tasks replaced. The current design is in [API design](API-DESIGN.md).
+This file records how the API was planned, task by task; early tasks describe APIs that later tasks replaced.
 
 Keep `createBoard()` as a renderer: it takes a `Frame` and reports intersections. Add a browser-independent game layer beside it. An app can render a diagram without a game, or wire a game to the same board for local play, review, or agent use.
 
@@ -61,7 +61,7 @@ A comment can be added or edited on any move, including moves in variations, and
 - SGF open and save
 - renderer and display settings
 
-Agents and code used `getState`, `act` (JSON actions shaped like the controls), and `onChange`, through the same session as the UI. `render(frame)` and `onIntersection` are gone. Task 9 replaced the agent API with game values; see [API design](API-DESIGN.md).
+Agents and code used `getState`, `act` (JSON actions shaped like the controls), and `onChange`, through the same session as the UI. `render(frame)` and `onIntersection` are gone. Task 9 replaced the agent API with game values.
 
 ## Task 6: Undo and redo
 

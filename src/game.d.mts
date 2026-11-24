@@ -122,7 +122,10 @@ export type GoError =
   /** Moves wait while the count is being agreed. */
   | { readonly code: 'scoring'; readonly message: string }
   | { readonly code: 'not-scoring'; readonly message: string }
-  /** Play mode is a live game: moves are only played at the latest move of the main line. */
+  /**
+   * Play mode is a live game: moves are only played at the latest move of the main line. In either
+   * mode, a game ends (resign, acceptScore) only there.
+   */
   | { readonly code: 'not-at-latest-move'; readonly message: string }
   /** markGroup on an empty point. */
   | { readonly code: 'not-a-group'; readonly point: Point; readonly message: string }
@@ -168,7 +171,7 @@ export function saveSgf(game: Game): string;
 /** The player to move plays at the point. In review mode, playing at an earlier move starts a variation. */
 export function play(game: Game, point: Point): Result;
 export function pass(game: Game): Result;
-/** The player to move resigns. */
+/** The player to move resigns. Only at the latest move of the main line, in either mode. */
 export function resign(game: Game): Result;
 
 export function goToMove(game: Game, move: MoveId): Result;
@@ -188,7 +191,7 @@ export function setComment(game: Game, text: string): Result;
 
 /** While scoring: sets the status of the whole group at the point. */
 export function markGroup(game: Game, point: Point, status: GroupStatus): Result;
-/** While scoring: ends the game with the current count and records it in the SGF. */
+/** While scoring: ends the game with the current count and records it in the SGF. Only at the latest move of the main line, in either mode. */
 export function acceptScore(game: Game): Result;
 /** Takes back an accepted score or resignation, or leaves scoring to play on after both passes. */
 export function resumePlay(game: Game): Result;
