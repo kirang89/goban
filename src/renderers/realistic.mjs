@@ -329,8 +329,11 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     return true;
   }
 
-  /** Samples per pixel before the image is considered finished. */
-  const budget = () => (wrap.clientWidth < 420 ? 256 : 768);
+  /**
+   * Samples per pixel before the image is considered finished. Shading has no randomness, so
+   * samples only smooth edges, and the depth of field in the seated view.
+   */
+  const budget = () => (view === 'top' ? 32 : 96);
 
   function restart() {
     resetAll = true;
@@ -370,11 +373,10 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const color = stones[y * size + x];
       if (!color) continue;
-      // Real stones never sit dead centre. Each point gets its own stable offset and shell grain.
+      // Stones sit exactly on their points. Each point gets its own stable turn, which sets
+      // the direction of a white stone's shell lines. g and b are unused.
       const o = (y * 19 + x) * 4, seed = x * 13 + y * 29;
       stoneData[o] = color === 'black' ? 128 : 255;
-      stoneData[o + 1] = Math.floor(28 + hash(seed) * 200);
-      stoneData[o + 2] = Math.floor(28 + hash(seed + 7919) * 200);
       stoneData[o + 3] = Math.floor(hash(seed + 104729) * 256);
     }
     gl.bindTexture(gl.TEXTURE_2D, stoneTex);
