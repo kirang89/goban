@@ -71,17 +71,51 @@ Points are zero-based `{ x, y }` from the top-left. The full API, including ever
 ## Architecture
 
 ```mermaid
+%%{init: {"theme": "base", "themeVariables": {"fontFamily": "Iowan Old Style, Palatino Linotype, Palatino, Georgia, serif", "fontSize": "15px", "lineColor": "#8a6a45", "primaryTextColor": "#2b2118", "clusterBkg": "#f7efe1", "clusterBorder": "#c9a978", "edgeLabelBackground": "#fdf8ef"}, "flowchart": {"curve": "basis", "nodeSpacing": 40, "rankSpacing": 55, "padding": 14, "subGraphTitleMargin": {"top": 6, "bottom": 10}}}}%%
 flowchart TD
-    Page["Your page"] --> Index["Entry point (src/index.mjs)"]
-    Index --> Board["Board (src/board.mjs, src/ui/)"]
-    Index --> Game["Game values (src/game.mjs)"]
+    Page(["Your page"])
+    Page --> Index("<b>Entry point</b><br/>src/index.mjs")
+
+    subgraph browser ["Browser only"]
+        Board("<b>Board</b><br/>src/board.mjs · src/ui/")
+        Renderers("<b>Renderers</b><br/>src/renderers/")
+    end
+
+    subgraph core ["Game core · also runs in Node"]
+        Game("<b>Game values</b><br/>src/game.mjs")
+        Engine("<b>Rules engine</b><br/>src/engine.mjs")
+        Scoring("<b>Scoring</b><br/>src/scoring.mjs")
+        Sgf("<b>SGF</b><br/>src/sgf.mjs")
+    end
+
+    subgraph dev ["Development checks"]
+        Lean[("<b>Lean reference</b><br/>verify/")]
+        Tla[("<b>TLA+ models</b><br/>tla/")]
+    end
+
+    Index --> Board
+    Index --> Game
     Board -->|actions| Game
-    Board --> Renderers["Renderers (src/renderers/)"]
-    Game --> Engine["Rules engine (src/engine.mjs)"]
-    Game --> Scoring["Scoring (src/scoring.mjs)"]
-    Game --> Sgf["SGF (src/sgf.mjs)"]
-    Lean[("Lean reference (verify/)")] -.->|compared in tests| Engine
-    Tla[("TLA+ models (tla/)")] -.->|model| Game
+    Board --> Renderers
+    Game --> Engine
+    Game --> Scoring
+    Game --> Sgf
+    Engine -.->|compared in tests| Lean
+    Scoring -.->|compared in tests| Lean
+    Sgf ~~~ Tla
+    Game -.->|modelled| Tla
+
+    classDef page fill:#fdf8ef,stroke:#8a6a45,stroke-width:1.5px,color:#2b2118
+    classDef shell fill:#fbf7ef,stroke:#b9a27f,stroke-width:1.5px,color:#2b2118
+    classDef slate fill:#2a2a2e,stroke:#111113,stroke-width:1.5px,color:#f4efe6
+    classDef check fill:#fdf8ef,stroke:#8a6a45,stroke-width:1px,stroke-dasharray:4 3,color:#5a4632
+    class Page,Index page
+    class Board,Renderers shell
+    class Game,Engine,Scoring,Sgf slate
+    class Lean,Tla check
+    style browser fill:#efe2c8,stroke:#c9a978,color:#5a4632
+    style core fill:#e6d3b0,stroke:#b08850,color:#5a4632
+    style dev fill:transparent,stroke:#a89377,stroke-dasharray:4 3,color:#7a6650
 ```
 
 A click becomes an action. The board applies it to the current game value, or passes it to your handler if the board is controlled, and draws the game value it gets back. Game values are frozen, and `src/game.mjs` imports nothing from the board or the DOM, so Node code can use it directly. The Lean and TLA+ models are development tools and never run in the browser.
