@@ -15,6 +15,7 @@ The two approaches do different jobs:
 | `Engine.tla`, `Engine.cfg` | One line of play from an empty board, by placements and passes, on 3×3 with up to seven stones placed: 443,617 distinct states, about a minute on 10 cores |
 | `Game.tla`, `Game.cfg` | The game core from `src/game.mjs`: immutable values held by callers, over one shared engine |
 | `GameResults.cfg` | The result properties alone, deeper than `Game.cfg`: one caller, five engine nodes (see [Findings](#findings)) |
+| `check.sh` | Runs TLC on the given configs; `just tla` and CI both call it |
 
 ## `Engine.tla`: the rules
 
@@ -102,6 +103,8 @@ curl -sSfL -o ~/.cache/tla/tla2tools.jar https://github.com/tlaplus/tlaplus/rele
 just tla                 # Engine and Game
 just tla GameResults     # the result properties, deeper
 ```
+
+CI runs all three configs, with TLC 1.7.4 pinned by checksum, when anything under `tla/` or the workflow (`.github/workflows/tla.yml`) changes. `just tla` runs `tla/check.sh`, so the specs, the configs and the script that runs them are all under `tla/`, and changes elsewhere can't affect the result.
 
 `releases/latest` is TLC 1.7.4, which doesn't support `ALIAS` (a readable view of each state in a trace) or `-dumpTrace`. Those are in the 1.8.0 pre-release. `Game.tla` defines `Alias` ready for it: it shows each caller's mode, phase, the moves to the move being viewed, the main line, and the result.
 
