@@ -1,0 +1,11 @@
+diff --git a/Game.tla b/Game.tla
+index 88b3129..78d33c3 100644
+--- a/Game.tla
++++ b/Game.tla
+@@ -115,5 +115,5 @@ Move(h, mv, after, ko) ==
+     LET v    == val[h]
+         same == {j \in Children(v, v.cursor) : MoveAt(v, j) = mv}
+-    IN  IF same # {}
++    IN  IF FALSE
+         THEN /\ Set(h, [v EXCEPT !.cursor = Min(same)])
+              /\ UNCHANGED engine

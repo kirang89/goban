@@ -1,0 +1,11 @@
+diff --git a/Engine.tla b/Engine.tla
+index 7b9c9b3..2325cd6 100644
+--- a/Engine.tla
++++ b/Engine.tla
+@@ -34,5 +34,5 @@ Play(p) ==
+     /\ Refusal(board, ko, p, toPlay) = "ok"
+     /\ board' = After(board, p, toPlay)
+-    /\ ko' = {board}
++    /\ ko' = {}
+     /\ prisoners' = [prisoners EXCEPT ![toPlay] = @ + Cardinality(Captured(board, p, toPlay))]
+     /\ placed' = [placed EXCEPT ![toPlay] = @ + 1]

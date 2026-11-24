@@ -15,6 +15,7 @@ The two approaches do different jobs:
 | `Engine.tla`, `Engine.cfg` | One line of play from an empty board, by placements and passes, on 3×3 with up to seven stones placed: 443,617 distinct states, about a minute on 10 cores |
 | `Game.tla`, `Game.cfg` | The game core from `src/game.mjs`: immutable values held by callers, over one shared engine |
 | `GameResults.cfg` | The result properties alone, deeper than `Game.cfg`: one caller, five engine nodes (see [Findings](#findings)) |
+| `bugs/` | The planted bugs below as patches, and `run.sh`, which checks that each is caught |
 | `check.sh` | Runs TLC on the given configs; `just tla` and CI both call it |
 
 ## `Engine.tla`: the rules
@@ -71,6 +72,10 @@ The same planted-bug check as for the rules:
 | `phaseOf` forgets that a resumed pass doesn't start scoring | `ScoringFollowsBothPasses` |
 | Play mode doesn't check for the latest move | `LiveGamesExtendMainLine` |
 | A new move is attached to the wrong parent in the record | `IdsNameOneMove` |
+
+## Planted bugs
+
+`bugs/` holds each planted bug above as a patch, plus one more for the result properties: `resign` and `acceptScore` without the `AtLatest` check, which `ResultAtEndOfMainLine` catches (checked with `GameResults.cfg`). `just tla-bugs` runs `tla/bugs/run.sh`, which applies each patch to a copy of `tla/`, runs TLC, and checks that it reports the expected property. It prints one line per bug and exits nonzero if any isn't caught by that property. Pass patch names to run only those. It uses the same configs and bounds as `just tla`, and takes about 15 seconds in all, because TLC stops at the first violation.
 
 ## Findings
 

@@ -26,6 +26,10 @@ lean:
 tla *configs:
     tla/check.sh "$@"
 
+# Check that the TLA+ invariants catch the planted bugs in tla/bugs, or pass patch names.
+tla-bugs *bugs:
+    tla/bugs/run.sh "$@"
+
 # Open a Chrome session for browser checks.
 browser-open:
     playwright-cli -s=goban open --browser=chrome

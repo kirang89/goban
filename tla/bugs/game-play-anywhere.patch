@@ -1,0 +1,11 @@
+diff --git a/Game.tla b/Game.tla
+index 88b3129..fb30d2b 100644
+--- a/Game.tla
++++ b/Game.tla
+@@ -79,5 +79,5 @@ Phase(v) ==
+ 
+ \* notLive: play mode is a live game, changed only at the latest move of the main line.
+-Live(v) == v.mode = "review" \/ v.cursor = Latest(v)
++Live(v) == TRUE
+ 
+ \* notLatest: a game ends only at the latest move of its main line, in either mode, which is

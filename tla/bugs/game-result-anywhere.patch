@@ -1,0 +1,20 @@
+diff --git a/Game.tla b/Game.tla
+index 88b3129..a8c60ed 100644
+--- a/Game.tla
++++ b/Game.tla
+@@ -137,6 +137,5 @@ Pass(h) ==
+ Resign(h) ==
+     LET v == val[h]
+-    IN  /\ AtLatest(v)
+-        /\ Phase(v) # "over"
++    IN  /\ Phase(v) # "over"
+         /\ Set(h, [v EXCEPT !.ended = {[node |-> v.cursor, counted |-> FALSE]}])
+         /\ UNCHANGED engine
+@@ -144,6 +143,5 @@ Resign(h) ==
+ AcceptScore(h) ==
+     LET v == val[h]
+-    IN  /\ AtLatest(v)
+-        /\ Phase(v) = "scoring"
++    IN  /\ Phase(v) = "scoring"
+         /\ Set(h, [v EXCEPT !.ended = {[node |-> v.cursor, counted |-> TRUE]}])
+         /\ UNCHANGED engine

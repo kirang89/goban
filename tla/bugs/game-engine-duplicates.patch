@@ -1,0 +1,11 @@
+diff --git a/Game.tla b/Game.tla
+index 88b3129..783fa73 100644
+--- a/Game.tla
++++ b/Game.tla
+@@ -104,5 +104,5 @@ EngineStep(h, v, mv, after, ko) ==
+         known == {k \in 1 .. Len(engine) : engine[k].parent = e /\ engine[k].move = mv}
+     IN  /\ Len(v.record) < MaxNodes
+-        /\ IF known # {}
++        /\ IF FALSE
+            THEN /\ UNCHANGED engine
+                 /\ Moved(h, v, Min(known))
