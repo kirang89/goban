@@ -2,7 +2,9 @@
 
 Goban is a Go board for web pages that lets people play games, review them, and read and write SGF files. It has no dependencies and no build step. The game logic is a set of pure functions over immutable values, so agents and servers can use it without a board.
 
-![A 19×19 game in progress on Goban's path-traced wooden board, seen from a player's seat](.github/readme-board.jpg)
+![The same 19×19 game drawn from above in both styles: classic on the left, realistic on the right](.github/readme-boards.jpg)
+
+*The classic style (left) and the realistic style (right).*
 
 ## Features
 
@@ -10,7 +12,7 @@ Goban is a Go board for web pages that lets people play games, review them, and 
 - Score finished games by marking groups alive, dead, or seki.
 - Review games with variations, a move tree, marks, labels, and comments.
 - Open and save SGF files. An untouched UTF-8 file saves byte for byte, and other encodings such as GBK open too.
-- Choose photographed artwork (Canvas 2D) or a path-traced board in a softly lit room (WebGL2), seen from above or from a player's seat.
+- Choose between two styles: classic, drawn from photographed artwork with Canvas 2D, or realistic, path-traced in a softly lit room with WebGL2. The realistic style can also be seen from a player's seat.
 - Use the game functions on their own, in the browser or in Node, or hand the board's actions to your own code.
 - Rules and scoring are checked against a reference model in Lean that comes with proofs.
 
