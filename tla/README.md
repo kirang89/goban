@@ -17,6 +17,7 @@ The two approaches do different jobs:
 | `GameResults.cfg` | The result properties alone, deeper than `Game.cfg`: one caller, five engine nodes (see [Findings](#findings)) |
 | `bugs/` | The planted bugs below as patches, and `run.sh`, which checks that each is caught |
 | `check.sh` | Runs TLC on the given configs; `just tla` and CI both call it |
+| `EngineTrace.tla`, `GameTrace.tla`, `TraceJson.tla`, `traces.sh`, `traces/` | Random runs of the two models as JSON, for replaying against the code (see [Traces](#traces)) |
 
 ## `Engine.tla`: the rules
 
@@ -77,6 +78,44 @@ The same planted-bug check as for the rules:
 
 `bugs/` holds each planted bug above as a patch, plus one more for the result properties: `resign` and `acceptScore` without the `AtLatest` check, which `ResultAtEndOfMainLine` catches (checked with `GameResults.cfg`). `just tla-bugs` runs `tla/bugs/run.sh`, which applies each patch to a copy of `tla/`, runs TLC, and checks that it reports the expected property. It prints one line per bug and exits nonzero if any isn't caught by that property. Pass patch names to run only those. It uses the same configs and bounds as `just tla`, and takes about 15 seconds in all, because TLC stops at the first violation.
 
+## Traces
+
+Random runs of `Engine` and `Game` as JSON, to replay against `src/engine.mjs` and `src/game.mjs`:
+
+```sh
+just tla-traces Game 20 /tmp/traces     # tla/traces.sh <Engine|Game> <count> <outdir>
+```
+
+This writes `game-1.json` to `game-20.json`. `DEPTH=<states per run>` (default 40 for `Engine`, 60 for `Game`) and `SEED=<n>` (a repeatable set) are optional. 100 runs take 10 seconds for `Engine` and 40 seconds for `Game`. `traces/engine-sample.json` and `traces/game-sample.json` are one run of each, kept so that a replay has a known file to start from.
+
+How it works: TLC's `-simulate` mode takes random steps and, with `file=`, writes each run out. `EngineTrace.tla` and `GameTrace.tla` extend `Engine.tla` and `Game.tla` and call their actions as they are, so the runs are of the models that are checked. They add two ghost variables: `step`, the action and its arguments, and `json`, the step and the state it reached as one line of JSON. TLC 1.7.4 has no JSON output of its own, so `TraceJson.tla` builds the text; `traces.sh` picks the `json` lines out of the files TLC writes. The two traces specs aren't model-checked, so `just tla` and its state counts are unchanged. They use their own bounds: `EngineTrace.cfg` is a 3×3 board, `GameTrace.cfg` a 2×2 board and up to 12 engine nodes.
+
+A file is `{"model": "Engine" | "Game", "steps": [...]}`. `steps[0]` is the initial state, with action `Init`. Each step is:
+
+| Field | Meaning |
+|---|---|
+| `action` | `Init`, then for `Engine`: `Play` or `Pass`; for `Game`: `Play`, `Pass`, `Resign`, `AcceptScore`, `ResumePlay`, `GoToMove`, `SetMode` or `Fork` |
+| `args` | `Engine`: `{x, y}` for `Play`, `{}` for `Pass`. `Game`: `h`, the caller (`"h1"` or `"h2"`), and `Play`: `x`, `y`; `GoToMove`: `node`, a record index; `SetMode`: `mode` (`"play"` or `"review"`); `Fork`: `g`, the caller that picks up `h`'s value (`h` is the one whose value is copied). The other actions have only `h`. |
+| `state` | The state after the step, below |
+
+Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it lists stones row by row, `y` first). The model's points are pairs `<<x, y>>`, which are the same numbers, so nothing is converted. Colours are `"black"` and `"white"`. Every index in the JSON counts from 0, where TLA+ counts from 1, and a parent of `null` means no parent (the start).
+
+`Engine` state: `size`; `stones`, a list of `{x, y, color}` in the order of `EngineState.stones`; `next`, the player to move; `captures`, `{black, white}` (stones each colour has captured); and `ko`, `null` if there is no ko board, or the list of stones of the board that a placement may not recreate. After the first placement that board is the empty one, `[]`, which is different from `null`.
+
+`Game` state:
+
+- `size`
+- `engine`: the shared engine, an array of nodes where the index is the move ID. A node is `{parent, move, stones, ko, toPlay}`: `parent` is an index or `null`, `move` is `null` (the start), `{kind: "play", x, y, color}` or `{kind: "pass", color}`, `stones` and `ko` are as in `Engine`, and `toPlay` is the player to move there. The array only grows.
+- `values`: `{h1: ..., h2: ...}`, the value each caller holds. A value is `{mode, cursor, phase, latest, ended, resumed, record}`:
+  - `record`: an array of `{parent, engine}`, its tree, where `engine` is an index into the engine array. Entry 0 is the start.
+  - `cursor`: the record index being viewed.
+  - `phase`: `"playing"`, `"scoring"` or `"over"`.
+  - `latest`: the record index of the latest move of the main line.
+  - `ended`: `null`, or `{at, counted}`, with `at` a record index. `counted` is `true` for an accepted score and `false` for a resignation.
+  - `resumed`: the record indices where scoring was declined.
+
+The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear. The code accepts only 9, 13 and 19 for the board size, and the traces are on 2×2 and 3×3, where the edges are different, so replaying them needs a way to make a small board.
+
 ## Findings
 
 ### Fixed: a live game could go on past its result
@@ -117,6 +156,6 @@ The [TLA+ extension for VS Code](https://marketplace.visualstudio.com/items?item
 
 ## Next steps
 
-- **Conformance:** replay TLC's traces (`-simulate`, or `-dumpTrace` in 1.8.0) against `src/game.mjs`, comparing phase, mode, the move being viewed and the IDs after every step. That would link the model to the code the way `test/reference.test.mjs` links the Lean model.
+- **Conformance:** replay the [traces](#traces) against `src/game.mjs`, comparing phase, mode, the move being viewed and the IDs after every step. That would link the model to the code the way `test/reference.test.mjs` links the Lean model.
 - **SGF:** model a file's `RE` and setup stones, and `PL`, which breaks the alternation `ScoringFollowsBothPasses` assumes.
 - **Scoring statuses:** add `markGroup` as a per-node flag to check that statuses stay with the move they were marked at.

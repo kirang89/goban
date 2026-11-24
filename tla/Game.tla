@@ -55,7 +55,8 @@ Start(mode) ==
      resumed |-> {}]
 
 Eng(v, i) == engine[v.record[i].eng]
-MoveAt(v, i) == Eng(v, i).move
+MoveIn(eng, v, i) == eng[v.record[i].eng].move
+MoveAt(v, i) == MoveIn(engine, v, i)
 Children(v, i) == {j \in 1 .. Len(v.record) : v.record[j].parent = i}
 
 \* The latest move of the main line, which follows each move's first continuation.
@@ -66,16 +67,18 @@ Latest(v) == LatestFrom(v, 1)
 Ended(v) == v.ended # {}
 EndNode(v) == (CHOOSE e \in v.ended : TRUE).node
 
-\* phaseOf in src/game.mjs, line for line.
-Phase(v) ==
+\* phaseOf in src/game.mjs, line for line. PhaseIn takes the engine, so that GameTrace.tla can
+\* apply it to the engine of the next state.
+PhaseIn(eng, v) ==
     LET par == v.record[v.cursor].parent
     IN  IF Ended(v) /\ EndNode(v) = v.cursor THEN "over"
         ELSE IF v.cursor \in v.resumed THEN "playing"
-        ELSE IF par = 0 \/ ~IsPass(MoveAt(v, v.cursor)) THEN "playing"
+        ELSE IF par = 0 \/ ~IsPass(MoveIn(eng, v, v.cursor)) THEN "playing"
         \* After play resumes, the passes before it don't count: scoring waits for two more.
         ELSE IF par \in v.resumed THEN "playing"
-        ELSE IF IsPass(MoveAt(v, par)) THEN "scoring"
+        ELSE IF IsPass(MoveIn(eng, v, par)) THEN "scoring"
         ELSE "playing"
+Phase(v) == PhaseIn(engine, v)
 
 \* notLive: play mode is a live game, changed only at the latest move of the main line.
 Live(v) == v.mode = "review" \/ v.cursor = Latest(v)

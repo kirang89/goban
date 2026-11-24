@@ -26,6 +26,10 @@ lean:
 tla *configs:
     tla/check.sh "$@"
 
+# Write random runs of a TLA+ model (Engine or Game) as JSON files: just tla-traces Game 10 /tmp/traces
+tla-traces model count outdir:
+    tla/traces.sh {{model}} {{count}} {{outdir}}
+
 # Check that the TLA+ invariants catch the planted bugs in tla/bugs, or pass patch names.
 tla-bugs *bugs:
     tla/bugs/run.sh "$@"
