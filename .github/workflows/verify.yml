@@ -35,3 +35,5 @@ jobs:
           echo "$RUNNER_TEMP/lean/bin" >> "$GITHUB_PATH"
       - name: Run just check
         run: just check
+      - name: Run just test
+        run: just test

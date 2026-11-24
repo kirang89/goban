@@ -209,8 +209,8 @@ Install Lean through [Elan](https://github.com/leanprover/elan). This folder's `
 
 ```sh
 just lean    # build the model and proofs, and check the acceptance examples
-just test    # the above, then the Node tests, including the comparison with Lean
-just check   # the above, plus the TypeScript typecheck (what CI runs)
+just check   # the above, plus the TypeScript typecheck
+just test    # the Node tests, including the comparison with Lean (build with just lean first)
 ```
 
 To check that a theorem uses only Lean's standard axioms (`propext`, `Classical.choice`, `Quot.sound`) and no `sorry`:
