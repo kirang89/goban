@@ -1,0 +1,10 @@
+diff --git a/GoRules.tla b/GoRules.tla
+index e38f04a..9cee50d 100644
+--- a/GoRules.tla
++++ b/GoRules.tla
+@@ -58,5 +58,4 @@ After(b, p, c) ==
+ Refusal(b, ko, p, c) ==
+     IF b[p] # Empty THEN "occupied"
+-    ELSE IF ~HasLiberty(After(b, p, c), p) THEN "suicide"
+     ELSE IF After(b, p, c) \in ko THEN "ko"
+     ELSE "ok"

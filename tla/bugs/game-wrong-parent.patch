@@ -1,0 +1,11 @@
+diff --git a/Game.tla b/Game.tla
+index 88b3129..dd6db9c 100644
+--- a/Game.tla
++++ b/Game.tla
+@@ -95,5 +95,5 @@ Set(h, v) == val' = [val EXCEPT ![h] = v]
+ \* moved(): go to the engine node for the move, adding it to the record.
+ Moved(h, v, target) ==
+-    Set(h, [v EXCEPT !.record = Append(v.record, [parent |-> v.cursor, eng |-> target]),
++    Set(h, [v EXCEPT !.record = Append(v.record, [parent |-> 1, eng |-> target]),
+                      !.cursor = Len(v.record) + 1])
+ 

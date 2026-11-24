@@ -1,0 +1,11 @@
+diff --git a/GoRules.tla b/GoRules.tla
+index e38f04a..0beafc7 100644
+--- a/GoRules.tla
++++ b/GoRules.tla
+@@ -43,5 +43,5 @@ Placed(b, p, c) == [b EXCEPT ![p] = c]
+ Captured(b, p, c) ==
+     LET pb == Placed(b, p, c)
+-    IN  UNION {Group(pb, q) : q \in {q \in Neighbours(p) : pb[q] = Opp(c) /\ ~HasLiberty(pb, q)}}
++    IN  UNION {Group(pb, q) : q \in {q \in Neighbours(p) : q[1] <= p[1] /\ pb[q] = Opp(c) /\ ~HasLiberty(pb, q)}}
+ 
+ \* The board after a placement and its captures.

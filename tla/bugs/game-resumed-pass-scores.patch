@@ -1,0 +1,10 @@
+diff --git a/Game.tla b/Game.tla
+index 88b3129..133df6f 100644
+--- a/Game.tla
++++ b/Game.tla
+@@ -74,5 +74,4 @@ Phase(v) ==
+         ELSE IF par = 0 \/ ~IsPass(MoveAt(v, v.cursor)) THEN "playing"
+         \* After play resumes, the passes before it don't count: scoring waits for two more.
+-        ELSE IF par \in v.resumed THEN "playing"
+         ELSE IF IsPass(MoveAt(v, par)) THEN "scoring"
+         ELSE "playing"
