@@ -55,7 +55,7 @@ There are two parts, and they depend on each other in one direction only:
 - **Scoring:** two passes in a row start it. `markGroup(game, point, 'alive' | 'dead' | 'seki')` sets the status of the whole group at a point. Dead groups come off as prisoners. Points bordered by both colours are dame automatically. Under Japanese rules the empty areas a seki group touches count for nobody; under Chinese rules seki changes nothing, since seki eyes count for their owner. `acceptScore(game)` ends the game and writes `RE`, `KM`, `RU`, `TB` and `TW` into the record; `resumePlay(game)` takes a result back, or leaves scoring to play on: both passes stay in the record, and scoring waits for two more.
 - **Mode:** `setMode(game, 'play' | 'review')`. New games start in play mode and opened files in review mode.
   - **Play mode is a live game:** moves, passes, resigning and scoring happen only at the latest move of the main line. Navigating back is fine, but playing there is refused with `not-at-latest-move`.
-  - **Review mode** allows playing from any move, which starts a variation, and marks and comments, which play mode refuses with `not-in-review`.
+  - **Review mode** allows playing from any move, which starts a variation, and marks and comments, which play mode refuses with `not-in-review`. A game still ends only at the latest move of the main line, where an SGF file's one result belongs: resigning or accepting the score anywhere else is refused with `not-at-latest-move`.
 - **Actions as data:** `apply(game, action)` calls the function an action names, for the board's intents and for agents that speak JSON: `{ type: 'play', point }`, `{ type: 'markGroup', point, status }`, `{ type: 'goToMove', move }`, and so on, one per function above, plus `{ type: 'openSgf', text }`.
 
 Every function except `newGame` and `saveSgf` returns a result, `{ ok: true, game }` or `{ ok: false, error }`:
@@ -109,7 +109,7 @@ That's enough for people to play: clicks play legal stones, and navigation sits 
   - Both start off and can only be set through `configure`.
 - `board.destroy()` removes the board, its listeners, and any WebGL context.
 
-The [Lean reference checks](verify/README.md) are separate from the browser runtime. See [API design](API-DESIGN.md) for how the game core, the board and the internal modules fit together, and the [public-file compatibility checks](SGF-CORPUS.md) for how SGF files from the wild open.
+The [Lean reference checks](verify/README.md) are separate from the browser runtime. See the [public-file compatibility checks](SGF-CORPUS.md) for how SGF files from the wild open.
 
 Goban draws at the display’s pixel density up to 2,048 backing pixels wide. It loads lossless 240 px stone sprites only when a stone would outgrow the standard 120 px sprite. The wood uses the same full-resolution artwork at every size.
 

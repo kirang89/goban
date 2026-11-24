@@ -244,15 +244,40 @@ test('accepting the score records the game’s own rules', () => {
   assert.doesNotMatch(sgf, /RU\[Japanese\]/);
 });
 
-test('a new result at another move takes the old count off the record', () => {
+test('a game ends only at the latest move of its main line, in review mode too', () => {
   const scored = must(acceptScore(moves(split(review(9)), [null, null])));
-  assert.match(saveSgf(scored), /TB\[aa\]/);
-  // Back before the passes, a variation ends by resignation instead.
+  // Back before the passes, a variation can't end the game: the file has one result, at the end
+  // of its main line.
   const earlier = must(previousMove(must(previousMove(scored))));
-  const resigned = must(resign(must(play(earlier, at(0, 0)))));
-  const sgf = saveSgf(resigned);
-  assert.match(sgf, /RE\[B\+R\]/);
-  assert.doesNotMatch(sgf, /TB\[|TW\[/);
+  const variation = must(play(earlier, at(0, 0)));
+  assert.equal(errorOf(resign(variation)).code, 'not-at-latest-move');
+  const passed = moves(variation, [null, null]);
+  assert.equal(passed.phase, 'scoring');
+  assert.equal(errorOf(acceptScore(passed)).code, 'not-at-latest-move');
+  assert.match(saveSgf(passed), /TB\[aa\]/);
+});
+
+test('a live game doesn\u2019t go on past a result recorded in review mode', () => {
+  // Found by the TLA+ model (tla/Game.tla, LiveGameStopsAtResult): resigning at an earlier move in
+  // review mode, then playing on from the latest move in play mode.
+  const back = must(previousMove(moves(review(9), [[0, 0]])));
+  assert.equal(errorOf(resign(back)).code, 'not-at-latest-move');
+  const resigned = must(resign(must(nextMove(back))));
+  const live = must(setMode(resigned, 'play'));
+  assert.equal(live.phase, 'over');
+  assert.equal(errorOf(play(live, at(1, 1))).code, 'game-over');
+});
+
+test('a result saved and opened again is at the same move', () => {
+  for (const ended of [
+    must(resign(moves(review(9), [[2, 2], [6, 6]]))),
+    must(acceptScore(moves(split(review(9)), [null, null]))),
+  ]) {
+    const opened = must(openSgf(saveSgf(ended), { mode: 'play' }));
+    assert.equal(opened.current.children.length, 0);
+    assert.equal(opened.moveNumber, ended.moveNumber);
+    assert.deepEqual([opened.phase, opened.score.result], ['over', ended.score.result]);
+  }
 });
 
 test('the player to move resigns, and resuming takes it back', () => {
