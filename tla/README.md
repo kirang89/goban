@@ -109,7 +109,7 @@ just tla                 # Engine and Game
 just tla GameResults     # the result properties, deeper
 ```
 
-CI runs all three configs, with TLC 1.7.4 pinned by checksum, when anything under `tla/` or the workflow (`.github/workflows/tla.yml`) changes. `just tla` runs `tla/check.sh`, so the specs, the configs and the script that runs them are all under `tla/`, and changes elsewhere can't affect the result.
+CI runs all three configs and the planted bugs, with TLC 1.7.4 pinned by checksum, when anything under `tla/` or the workflow (`.github/workflows/tla.yml`) changes. `just tla` runs `tla/check.sh`, so the specs, the configs and the script that runs them are all under `tla/`, and changes elsewhere can't affect the result.
 
 `releases/latest` is TLC 1.7.4, which doesn't support `ALIAS` (a readable view of each state in a trace) or `-dumpTrace`. Those are in the 1.8.0 pre-release. `Game.tla` defines `Alias` ready for it: it shows each caller's mode, phase, the moves to the move being viewed, the main line, and the result.
 
