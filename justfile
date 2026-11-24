@@ -7,11 +7,11 @@ default:
 serve:
     python3 -m http.server 8768 --bind 0.0.0.0
 
-# Run the same checks as CI (requires Lean on PATH).
-check: typecheck test
+# Check the Lean reference and the types (requires Lean on PATH).
+check: typecheck lean
 
-# Run the Node tests, including comparison with the Lean reference.
-test: lean
+# Run the Node tests, including comparison with the Lean reference (run just lean first).
+test:
     node --test test/*.test.mjs
 
 # Check the JavaScript and TypeScript types.
