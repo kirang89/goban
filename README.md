@@ -21,8 +21,20 @@ Goban is a Go board for web pages that lets people play games, review them, and 
 ### Prerequisites
 
 - A browser. The realistic style needs WebGL2 and falls back to the classic style without it.
-- [Python 3](https://www.python.org/downloads/), or any static file server, to serve the examples.
-- [just](https://github.com/casey/just#installation) (optional) to run the project's recipes.
+- [npm](https://docs.npmjs.com/downloading-and-installing-node-js-and-npm) to install the package.
+- For working from source: [Python 3](https://www.python.org/downloads/), or any static file server, to serve the examples, and [just](https://github.com/casey/just#installation) (optional) to run the project's recipes.
+
+### Install from npm
+
+```sh
+npm install @kiranpg/goban
+```
+
+```js
+import { createBoard, newGame } from '@kiranpg/goban';
+```
+
+The package ships the plain `src/` modules, so it works with any bundler, in Node, or from a CDN such as `https://esm.sh/@kiranpg/goban`.
 
 ### Install from source
 
@@ -39,7 +51,7 @@ To use Goban in your own site, copy `src/` next to your page and import `src/ind
 ## Usage
 
 ```js
-import { createBoard, newGame, openSgf, saveSgf, play, apply } from './src/index.mjs';
+import { createBoard, newGame, openSgf, saveSgf, play, apply } from '@kiranpg/goban';
 
 // Draw a board for a new 19×19 game in play mode. People can play on it right away.
 const board = await createBoard(document.querySelector('#board'));

@@ -1,12 +1,50 @@
 {
-  "name": "goban",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@kiranpg/goban",
+  "version": "0.1.0",
   "description": "A dependency-free JavaScript Go board library.",
+  "keywords": [
+    "go",
+    "baduk",
+    "weiqi",
+    "goban",
+    "board",
+    "sgf",
+    "webgl",
+    "canvas"
+  ],
   "license": "MIT",
+  "author": "Kiran Gangadharan",
+  "homepage": "https://github.com/kirang89/goban#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kirang89/goban.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kirang89/goban/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "default": "./src/index.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./src/index.d.mts",
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "lint": "oxlint",
-    "prepare": "git config core.hooksPath .githooks"
+    "test": "node --test test/*.test.mjs",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "prepublishOnly": "npm run lint && npm test"
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",
