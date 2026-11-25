@@ -30,6 +30,10 @@ tla *configs:
 tla-traces model count outdir:
     tla/traces.sh {{model}} {{count}} {{outdir}}
 
+# Replay fresh random runs of a TLA+ model (Engine or Game) through the code: just tla-replay Engine 1000
+tla-replay model count:
+    tla/replay.sh {{model}} {{count}}
+
 # Check that the TLA+ invariants catch the planted bugs in tla/bugs, or pass patch names.
 tla-bugs *bugs:
     tla/bugs/run.sh "$@"

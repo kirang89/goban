@@ -1,0 +1,34 @@
+name: Replay the TLA+ models through the code
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'tla/**', '.github/workflows/tla-replay.yml']
+  pull_request:
+    paths: ['src/**', 'tla/**', '.github/workflows/tla-replay.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24.22.2'
+      - name: Install TLC 1.7.4
+        run: |
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar \
+            --output "$jar"
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $jar" | sha256sum --check
+          echo "TLA2TOOLS=$jar" >> "$GITHUB_ENV"
+      # Fresh random runs each time, so coverage grows across CI runs. The seed is printed, and
+      # SEED=<n> tla/replay.sh <model> <count> repeats a failing set.
+      - name: Replay rules runs through src/engine.mjs
+        run: tla/replay.sh Engine 300
+      - name: Replay game runs through src/game.mjs
+        run: tla/replay.sh Game 30

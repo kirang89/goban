@@ -1,4 +1,4 @@
-# TLA+ models (spike)
+# TLA+ models
 
 This folder holds TLA+ models of Goban's rules engine and of the game core's state machine. TLC, the TLA+ model checker, tries every reachable state up to a bound and checks properties in each one. It's a development tool, like the [Lean reference](../verify/README.md), and nothing here runs in the browser.
 
@@ -6,6 +6,8 @@ The two approaches do different jobs:
 
 - **Lean** proves the rules and the count for every board size, but has no game tree, modes or values. Its README lists those under "Not yet proved".
 - **TLA+** covers that gap: the game values, the shared engine behind them, play and review modes, phases, and results. TLC only checks small bounds (a 2×2 board, a few moves), so it finds counterexamples but proves nothing in general.
+
+Random runs of both models are also replayed through `src/engine.mjs` and `src/game.mjs`, which must agree with the model after every step (see [Replaying traces](#replaying-traces)). That ties the models to the code, the way `test/reference.test.mjs` ties the Lean model to it.
 
 ## Files
 
@@ -18,6 +20,7 @@ The two approaches do different jobs:
 | `bugs/` | The planted bugs below as patches, and `run.sh`, which checks that each is caught |
 | `check.sh` | Runs TLC on the given configs; `just tla` and CI both call it |
 | `EngineTrace.tla`, `GameTrace.tla`, `TraceJson.tla`, `traces.sh`, `traces/` | Random runs of the two models as JSON, for replaying against the code (see [Traces](#traces)) |
+| `replay.mjs`, `replay.sh` | Replay runs through the code; `replay.sh` writes fresh runs and replays them (see [Replaying traces](#replaying-traces)) |
 
 ## `Engine.tla`: the rules
 
@@ -115,15 +118,18 @@ Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it li
   - `resumed`: the record indices where scoring was declined.
   - `refused`: what this caller may not do now, from the guards of `Game.tla`. For each action, a list of the codes of `src/game.mjs` for every guard that fails, in the order the code checks them, so the first is the one the code gives. An empty list means allowed. `pass`, `resign`, `acceptScore` and `resumePlay` are lists. `play` is `{blocked, points}`: `blocked` are the reasons that apply to every point, and `points` lists the points refused for their own reason, as `refused` in an `Engine` state (`occupied`, `suicide`, `ko`), which come after `blocked`. A point missing from `points` is playable if `blocked` is empty.
 
-The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear. 
+The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear.
+
 ### Replaying traces
 
 `tla/replay.mjs` plays traces through the code and stops each at the first step where the code and the model disagree, printing what differs:
 
 ```sh
-just tla-traces Engine 1000 tla/traces/out
-node tla/replay.mjs tla/traces/out     # 1000 of 1000 traces agree (40000 steps)
+just tla-replay Engine 1000     # tla/replay.sh: write 1,000 fresh runs to tla/traces/out/Engine, then replay them
+node tla/replay.mjs tla/traces/out/Engine     # replay them again: 1000 of 1000 traces agree (40000 steps)
 ```
+
+`replay.sh` prints the seed it used; `SEED=<n>` repeats a set, for looking into a disagreement.
 
 For `Engine` it plays each step on a `createTestEngine` board of the trace's size. After every step it compares the stones, the player to move and the captures. It then tries every point and compares which are refused, and why, with `refused`. `test/tla.test.mjs` replays `traces/engine-sample.json` and `traces/game-sample.json` as part of `just test`.
 
@@ -166,8 +172,7 @@ The model's guards are conjunctions, so they have no order; the lists are in the
 The trace lists only the points that could be refused (`GameTrace.tla`'s `Candidate`): those with a stone, with no empty neighbour (suicide), or next to an opponent stone that has no other liberty when there is a ko board. Evaluating all 81 points for each of the callers in every state made runs about ten times slower. Any other point has a liberty and captures nothing, and the replay tries it anyway and would report a refusal there as a mismatch.
 
 ```sh
-DEPTH=80 SEED=100 just tla-traces Game 1000 /tmp/game
-node tla/replay.mjs /tmp/game          # 1000 of 1000 traces agree (80000 steps)
+DEPTH=80 SEED=100 just tla-replay Game 1000     # 1000 of 1000 traces agree (80000 steps)
 ```
 
 The 1,000 runs (80 states each, `GameTrace.tla` unchanged) cover:
@@ -256,9 +261,17 @@ mkdir -p ~/.cache/tla
 curl -sSfL -o ~/.cache/tla/tla2tools.jar https://github.com/tlaplus/tlaplus/releases/latest/download/tla2tools.jar
 just tla                 # Engine and Game
 just tla GameResults     # the result properties, deeper
+just tla-bugs            # the planted bugs, about 15 seconds
+just tla-replay Engine 1000     # about 90 seconds
+just tla-replay Game 100        # about 5 minutes
 ```
 
-CI runs all three configs and the planted bugs, with TLC 1.7.4 pinned by checksum, when anything under `tla/` or the workflow (`.github/workflows/tla.yml`) changes. `just tla` runs `tla/check.sh`, so the specs, the configs and the script that runs them are all under `tla/`, and changes elsewhere can't affect the result.
+`just test` doesn't need Java: `test/tla.test.mjs` replays the two committed samples.
+
+CI has two workflows, both with TLC 1.7.4 pinned by checksum:
+
+- `.github/workflows/tla.yml` model-checks all three configs and runs the planted bugs, in 11 to 20 minutes on a runner, when anything under `tla/` changes. `just tla` runs `tla/check.sh`, so the specs, the configs and the script that runs them are all under `tla/`, and changes elsewhere can't affect the result.
+- `.github/workflows/tla-replay.yml` replays 300 fresh `Engine` runs and 30 fresh `Game` runs, in a few minutes, when anything under `src/` or `tla/` changes. Each CI run uses a new seed, so the runs covered grow over time; a failure prints the seed to repeat it with.
 
 `releases/latest` is TLC 1.7.4, which doesn't support `ALIAS` (a readable view of each state in a trace) or `-dumpTrace`. Those are in the 1.8.0 pre-release. `Game.tla` defines `Alias` ready for it: it shows each caller's mode, phase, the moves to the move being viewed, the main line, and the result.
 
@@ -266,5 +279,9 @@ The [TLA+ extension for VS Code](https://marketplace.visualstudio.com/items?item
 
 ## Next steps
 
-- **SGF:** model a file's `RE` and setup stones, and `PL`, which breaks the alternation `ScoringFollowsBothPasses` assumes.
+- **SGF:** model a file's `RE` and setup stones, and `PL`, which breaks the alternation `ScoringFollowsBothPasses` assumes. Replaying through `openSgf` and `saveSgf` would then check that a game survives a round trip.
 - **Scoring statuses:** add `markGroup` as a per-node flag to check that statuses stay with the move they were marked at.
+- **Scoring coverage:** about one random game run in ten reaches scoring, and few accept a score, because most runs resign first. Weighting `GameTrace.tla` towards passes would cover it better.
+- **Ko in game runs:** plays stay in a 3×3 corner of the 9×9 board, so game runs rarely reach a ko (16 refusals in 1,000 runs). The rules replay covers ko well.
+- **The point filter:** `GameTrace.tla` lists only the points that could be refused (`Candidate`). Nothing checks that the filter is complete except the replay, which tries every point.
+- **TLC 1.8.0:** `ALIAS` would make counterexamples readable (`Game.tla` has `Alias` ready), and `-dumpTrace json` could replace `TraceJson.tla`.
