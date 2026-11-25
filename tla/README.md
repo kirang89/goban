@@ -124,7 +124,7 @@ just tla-traces Engine 1000 tla/traces/out
 node tla/replay.mjs tla/traces/out     # 1000 of 1000 traces agree (40000 steps)
 ```
 
-For `Engine` it plays each step on a `createTestEngine` board of the trace's size. After every step it compares the stones, the player to move and the captures. It then tries every point and compares which are refused, and why, with `refused`. `test/tla.test.mjs` replays `traces/engine-sample.json` as part of `just test`. `Game` traces aren't replayed yet.
+For `Engine` it plays each step on a `createTestEngine` board of the trace's size. After every step it compares the stones, the player to move and the captures. It then tries every point and compares which are refused, and why, with `refused`. `test/tla.test.mjs` replays `traces/engine-sample.json` and `traces/game-sample.json` as part of `just test`.
 
 To check the replay catches bugs, three were planted in a copy of `src/engine.mjs` and replayed against 1,000 traces:
 
@@ -133,6 +133,52 @@ To check the replay catches bugs, three were planted in a copy of `src/engine.mj
 | No ko check | 204, the ones that reach a ko |
 | No suicide check | 998, on `refused` |
 | Captures credited to the wrong side | 1,000, on `captures` |
+
+For `Game` it keeps one value of `src/game.mjs` per caller. `Init` makes one `newGame` of the trace's size, in the mode the model starts in, and gives it to both callers. `Play`, `Pass`, `Resign`, `AcceptScore`, `ResumePlay` and `SetMode` call the function of that name on the caller's value, and the code must accept each one (a refusal is a mismatch, reported with its code). `Fork(h, g)` copies the value. `GoToMove` calls `goToMove` with the ID of that record index's move. The game exposes one position at a time, so after each step the replay visits every move of each caller's value with `goToMove` (which changes nothing) and compares:
+
+- the mode, the move being viewed, and the phase there
+- the phase at every other move too, which checks `resumed` (the code doesn't expose it; the replay works the model's phase out from the JSON)
+- where the game ended, and whether by an accepted score or a resignation (the score's result ends in `+R`)
+- the latest move, the moves from the start to the one viewed, and the main line
+- the record's tree: each move's parent, its continuations in order, and the move itself
+- the stones and the player to move at every move
+- the IDs: the model's engine index and the code's move ID must name each other one to one, built in order of appearance over both callers and the whole run. An ID that names two engine nodes, or the reverse, is a mismatch.
+
+Not compared, because the model has no counterpart: prisoners, scores, who won, marks and comments.
+
+```sh
+DEPTH=80 SEED=100 just tla-traces Game 1000 /tmp/game
+node tla/replay.mjs /tmp/game          # 1000 of 1000 traces agree (80000 steps)
+```
+
+The 1,000 runs (80 states each, `GameTrace.tla` unchanged) cover:
+
+| | Runs | Steps |
+|---|---|---|
+| `Play` | 1,000 | 13,481 |
+| `Pass` | 799 | 1,910 |
+| `Resign` | 856 | 1,746 |
+| `AcceptScore` | 23 | 27 |
+| `ResumePlay` | 591 | 1,137 |
+| `GoToMove` | 1,000 | 44,002 |
+| `SetMode` | 1,000 | 9,118 |
+| `Fork` | 1,000 | 7,579 |
+| Reach scoring | 109 | |
+| `ResumePlay` from scoring (declining the score) | 47 | 56 |
+| `ResumePlay` from a result | 575 | 1,081 |
+
+Scoring is the thin part: runs mostly end by resignation, and a resigned game does nothing until `ResumePlay`.
+
+Four bugs were planted in a copy of `src/game.mjs` and replayed against the same 1,000 traces:
+
+| Planted bug | Traces that disagree |
+|---|---|
+| `phaseOf` ignores `resumed` | 47, on `phase` after `ResumePlay` |
+| `phaseOf` calls any pass after a move scoring | 799 |
+| `play` never goes to an existing continuation (copies it) | 868 |
+| `resumePlay` doesn't take back a result | 575 |
+
+Two more planted bugs weren't caught: `play` and `pass` not checking for the latest move in play mode, and `resign` allowed at any move. Both make the code accept something the model refuses, and the replay only plays what the model did. Catching them needs the refused actions tried too, as `Engine`'s `refused` list does.
 
 ## Findings
 
@@ -174,6 +220,6 @@ The [TLA+ extension for VS Code](https://marketplace.visualstudio.com/items?item
 
 ## Next steps
 
-- **Conformance:** replay the [traces](#traces) against `src/game.mjs`, comparing phase, mode, the move being viewed and the IDs after every step. That would link the model to the code the way `test/reference.test.mjs` links the Lean model.
+- **Refusals:** after each step, try every action the model refuses and check the code refuses it, with the matching code, as `Engine`'s replay does for placements. Replaying only accepted actions misses a function that accepts too much.
 - **SGF:** model a file's `RE` and setup stones, and `PL`, which breaks the alternation `ScoringFollowsBothPasses` assumes.
 - **Scoring statuses:** add `markGroup` as a per-node flag to check that statuses stay with the move they were marked at.

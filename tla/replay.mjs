@@ -5,6 +5,7 @@ import { readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestEngine, IllegalMoveError } from '../src/engine.mjs';
+import { acceptScore, goToMove, newGame, pass, play, resign, resumePlay, setMode } from '../src/game.mjs';
 
 /**
  * @typedef {{ x: number, y: number }} Point
@@ -19,6 +20,7 @@ import { createTestEngine, IllegalMoveError } from '../src/engine.mjs';
 /** @param {Trace} trace @returns {Mismatch|null} */
 export function replay(trace) {
   if (trace.model === 'Engine') return replayEngine(trace.steps);
+  if (trace.model === 'Game') return replayGame(trace.steps);
   throw new Error(`No replay for model ${trace.model} yet`);
 }
 
@@ -54,6 +56,174 @@ export function replayEngine(steps) {
     for (const [what, model, code] of fields) {
       if (JSON.stringify(model) !== JSON.stringify(code)) return at(what, model, code);
     }
+  }
+  return null;
+}
+
+/**
+ * @typedef {import('../src/game.mjs').Game} Game
+ * @typedef {{ kind: string, x?: number, y?: number, color: string }|null} MoveJson
+ * @typedef {{ parent: number|null, engine: number }} RecordNode
+ */
+
+const HOLDERS = ['h1', 'h2'];
+
+/** A move from the model's JSON or from a game, as one comparable shape. @param {any} move @returns {MoveJson} */
+const moveShape = move => {
+  if (!move) return null;
+  if (move.kind === 'pass') return { kind: 'pass', color: move.color };
+  const { x, y } = move.point ?? move;
+  return { kind: 'play', x, y, color: move.color };
+};
+
+/**
+ * Game.tla's Phase for any record node of a value (the JSON only has it at the cursor), so that
+ * `resumed` is checked at every node. @param {any} state @param {any} value @param {number} i
+ */
+function modelPhase(state, value, i) {
+  const isPass = (/** @type {number} */ n) => state.engine[value.record[n].engine].move?.kind === 'pass';
+  const parent = value.record[i].parent;
+  if (value.ended && value.ended.at === i) return 'over';
+  if (value.resumed.includes(i)) return 'playing';
+  if (parent === null || !isPass(i)) return 'playing';
+  if (value.resumed.includes(parent)) return 'playing';
+  return isPass(parent) ? 'scoring' : 'playing';
+}
+
+/**
+ * What a game value shows at every node of its record. The game exposes one position at a time, so
+ * this visits each node with goToMove (which doesn't change the value).
+ * @param {Game} game
+ */
+function nodesOf(game) {
+  return game.moves.map(summary => {
+    const at = goToMove(game, summary.id);
+    if (!at.ok) throw new Error(`goToMove refused a move of the value: ${at.error.code}`);
+    const g = at.game;
+    return {
+      id: summary.id,
+      parentId: summary.parentId,
+      move: moveShape(summary.move),
+      phase: g.phase,
+      stones: g.stones.map(({ x, y, color }) => ({ x, y, color })),
+      toPlay: g.toPlay,
+      children: g.current.children,
+      resigned: g.phase === 'over' && /\+R$/.test(g.score?.result ?? ''),
+    };
+  });
+}
+
+/**
+ * Plays a Game trace on two callers' values of `src/game.mjs`. Each action goes to the function of
+ * the same name, and must be accepted. Fork copies a value; GoToMove names a record index, which
+ * is that node's ID in the value. After every step, each caller's value is compared with the model:
+ *
+ * - mode, the node being viewed, its phase, and the phase of every other node (which checks
+ *   `resumed`, which the code doesn't expose)
+ * - the result: where the game ended, and whether by an accepted score or a resignation
+ * - the latest move, the path from the start to the move viewed, and the main line
+ * - the record's tree: each node's parent, children in order, and move
+ * - the stones and player to move at every node
+ * - IDs: the model's engine index and the code's move ID name each other, one to one, in both
+ *   callers' values and over the whole run (built in order of appearance)
+ *
+ * Not compared, because the model leaves them out: prisoners, scores, who won, marks, comments.
+ * @param {Step[]} steps
+ * @returns {Mismatch|null}
+ */
+export function replayGame(steps) {
+  const size = steps[0].state.size;
+  /** @type {Record<string, Game>} */
+  const values = {};
+  /** @type {Map<number, string>} */
+  const idOf = new Map();
+  /** @type {Map<string, number>} */
+  const engineOf = new Map();
+  for (const [index, { action, args, state }] of steps.entries()) {
+    const at = (/** @type {string} */ what, /** @type {unknown} */ model, /** @type {unknown} */ code) =>
+      ({ step: index, action, what, model, code });
+    if (action === 'Init') {
+      // Both callers start with the same value of one new game, as in the model.
+      for (const h of HOLDERS) values[h] = values.h1 ?? newGame({ size, mode: state.values[h].mode });
+    } else if (action === 'Fork') {
+      values[args.g] = values[args.h];
+    } else {
+      const current = values[args.h];
+      let result;
+      if (action === 'Play') result = play(current, { x: args.x, y: args.y });
+      else if (action === 'Pass') result = pass(current);
+      else if (action === 'Resign') result = resign(current);
+      else if (action === 'AcceptScore') result = acceptScore(current);
+      else if (action === 'ResumePlay') result = resumePlay(current);
+      else if (action === 'SetMode') result = setMode(current, args.mode);
+      else if (action === 'GoToMove') {
+        const id = current.moves[args.node]?.id;
+        if (id === undefined) return at('record index', args.node, `the value has ${current.moves.length} moves`);
+        result = goToMove(current, id);
+      } else return at('action', action, 'unknown action');
+      if (!result.ok) return at('accepted', true, `refused: ${result.error.code}`);
+      values[args.h] = result.game;
+    }
+    for (const h of HOLDERS) {
+      const mismatch = compareValue(state, state.values[h], values[h], idOf, engineOf);
+      if (mismatch) return at(`${h}: ${mismatch[0]}`, mismatch[1], mismatch[2]);
+    }
+  }
+  return null;
+}
+
+/**
+ * One caller's value against the model's. Returns [what, model, code] for the first difference.
+ * @param {any} state @param {any} value the model's value @param {Game} game
+ * @param {Map<number, string>} idOf engine index to move ID @param {Map<string, number>} engineOf
+ * @returns {[string, unknown, unknown]|null}
+ */
+function compareValue(state, value, game, idOf, engineOf) {
+  const nodes = nodesOf(game);
+  /** @type {RecordNode[]} */
+  const record = value.record;
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  const same = (/** @type {unknown} */ a, /** @type {unknown} */ b) => JSON.stringify(a) === JSON.stringify(b);
+  const cursor = index.get(game.current.id);
+  /** @type {[string, unknown, unknown][]} */
+  const checks = [];
+  checks.push(['record size', record.length, nodes.length]);
+  checks.push(['mode', value.mode, game.mode]);
+  checks.push(['cursor', value.cursor, cursor]);
+  checks.push(['phase', value.phase, game.phase]);
+  const overAt = nodes.findIndex(node => node.phase === 'over');
+  checks.push(['ended', value.ended, overAt < 0 ? null : { at: overAt, counted: !nodes[overAt].resigned }]);
+  // The main line follows each move's first continuation; the path goes back by parents.
+  const firstChild = (/** @type {number} */ i) => nodes[i].children.length ? index.get(nodes[i].children[0]) : undefined;
+  let latest = 0;
+  for (let next = firstChild(0); next !== undefined; next = firstChild(next)) latest = next;
+  const pathOf = (/** @type {number|undefined} */ i, /** @type {(n: number) => number|null|undefined} */ parentOf, /** @type {(n: number) => unknown} */ moveOf) => {
+    const path = [];
+    for (let n = i; n !== null && n !== undefined && n > 0; n = parentOf(n)) path.unshift(moveOf(n));
+    return path;
+  };
+  const modelMove = (/** @type {number} */ n) => moveShape(state.engine[record[n].engine].move);
+  const codeParent = (/** @type {number} */ n) => nodes[n].parentId === null ? null : index.get(nodes[n].parentId);
+  checks.push(['latest', value.latest, latest]);
+  checks.push(['path to the move viewed', pathOf(value.cursor, n => record[n].parent, modelMove), pathOf(cursor, codeParent, n => nodes[n].move)]);
+  checks.push(['main line', pathOf(value.latest, n => record[n].parent, modelMove), pathOf(latest, codeParent, n => nodes[n].move)]);
+  checks.push(['parents', record.map(node => node.parent), nodes.map((_, n) => codeParent(n))]);
+  checks.push(['children', record.map((_, n) => record.flatMap((node, j) => node.parent === n ? [j] : [])),
+    nodes.map(node => node.children.map(id => index.get(id)))]);
+  checks.push(['moves', record.map((_, n) => modelMove(n)), nodes.map(node => node.move)]);
+  checks.push(['phases', record.map((_, n) => modelPhase(state, value, n)), nodes.map(node => node.phase)]);
+  checks.push(['stones', record.map(node => state.engine[node.engine].stones), nodes.map(node => node.stones)]);
+  checks.push(['toPlay', record.map(node => state.engine[node.engine].toPlay), nodes.map(node => node.toPlay)]);
+  for (const [what, model, code] of checks) if (!same(model, code)) return [what, model, code];
+  // IDs: engine index and move ID name each other, one to one, over the whole run.
+  for (const [i, node] of record.entries()) {
+    const id = nodes[i].id;
+    const known = idOf.get(node.engine);
+    const engineIndex = engineOf.get(id);
+    if (known !== undefined && known !== id) return ['ids: engine node has two IDs', { engine: node.engine, id: known }, { engine: node.engine, id }];
+    if (engineIndex !== undefined && engineIndex !== node.engine) return ['ids: ID names two engine nodes', { id, engine: engineIndex }, { id, engine: node.engine }];
+    idOf.set(node.engine, id);
+    engineOf.set(id, node.engine);
   }
   return null;
 }
