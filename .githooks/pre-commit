@@ -1,0 +1,34 @@
+#!/bin/sh
+# Lint the staged JavaScript and TypeScript files before each commit.
+# This lints the working-tree copy of each staged file, so a partly staged
+# file is checked as it is on disk, not as it will be committed.
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+oxlint=node_modules/.bin/oxlint
+
+# xargs -0 reads the NUL-separated names, so paths with spaces are safe.
+git diff --cached --name-only --diff-filter=ACMR -z |
+    xargs -0 sh -c '
+        oxlint=$1
+        shift
+        keep=0
+        for file do
+            case "$file" in
+                *.js|*.mjs|*.cjs|*.ts|*.mts|*.cts)
+                    # Move each match to the end of the list; drop the original.
+                    set -- "$@" "$file"
+                    keep=$((keep + 1))
+                    ;;
+            esac
+            shift
+        done
+        # Nothing to lint when no JS or TS file is staged.
+        [ "$keep" -gt 0 ] || exit 0
+        if [ ! -x "$oxlint" ]; then
+            echo "pre-commit: oxlint is not installed. Run npm install first." >&2
+            exit 1
+        fi
+        exec "$oxlint" -- "$@"
+    ' sh "$oxlint"
