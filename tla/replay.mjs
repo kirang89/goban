@@ -128,6 +128,10 @@ function nodesOf(game) {
  *   callers' values and over the whole run (built in order of appearance)
  *
  * Not compared, because the model leaves them out: prisoners, scores, who won, marks, comments.
+ *
+ * It also tries, on each caller's value, every action the model has a say on (pass, resign,
+ * acceptScore, resumePlay, play at every point) and checks the code allows it exactly when the
+ * model's `refused` list is empty, and otherwise refuses with the list's first code.
  * @param {Step[]} steps
  * @returns {Mismatch|null}
  */
@@ -142,6 +146,9 @@ export function replayGame(steps) {
   for (const [index, { action, args, state }] of steps.entries()) {
     const at = (/** @type {string} */ what, /** @type {unknown} */ model, /** @type {unknown} */ code) =>
       ({ step: index, action, what, model, code });
+    // The trace's own list of what was allowed must allow the action it then took.
+    const allowed = index > 0 && ACTIONS.includes(action) && modelRefusals(steps[index - 1].state.values[args.h].refused, action, args);
+    if (allowed && allowed.length > 0) return at('trace allows its own action', [], allowed);
     if (action === 'Init') {
       // Both callers start with the same value of one new game, as in the model.
       for (const h of HOLDERS) values[h] = values.h1 ?? newGame({ size, mode: state.values[h].mode });
@@ -166,6 +173,11 @@ export function replayGame(steps) {
     }
     for (const h of HOLDERS) {
       const mismatch = compareValue(state, state.values[h], values[h], idOf, engineOf);
+      if (mismatch) return at(`${h}: ${mismatch[0]}`, mismatch[1], mismatch[2]);
+    }
+    for (const h of HOLDERS) {
+      if (h !== HOLDERS[0] && values[h] === values[HOLDERS[0]]) continue; // the same value, the same refusals
+      const mismatch = compareRefusals(values[h], state.values[h].refused, size);
       if (mismatch) return at(`${h}: ${mismatch[0]}`, mismatch[1], mismatch[2]);
     }
   }
@@ -224,6 +236,53 @@ function compareValue(state, value, game, idOf, engineOf) {
     if (engineIndex !== undefined && engineIndex !== node.engine) return ['ids: ID names two engine nodes', { id, engine: engineIndex }, { id, engine: node.engine }];
     idOf.set(node.engine, id);
     engineOf.set(id, node.engine);
+  }
+  return null;
+}
+
+const ACTIONS = ['Play', 'Pass', 'Resign', 'AcceptScore', 'ResumePlay'];
+
+/**
+ * Why the model refuses an action in a value, as a list of codes in the code's order of checks
+ * (empty: allowed). `refused` is the `refused` field of the model's value.
+ * @param {any} refused @param {string} action @param {{ x?: number, y?: number }} args @returns {string[]}
+ */
+function modelRefusals(refused, action, args) {
+  if (action === 'Pass') return refused.pass;
+  if (action === 'Resign') return refused.resign;
+  if (action === 'AcceptScore') return refused.acceptScore;
+  if (action === 'ResumePlay') return refused.resumePlay;
+  const point = refused.play.points.find((/** @type {Refused} */ r) => r.x === args.x && r.y === args.y);
+  return [...refused.play.blocked, ...(point ? [point.reason] : [])];
+}
+
+/**
+ * Tries every action the model has a say on, on the caller's value, and checks the code refuses
+ * it exactly when the model does, with the first of the model's reasons. A value is immutable, so
+ * trying an action changes nothing. Plays are tried at every point of the board, and a point off
+ * the board and a move ID that isn't in the game are tried too (the model has no counterpart, the
+ * code must refuse them as `off-board` and `unknown-move`).
+ * @param {Game} game @param {any} refused @param {number} size
+ * @returns {[string, unknown, unknown]|null}
+ */
+function compareRefusals(game, refused, size) {
+  /** @type {[string, () => import('../src/game.mjs').Result, string[]][]} */
+  const tries = [
+    ['pass', () => pass(game), refused.pass],
+    ['resign', () => resign(game), refused.resign],
+    ['acceptScore', () => acceptScore(game), refused.acceptScore],
+    ['resumePlay', () => resumePlay(game), refused.resumePlay],
+    ['play off the board', () => play(game, { x: size, y: 0 }), ['off-board']],
+    ['goToMove of an unknown move', () => goToMove(game, 'no-such-move'), ['unknown-move']],
+  ];
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) tries.push([`play ${x},${y}`, () => play(game, { x, y }), modelRefusals(refused, 'Play', { x, y })]);
+  }
+  for (const [what, run, reasons] of tries) {
+    const result = run();
+    const code = result.ok ? 'allowed' : result.error.code;
+    const model = reasons.length === 0 ? 'allowed' : reasons[0];
+    if (code !== model) return [`refusal of ${what} (model's reasons: ${reasons.join(', ') || 'none'})`, model, code];
   }
   return null;
 }
