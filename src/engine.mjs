@@ -33,7 +33,7 @@ export function createRecord(size, entries) {
  * @param {number} size @returns {Engine}
  */
 export function createTestEngine(size) {
-  if (!Number.isInteger(size) || size < 2) throw new RangeError('Board size must be an integer of at least 2');
+  if (!Number.isInteger(size) || size < 2) { throw new RangeError('Board size must be an integer of at least 2'); }
   return buildRecord(/** @type {Size} */ (size), []);
 }
 
@@ -57,7 +57,7 @@ function buildRecord(size, entries) {
   for (const [id, entry] of entries.entries()) {
     try {
       if (id !== 0) {
-        if (entry.parentId === null) throw new Error('Missing parent');
+        if (entry.parentId === null) { throw new Error('Missing parent'); }
         goTo(entry.parentId);
         lastMove = null;
       }
@@ -70,12 +70,12 @@ function buildRecord(size, entries) {
         koBoard = null;
       }
       const move = entry.move;
-      if (move?.kind === 'play') place(move.point, move.color);
-      if (move?.kind === 'pass') recordPass(move.color);
-      if (entry.next) next = entry.next;
+      if (move?.kind === 'play') { place(move.point, move.color); }
+      if (move?.kind === 'pass') { recordPass(move.color); }
+      if (entry.next) { next = entry.next; }
       state = makeSnapshot();
       const node = saveNode(entry.parentId, entry.marks, entry.comment);
-      if (id === 0) nodes[0] = node;
+      if (id === 0) { nodes[0] = node; }
       else {
         nodes[cursor].children.push(id);
         nodes.push(node);
@@ -146,12 +146,12 @@ function buildRecord(size, entries) {
   function play(point) {
     validatePoint(size, point);
     const position = indexOf(size, point.x, point.y);
-    if (board[position] !== null) throw new IllegalMoveError('occupied');
+    if (board[position] !== null) { throw new IllegalMoveError('occupied'); }
     const existing = nodes[cursor].children.find(id => {
       const move = nodes[id].state.lastMove;
       return move?.kind === 'play' && move.color === next && move.point.x === point.x && move.point.y === point.y;
     });
-    if (existing !== undefined) return goTo(existing).state;
+    if (existing !== undefined) { return goTo(existing).state; }
 
     place(point, next);
     return addNode();
@@ -161,18 +161,18 @@ function buildRecord(size, entries) {
   function place(point, color) {
     validatePoint(size, point);
     const position = indexOf(size, point.x, point.y);
-    if (board[position] !== null) throw new IllegalMoveError('occupied');
+    if (board[position] !== null) { throw new IllegalMoveError('occupied'); }
     const candidate = board.slice();
     candidate[position] = color;
     let captured = 0;
     const checked = new Set();
     for (const neighbor of neighbors(size, point.x, point.y)) {
       const neighborIndex = indexOf(size, neighbor.x, neighbor.y);
-      if (candidate[neighborIndex] !== opposite(color) || checked.has(neighborIndex)) continue;
+      if (candidate[neighborIndex] !== opposite(color) || checked.has(neighborIndex)) { continue; }
       const group = groupAt(candidate, size, neighbor.x, neighbor.y);
-      for (const stone of group.stones) checked.add(stone);
+      for (const stone of group.stones) { checked.add(stone); }
       if (group.liberties.size === 0) {
-        for (const stone of group.stones) candidate[stone] = null;
+        for (const stone of group.stones) { candidate[stone] = null; }
         captured += group.stones.size;
       }
     }
@@ -198,7 +198,7 @@ function buildRecord(size, entries) {
       const move = nodes[id].state.lastMove;
       return move?.kind === 'pass' && move.color === next;
     });
-    if (existing !== undefined) return goTo(existing).state;
+    if (existing !== undefined) { return goTo(existing).state; }
     recordPass(next);
     return addNode();
   }
@@ -217,7 +217,7 @@ function buildRecord(size, entries) {
     for (let y = 0; y < size; y += 1) {
       for (let x = 0; x < size; x += 1) {
         const color = board[indexOf(size, x, y)];
-        if (color !== null) stones.push(Object.freeze({ x, y, color }));
+        if (color !== null) { stones.push(Object.freeze({ x, y, color })); }
       }
     }
     /** @type {EngineState} */
@@ -277,18 +277,18 @@ function groupAt(board, size, x, y) {
   const color = board[indexOf(size, x, y)];
   const stones = new Set();
   const liberties = new Set();
-  if (color === null) return { stones, liberties };
+  if (color === null) { return { stones, liberties }; }
   const pending = [indexOf(size, x, y)];
   while (pending.length > 0) {
     const point = pending.pop();
-    if (point === undefined || stones.has(point)) continue;
+    if (point === undefined || stones.has(point)) { continue; }
     stones.add(point);
     const pointX = point % size;
     const pointY = Math.floor(point / size);
     for (const { x: neighborX, y: neighborY } of neighbors(size, pointX, pointY)) {
       const neighbor = indexOf(size, neighborX, neighborY);
-      if (board[neighbor] === null) liberties.add(neighbor);
-      else if (board[neighbor] === color && !stones.has(neighbor)) pending.push(neighbor);
+      if (board[neighbor] === null) { liberties.add(neighbor); }
+      else if (board[neighbor] === color && !stones.has(neighbor)) { pending.push(neighbor); }
     }
   }
   return { stones, liberties };
@@ -302,7 +302,7 @@ function sameBoard(first, second) {
 /** @template {object} T @param {T} value @returns {Readonly<T>} */
 function deepFreeze(value) {
   for (const nested of Object.values(value)) {
-    if (nested !== null && typeof nested === 'object' && !Object.isFrozen(nested)) deepFreeze(nested);
+    if (nested !== null && typeof nested === 'object' && !Object.isFrozen(nested)) { deepFreeze(nested); }
   }
   return Object.freeze(value);
 }

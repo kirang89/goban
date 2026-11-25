@@ -15,7 +15,7 @@ const inPage = async code => {
   }, code);
   await page.waitForFunction(() => document.documentElement.dataset.done === '1');
   const error = await page.evaluate(() => document.documentElement.dataset.error);
-  if (error) throw new Error(error);
+  if (error) { throw new Error(error); }
 };
 await inPage(`
   const g = await import('../src/index.mjs');

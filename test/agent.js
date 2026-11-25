@@ -15,7 +15,7 @@ const inPage = async code => {
   }, code);
   await page.waitForFunction(() => document.documentElement.dataset.done === '1');
   const error = await page.evaluate(() => document.documentElement.dataset.error);
-  if (error) throw new Error(error);
+  if (error) { throw new Error(error); }
 };
 const fromPage = async expression => {
   await inPage(`document.documentElement.dataset.value = JSON.stringify(${expression});`);
@@ -67,5 +67,5 @@ await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
 const events = await fromPage("events.join(' ')");
 const expected = 'api:show api:show api:show api:show api:show api:show api:show api:show api:show api:show user:play';
 await inPage('window.stop(); window.board.destroy();');
-if (events !== expected) throw new Error(`onChange saw: ${events}`);
+if (events !== expected) { throw new Error(`onChange saw: ${events}`); }
 return 'Code tries moves on values without changing the board, shows the ones it picks, and onChange follows both code (api) and people (user)';

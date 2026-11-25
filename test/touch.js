@@ -9,6 +9,7 @@ try {
   const surface = mobile.getByRole('application');
   const { width, height } = await surface.boundingBox();
   await surface.tap({ position: { x: width * 0.5, y: height * 0.5 } });
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- The state as plain JSON data, as it would be sent.
   const state = await mobile.evaluate(() => JSON.parse(JSON.stringify(window.board.state)));
   if (state.moveNumber !== 1 || state.lastMove.point.x !== 4 || state.lastMove.point.y !== 4) {
     throw new Error('One tap must play the centre exactly once');

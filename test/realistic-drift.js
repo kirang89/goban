@@ -20,7 +20,7 @@ await page.evaluate(async () => {
     const half = Math.round(canvas.width * 0.012), cx = Math.round(canvas.width * fx), cy = Math.round(canvas.height * fy);
     const data = ctx.getImageData(cx - half, cy - half, half * 2, half * 2).data;
     let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
+    for (let i = 0; i < data.length; i += 4) { sum += data[i] + data[i + 1] + data[i + 2]; }
     return sum / (data.length / 4 * 3);
   };
 });
@@ -28,7 +28,7 @@ const settle = async () => {
   for (let i = 0, last = ''; i < 60; i++) {
     await page.waitForTimeout(500);
     const now = await page.evaluate(() => document.querySelector('main canvas').toDataURL());
-    if (now === last) return;
+    if (now === last) { return; }
     last = now;
   }
   throw new Error('The realistic board never finished refining');

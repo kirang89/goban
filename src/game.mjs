@@ -19,11 +19,11 @@ import { DEFAULT_KOMI, key, regionAt, score as count } from './scoring.mjs';
 /** @import { Engine, EngineState } from './engine.mjs' */
 /** @import { SgfDocument, SgfNode } from './sgf.mjs' */
 
-const SIZES = [9, 13, 19];
-const RULES = ['japanese', 'chinese'];
-const MODES = ['play', 'review'];
+const SIZES = new Set([9, 13, 19]);
+const RULES = new Set(['japanese', 'chinese']);
+const MODES = new Set(['play', 'review']);
 const SHAPES = ['circle', 'triangle', 'square', 'cross', 'dot'];
-const STATUSES = ['alive', 'dead', 'seki'];
+const STATUSES = new Set(['alive', 'dead', 'seki']);
 const LETTERS = 'abcdefghijklmnopqrs';
 
 /**
@@ -92,7 +92,7 @@ const show = value => {
 /** @param {unknown} game @returns {Inside} */
 function open(game) {
   const data = inside.get(/** @type {object} */ (game));
-  if (!data) throw new TypeError('Expected a game made by newGame, openSgf or another game function.');
+  if (!data) { throw new TypeError('Expected a game made by newGame, openSgf or another game function.'); }
   return data;
 }
 
@@ -107,7 +107,7 @@ function checkPoint(point) {
 
 /** @param {unknown} mode @returns {Mode} */
 function checkMode(mode) {
-  if (!MODES.includes(/** @type {string} */ (mode))) throw new ArgumentTypeError(`Mode must be 'play' or 'review'; got ${show(mode)}.`);
+  if (!MODES.has(/** @type {string} */ (mode))) { throw new ArgumentTypeError(`Mode must be 'play' or 'review'; got ${show(mode)}.`); }
   return /** @type {Mode} */ (mode);
 }
 
@@ -124,7 +124,7 @@ function childrenOf(record) {
   let lists = childLists.get(record);
   if (!lists) {
     lists = record.nodes.map(() => /** @type {number[]} */ ([]));
-    for (const [id, node] of record.nodes.entries()) if (node.parentId !== null) lists[node.parentId].push(id);
+    for (const [id, node] of record.nodes.entries()) { if (node.parentId !== null) { lists[node.parentId].push(id); } }
     childLists.set(record, lists);
   }
   return lists;
@@ -134,7 +134,7 @@ function childrenOf(record) {
 function latestOf(record) {
   const children = childrenOf(record);
   let id = 0;
-  while (children[id].length) id = children[id][0];
+  while (children[id].length) { id = children[id][0]; }
   return id;
 }
 
@@ -175,16 +175,19 @@ function nodeOf(data, move) {
 
 /** @param {Inside} data @returns {Game['phase']} */
 function phaseOf(data) {
-  if (data.ended?.node === data.cursor) return 'over';
-  if (data.resumed.has(data.cursor)) return 'playing';
+  if (data.ended?.node === data.cursor) { return 'over'; }
+  if (data.resumed.has(data.cursor)) { return 'playing'; }
   const parent = data.record.nodes[data.cursor].parentId;
-  if (stateAt(data, data.cursor).lastMove?.kind !== 'pass' || parent === null) return 'playing';
+  if (stateAt(data, data.cursor).lastMove?.kind !== 'pass' || parent === null) { return 'playing'; }
   // After play resumes, the passes before it don't count: scoring waits for two more.
-  if (data.resumed.has(parent)) return 'playing';
+  if (data.resumed.has(parent)) { return 'playing'; }
   return stateAt(data, parent).lastMove?.kind === 'pass' ? 'scoring' : 'playing';
 }
 
 // --- Making values ------------------------------------------------------------------------------
+
+/** A read-only, enumerable property holding value. @param {unknown} value */
+const field = value => ({ value, enumerable: true });
 
 /** @param {Inside} data @returns {Game} */
 function make(data) {
@@ -197,7 +200,6 @@ function make(data) {
   /** @type {Score|null|undefined} */
   let scored;
   const game = {};
-  const field = (/** @type {unknown} */ value) => ({ value, enumerable: true });
   // moves and score are worked out on first read: an agent trying many moves rarely reads them.
   Object.defineProperties(game, {
     size: field(state.size),
@@ -261,7 +263,7 @@ function fresh(record, mode) {
   };
   Object.assign(data, resultFromFile(data));
   // A live game goes on from its latest move; a review starts at the beginning.
-  if (mode === 'play') data.cursor = latestOf(record);
+  if (mode === 'play') { data.cursor = latestOf(record); }
   return make(data);
 }
 
@@ -276,10 +278,10 @@ const rulesFrom = value => /chinese|aga|nz|new zealand|area/i.test(value ?? '') 
 function pointKeys(value) {
   const [from, to = from] = value.split(':');
   const [x1, y1, x2, y2] = [from[0], from[1], to[0], to[1]].map(c => (c ?? '').charCodeAt(0) - 97);
-  if (![x1, y1, x2, y2].every(v => v >= 0 && v < 19)) return [];
+  if (![x1, y1, x2, y2].every(v => v >= 0 && v < 19)) { return []; }
   const keys = [];
   for (let y = Math.min(y1, y2); y <= Math.max(y1, y2); y++) {
-    for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) keys.push(key(x, y));
+    for (let x = Math.min(x1, x2); x <= Math.max(x1, x2); x++) { keys.push(key(x, y)); }
   }
   return keys;
 }
@@ -293,7 +295,7 @@ function pointKeys(value) {
 function resultFromFile(data) {
   const { record } = data;
   const text = rootValue(record, 'RE')?.trim();
-  if (!text) return { statuses: new Map(), ended: null };
+  if (!text) { return { statuses: new Map(), ended: null }; }
   const node = latestOf(record);
   const listed = (/** @type {string} */ name) => new Set(nodeValues(record, node, name).flatMap(pointKeys));
   const tb = listed('TB'), tw = listed('TW');
@@ -305,15 +307,15 @@ function resultFromFile(data) {
     const groups = groupsOf(state.size, state.stones);
     for (const group of groups) {
       const theirs = group.color === 'black' ? tw : tb;
-      if (group.stones.some(p => theirs.has(key(p.x, p.y)))) for (const p of group.stones) statuses.set(key(p.x, p.y), 'dead');
+      if (group.stones.some(p => theirs.has(key(p.x, p.y)))) { for (const p of group.stones) { statuses.set(key(p.x, p.y), 'dead'); } }
     }
     if (data.rules === 'japanese') {
       const first = count(state, { rules: data.rules, komi: data.komi, handicap: data.handicap, dead: new Set(statuses.keys()), neutral: new Set() });
-      const left = new Set([...first.territory.black, ...first.territory.white].map(p => key(p.x, p.y)).filter(k => !tb.has(k) && !tw.has(k)));
+      const left = new Set([...first.territory.black, ...first.territory.white].flatMap(p => { const k = key(p.x, p.y); return tb.has(k) || tw.has(k) ? [] : [k]; }));
       for (const group of groups) {
-        if (statuses.has(key(group.stones[0].x, group.stones[0].y))) continue;
+        if (statuses.has(key(group.stones[0].x, group.stones[0].y))) { continue; }
         if (group.stones.some(p => neighbours(state.size, p).some(n => left.has(key(n.x, n.y))))) {
-          for (const p of group.stones) statuses.set(key(p.x, p.y), 'seki');
+          for (const p of group.stones) { statuses.set(key(p.x, p.y), 'seki'); }
         }
       }
     }
@@ -339,7 +341,7 @@ function groupsOf(size, stones) {
   /** @type {{ stones: Point[], color: Color }[]} */
   const groups = [];
   for (const stone of stones) {
-    if (seen.has(key(stone.x, stone.y))) continue;
+    if (seen.has(key(stone.x, stone.y))) { continue; }
     /** @type {Point[]} */
     const found = [];
     const stack = [{ x: stone.x, y: stone.y }];
@@ -373,15 +375,15 @@ function groupAtPoint(data, at) {
 function countAt(data, id) {
   const state = stateAt(data, id);
   const statuses = data.statuses.get(id) ?? new Map();
-  const dead = new Set([...statuses].filter(([, status]) => status === 'dead').map(([k]) => k));
+  const dead = new Set([...statuses].flatMap(([k, status]) => status === 'dead' ? [k] : []));
   const neutral = new Set();
   if (data.rules === 'japanese') {
     for (const [k, status] of statuses) {
-      if (status !== 'seki') continue;
+      if (status !== 'seki') { continue; }
       const [x, y] = k.split(',').map(Number);
       for (const n of neighbours(state.size, { x, y })) {
-        if (neutral.has(key(n.x, n.y))) continue;
-        for (const point of regionAt(state.size, state.stones, dead, n)) neutral.add(point);
+        if (neutral.has(key(n.x, n.y))) { continue; }
+        for (const point of regionAt(state.size, state.stones, dead, n)) { neutral.add(point); }
       }
     }
   }
@@ -394,11 +396,13 @@ function countAt(data, id) {
   return { ...counted, groups };
 }
 
+/** Frozen copies of points. @param {readonly Point[]} points */
+const frozen = points => Object.freeze(points.map(p => Object.freeze({ x: p.x, y: p.y })));
+
 /** @param {Inside} data @param {Game['phase']} phase @returns {Score|null} */
 function scoreOf(data, phase) {
-  if (phase === 'playing') return null;
+  if (phase === 'playing') { return null; }
   const { ended } = data;
-  const frozen = (/** @type {readonly Point[]} */ points) => Object.freeze(points.map(p => Object.freeze({ x: p.x, y: p.y })));
   if (phase === 'over' && ended && !ended.counted) {
     return Object.freeze({ result: ended.text, black: null, white: null, territory: Object.freeze({ black: frozen([]), white: frozen([]) }), dame: frozen([]), groups: Object.freeze([]) });
   }
@@ -424,21 +428,22 @@ const validKomi = komi => typeof komi === 'number' && Number.isFinite(komi) && M
  * @returns {Game}
  */
 export function newGame(options = {}) {
-  if (options === null || typeof options !== 'object') throw new TypeError(`newGame options are an object; got ${show(options)}.`);
+  if (options === null || typeof options !== 'object') { throw new TypeError(`newGame options are an object; got ${show(options)}.`); }
   const { size = 19, rules = 'japanese', komi = DEFAULT_KOMI[rules] ?? 0, mode = 'play' } = options;
-  if (!SIZES.includes(size)) {
+  if (!SIZES.has(size)) {
     throw typeof size === 'number' ? new RangeError(`Board size must be 9, 13 or 19; got ${size}.`) : new TypeError(`Board size must be 9, 13 or 19; got ${show(size)}.`);
   }
-  if (!RULES.includes(rules)) throw new TypeError(`Rules must be 'japanese' or 'chinese'; got ${show(rules)}.`);
-  if (typeof komi !== 'number') throw new TypeError(`Komi is a number; got ${show(komi)}.`);
-  if (!validKomi(komi)) throw new RangeError(`Komi must be a whole or half number up to 100; got ${komi}.`);
+  if (!RULES.has(rules)) { throw new TypeError(`Rules must be 'japanese' or 'chinese'; got ${show(rules)}.`); }
+  if (typeof komi !== 'number') { throw new TypeError(`Komi is a number; got ${show(komi)}.`); }
+  if (!validKomi(komi)) { throw new RangeError(`Komi must be a whole or half number up to 100; got ${komi}.`); }
   return fresh(emptyRecord(size, rules, komi), checkMode(mode));
 }
 
 /** @param {string|Uint8Array} text @param {{ mode?: Mode }} [options] @returns {Result} */
 export function openSgf(text, options = {}) {
-  if (typeof text !== 'string' && !(text instanceof Uint8Array)) throw new ArgumentTypeError(`SGF is text or bytes; got ${show(text)}.`);
-  if (options === null || typeof options !== 'object') throw new ArgumentTypeError(`openSgf options are an object; got ${show(options)}.`);
+  // oxlint-disable-next-line @nkzw/no-instanceof -- Bytes are a Uint8Array; there's no other check for one.
+  if (typeof text !== 'string' && !(text instanceof Uint8Array)) { throw new ArgumentTypeError(`SGF is text or bytes; got ${show(text)}.`); }
+  if (options === null || typeof options !== 'object') { throw new ArgumentTypeError(`openSgf options are an object; got ${show(options)}.`); }
   const mode = checkMode(options.mode ?? 'review');
   let record;
   try {
@@ -476,15 +481,15 @@ function notLive(data) {
  * @param {Inside} data
  */
 function notLatest(data) {
-  if (data.cursor === latestOf(data.record)) return undefined;
+  if (data.cursor === latestOf(data.record)) { return undefined; }
   return data.mode === 'play' ? refuse('not-at-latest-move') : refuse('not-at-latest-move', {}, 'A game ends at the latest move of its main line.');
 }
 
 /** Moves and passes wait once the game is over, and while it is being scored. @param {Inside} data */
 function notPlaying(data) {
   const phase = phaseOf(data);
-  if (phase === 'over') return refuse('game-over');
-  if (phase === 'scoring') return refuse('scoring');
+  if (phase === 'over') { return refuse('game-over'); }
+  if (phase === 'scoring') { return refuse('scoring'); }
 }
 
 /** @param {Inside} data @param {Partial<Inside>} changes */
@@ -509,18 +514,18 @@ const continuation = (data, same) => childrenOf(data.record)[data.cursor].find(i
 export function play(game, point) {
   const data = open(game);
   const p = checkPoint(point);
-  if (!onBoard(data, p)) return refuse('off-board', { point: p });
+  if (!onBoard(data, p)) { return refuse('off-board', { point: p }); }
   const refused = notLive(data) ?? notPlaying(data);
-  if (refused) return refused;
+  if (refused) { return refused; }
   const color = stateAt(data, data.cursor).next;
   // Playing an existing continuation goes to it instead of copying it.
   const existing = continuation(data, move => move?.kind === 'play' && move.color === color && move.point.x === p.x && move.point.y === p.y);
-  if (existing !== undefined) return next(data, { cursor: existing });
+  if (existing !== undefined) { return next(data, { cursor: existing }); }
   data.engine.goTo(data.map[data.cursor]);
   try {
     data.engine.play(p);
   } catch (error) {
-    if (error instanceof IllegalMoveError && error.reason !== 'out-of-bounds') return refuse(error.reason, { point: p });
+    if (error instanceof IllegalMoveError && error.reason !== 'out-of-bounds') { return refuse(error.reason, { point: p }); }
     throw error;
   }
   return moved(data);
@@ -530,10 +535,10 @@ export function play(game, point) {
 export function pass(game) {
   const data = open(game);
   const refused = notLive(data) ?? notPlaying(data);
-  if (refused) return refused;
+  if (refused) { return refused; }
   const color = stateAt(data, data.cursor).next;
   const existing = continuation(data, move => move?.kind === 'pass' && move.color === color);
-  if (existing !== undefined) return next(data, { cursor: existing });
+  if (existing !== undefined) { return next(data, { cursor: existing }); }
   data.engine.goTo(data.map[data.cursor]);
   data.engine.pass();
   return moved(data);
@@ -543,7 +548,7 @@ export function pass(game) {
 export function resign(game) {
   const data = open(game);
   const refused = notLatest(data) ?? (phaseOf(data) === 'over' ? refuse('game-over') : undefined);
-  if (refused) return refused;
+  if (refused) { return refused; }
   // The player to move resigns.
   const text = `${stateAt(data, data.cursor).next === 'black' ? 'W' : 'B'}+R`;
   const record = withProperties(data.record, 0, { RE: [text] });
@@ -558,7 +563,7 @@ const goTo = (data, id, game) => (id === data.cursor ? ok(game) : next(data, { c
 /** @param {Game} game @param {MoveId} move @returns {Result} */
 export function goToMove(game, move) {
   const data = open(game);
-  if (typeof move !== 'string') throw new ArgumentTypeError(`A move ID is a string; got ${show(move)}.`);
+  if (typeof move !== 'string') { throw new ArgumentTypeError(`A move ID is a string; got ${show(move)}.`); }
   const id = nodeOf(data, move);
   return id === undefined ? refuse('unknown-move', { move }) : goTo(data, id, game);
 }
@@ -584,13 +589,13 @@ export function previousMove(game) {
  */
 function setMark(game, p, mark) {
   const data = open(game);
-  if (data.mode !== 'review') return refuse('not-in-review');
-  if (!onBoard(data, p)) return refuse('off-board', { point: p });
+  if (data.mode !== 'review') { return refuse('not-in-review'); }
+  if (!onBoard(data, p)) { return refuse('off-board', { point: p }); }
   const marks = notesOf(data.record, data.cursor).marks;
   const others = marks.filter(m => m.at.x !== p.x || m.at.y !== p.y);
   const current = marks.find(m => m.at.x === p.x && m.at.y === p.y);
   const same = mark ? current?.kind === mark.kind && (mark.kind !== 'label' || (current.kind === 'label' && current.text === mark.text)) : !current;
-  if (same) return ok(game);
+  if (same) { return ok(game); }
   return next(data, { record: withMarks(data.record, data.cursor, mark ? [...others, mark] : others) });
 }
 
@@ -598,7 +603,7 @@ function setMark(game, p, mark) {
 export function markPoint(game, point, shape) {
   open(game);
   const p = checkPoint(point);
-  if (!SHAPES.includes(shape)) throw new ArgumentTypeError(`Shape must be one of ${SHAPES.join(', ')}; got ${show(shape)}.`);
+  if (!SHAPES.includes(shape)) { throw new ArgumentTypeError(`Shape must be one of ${SHAPES.join(', ')}; got ${show(shape)}.`); }
   return setMark(game, p, { at: p, kind: shape });
 }
 
@@ -606,7 +611,7 @@ export function markPoint(game, point, shape) {
 export function labelPoint(game, point, text) {
   open(game);
   const p = checkPoint(point);
-  if (typeof text !== 'string' || !text.trim()) throw new ArgumentTypeError(`A label is non-empty text; got ${show(text)}.`);
+  if (typeof text !== 'string' || !text.trim()) { throw new ArgumentTypeError(`A label is non-empty text; got ${show(text)}.`); }
   return setMark(game, p, { at: p, kind: 'label', text: text.trim() });
 }
 
@@ -619,8 +624,8 @@ export function clearMark(game, point) {
 /** @param {Game} game @param {string} text @returns {Result} */
 export function setComment(game, text) {
   const data = open(game);
-  if (typeof text !== 'string') throw new ArgumentTypeError(`A comment is text; got ${show(text)}.`);
-  if (data.mode !== 'review') return refuse('not-in-review');
+  if (typeof text !== 'string') { throw new ArgumentTypeError(`A comment is text; got ${show(text)}.`); }
+  if (data.mode !== 'review') { return refuse('not-in-review'); }
   const record = data.record.withComment(data.cursor, text);
   return record === data.record ? ok(game) : next(data, { record });
 }
@@ -631,16 +636,18 @@ export function setComment(game, text) {
 export function markGroup(game, point, status) {
   const data = open(game);
   const p = checkPoint(point);
-  if (!STATUSES.includes(status)) throw new ArgumentTypeError(`Status must be 'alive', 'dead' or 'seki'; got ${show(status)}.`);
-  if (!onBoard(data, p)) return refuse('off-board', { point: p });
+  if (!STATUSES.has(status)) { throw new ArgumentTypeError(`Status must be 'alive', 'dead' or 'seki'; got ${show(status)}.`); }
+  if (!onBoard(data, p)) { return refuse('off-board', { point: p }); }
   const refused = notLive(data) ?? (phaseOf(data) !== 'scoring' ? refuse('not-scoring') : undefined);
-  if (refused) return refused;
+  if (refused) { return refused; }
   const group = groupAtPoint(data, p);
-  if (!group) return refuse('not-a-group', { point: p });
+  if (!group) { return refuse('not-a-group', { point: p }); }
   const before = data.statuses.get(data.cursor) ?? new Map();
-  if ((before.get(key(p.x, p.y)) ?? 'alive') === status) return ok(game);
+  if ((before.get(key(p.x, p.y)) ?? 'alive') === status) { return ok(game); }
   const after = new Map(before);
-  for (const stone of group.stones) status === 'alive' ? after.delete(key(stone.x, stone.y)) : after.set(key(stone.x, stone.y), status);
+  for (const stone of group.stones) {
+    if (status === 'alive') { after.delete(key(stone.x, stone.y)); } else { after.set(key(stone.x, stone.y), status); }
+  }
   return next(data, { statuses: new Map(data.statuses).set(data.cursor, after) });
 }
 
@@ -651,7 +658,7 @@ const sgfPoints = points => points.map(({ x, y }) => LETTERS[x] + LETTERS[y]);
 export function acceptScore(game) {
   const data = open(game);
   const refused = notLatest(data) ?? (phaseOf(data) !== 'scoring' ? refuse('not-scoring') : undefined);
-  if (refused) return refused;
+  if (refused) { return refused; }
   const counted = countAt(data, data.cursor);
   let record = withProperties(data.record, 0, {
     RE: [counted.result], KM: [String(data.komi)], RU: [data.rules === 'chinese' ? 'Chinese' : 'Japanese'],
@@ -664,16 +671,16 @@ export function acceptScore(game) {
 export function resumePlay(game) {
   const data = open(game);
   const live = notLive(data);
-  if (live) return live;
+  if (live) { return live; }
   const phase = phaseOf(data);
   const { ended } = data;
   if (phase === 'over' && ended) {
     // Take the result back; a scored game returns to scoring, a resignation to play.
     let record = withProperties(data.record, 0, { RE: null });
-    if (ended.counted) record = withProperties(record, ended.node, { TB: null, TW: null });
+    if (ended.counted) { record = withProperties(record, ended.node, { TB: null, TW: null }); }
     return next(data, { record, ended: null });
   }
-  if (phase !== 'scoring') return refuse('not-scoring');
+  if (phase !== 'scoring') { return refuse('not-scoring'); }
   // Both passes stay in the record, and play goes on after them.
   return next(data, { resumed: new Set(data.resumed).add(data.cursor) });
 }
@@ -706,17 +713,18 @@ const ACTIONS = {
   openSgf: (_game, action) => openSgf(action.text),
 };
 
+/** @param {string} message @returns {Result} */
+const invalid = message => refuse('invalid-action', {}, message);
+
 /** @param {Game} game @param {Action} action @returns {Result} */
 export function apply(game, action) {
   open(game);
-  /** @param {string} message @returns {Result} */
-  const invalid = message => refuse('invalid-action', {}, message);
-  if (action === null || typeof action !== 'object' || Array.isArray(action)) return invalid(`An action is an object with a type; got ${show(action)}.`);
-  if (typeof action.type !== 'string' || !Object.hasOwn(ACTIONS, action.type)) return invalid(`Unknown action type: ${show(action.type)}.`);
+  if (action === null || typeof action !== 'object' || Array.isArray(action)) { return invalid(`An action is an object with a type; got ${show(action)}.`); }
+  if (typeof action.type !== 'string' || !Object.hasOwn(ACTIONS, action.type)) { return invalid(`Unknown action type: ${show(action.type)}.`); }
   try {
     return ACTIONS[action.type](game, action);
   } catch (error) {
-    if (error instanceof ArgumentTypeError) return invalid(error.message);
+    if (error instanceof ArgumentTypeError) { return invalid(error.message); }
     throw error;
   }
 }

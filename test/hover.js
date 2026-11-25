@@ -21,12 +21,12 @@ const result = await page.evaluate(async () => {
     const before = capture();
     hover(0.5);
     const preview = capture();
-    if (preview === before) return 'Missing hover preview';
+    if (preview === before) { return 'Missing hover preview'; }
     hover(0.594);
     hover(0.5);
-    if (capture() !== preview) return 'Hover changed the board or left a stale preview';
+    if (capture() !== preview) { return 'Hover changed the board or left a stale preview'; }
     leave();
-    if (capture() !== before) return 'Leaving the board did not restore the position';
+    if (capture() !== before) { return 'Leaving the board did not restore the position'; }
 
     // The opponent's reply, made by code, keeps the preview under a still pointer.
     hover(0.5);
@@ -34,28 +34,28 @@ const result = await page.evaluate(async () => {
     const kept = capture();
     leave();
     hover(0.5);
-    if (capture() !== kept) return 'A move elsewhere dropped the preview under the pointer';
+    if (capture() !== kept) { return 'A move elsewhere dropped the preview under the pointer'; }
 
     // Playing at the hovered point replaces the preview with the stone.
     move(9, 9);
     const underPointer = capture();
     leave();
-    if (underPointer !== capture()) return 'The preview stone stayed over the stone just played';
+    if (underPointer !== capture()) { return 'The preview stone stayed over the stone just played'; }
 
     // Touch has no hover, so it never leaves a preview stone behind.
     const untouched = capture();
     hover(0.3, 'touch');
-    if (capture() !== untouched) return 'A touch move drew a preview stone';
+    if (capture() !== untouched) { return 'A touch move drew a preview stone'; }
 
     // Mark tools don't preview a stone.
     tool('Triangle');
     hover(0.3);
-    if (capture() !== untouched) return 'A mark tool drew a preview stone';
+    if (capture() !== untouched) { return 'A mark tool drew a preview stone'; }
     leave();
     return 'ok';
   } finally {
     board.destroy();
   }
 });
-if (result !== 'ok') throw new Error(result);
+if (result !== 'ok') { throw new Error(result); }
 return 'Hover preview, moves under a still pointer, playing at the pointer, touch, and mark tools passed';

@@ -38,8 +38,8 @@ test('playing from an earlier node keeps both continuations and their positions'
 test('jumping back to a ko position restores its recapture restriction', () => {
   const game = createEngine({ size: 9 });
   for (const move of [[1, 2], [2, 2], [3, 2], [1, 3], [2, 1], [3, 3], null, [2, 4], [2, 3]]) {
-    if (move) game.play({ x: move[0], y: move[1] });
-    else game.pass();
+    if (move) { game.play({ x: move[0], y: move[1] }); }
+    else { game.pass(); }
   }
   const ko = game.getNode();
   game.pass();

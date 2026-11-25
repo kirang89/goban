@@ -12,7 +12,7 @@ let ids = 0;
 /** @param {string} tag @param {Record<string, string>} [attributes] @param {...(Node|string)} children */
 function element(tag, attributes = {}, ...children) {
   const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  for (const [name, value] of Object.entries(attributes)) { node.setAttribute(name, value); }
   node.append(...children);
   return node;
 }
@@ -37,16 +37,16 @@ function choice(label, options, onChange) {
   const group = element('div', { class: 'demo-choice', role: 'radiogroup', 'aria-labelledby': caption.id });
   for (const [value, text] of options) {
     const input = /** @type {HTMLInputElement} */ (element('input', { type: 'radio', name, value }));
-    input.addEventListener('change', () => { if (input.checked) onChange(value); });
+    input.addEventListener('change', () => { if (input.checked) { onChange(value); } });
     group.append(element('label', {}, input, element('span', {}, text)));
   }
   const inputs = () => /** @type {HTMLInputElement[]} */ ([...group.querySelectorAll('input')]);
   return {
     field: element('div', { class: 'demo-field' }, caption, group),
     /** @param {string} value */
-    set value(value) { for (const input of inputs()) input.checked = input.value === value; },
+    set value(value) { for (const input of inputs()) { input.checked = input.value === value; } },
     /** @param {boolean} off */
-    set disabled(off) { for (const input of inputs()) input.disabled = off; },
+    set disabled(off) { for (const input of inputs()) { input.disabled = off; } },
   };
 }
 
@@ -61,7 +61,7 @@ function toggle(label, onChange) {
 function select(label, options) {
   const id = `demo-select-${++ids}`;
   const control = /** @type {HTMLSelectElement} */ (element('select', { id }));
-  for (const [value, text] of options) control.add(new Option(text, value));
+  for (const [value, text] of options) { control.add(new Option(text, value)); }
   return { field: element('div', { class: 'demo-field' }, element('label', { class: 'demo-label', for: id }, label), control), control };
 }
 
@@ -80,8 +80,8 @@ export async function mountControls(container, board, { game = true } = {}) {
   /** @param {(game: Game) => Result} change */
   const run = change => {
     const result = change(board.state);
-    if (result.ok) board.show(result.game);
-    else refusal.textContent = result.error.message;
+    if (result.ok) { board.show(result.game); }
+    else { refusal.textContent = result.error.message; }
   };
   const passButton = button('Pass', () => run(pass));
   const resignButton = button('Resign', () => run(resign));
@@ -118,6 +118,7 @@ export async function mountControls(container, board, { game = true } = {}) {
 
   // Board settings, all through configure.
   /** @param {Partial<BoardSettings>} changes */
+  // oxlint-disable-next-line no-console -- The example reports a failed configure in the console.
   const set = changes => board.configure(changes).then(show, error => console.error(error));
   // Mode is on the game: the page makes a value in the other mode and shows it.
   const mode = choice('Mode', [['play', 'Play'], ['review', 'Review']], value => run(game => setMode(game, /** @type {'play'|'review'} */ (value))));

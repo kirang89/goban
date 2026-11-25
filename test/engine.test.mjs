@@ -75,8 +75,8 @@ test('rejects occupied, out-of-bounds, and suicide moves without changing state'
 function koGame() {
   const game = createEngine({ size: 9 });
   for (const move of [[1, 2], [2, 2], [3, 2], [1, 3], [2, 1], [3, 3], null, [2, 4], [2, 3]]) {
-    if (move) game.play({ x: move[0], y: move[1] });
-    else game.pass();
+    if (move) { game.play({ x: move[0], y: move[1] }); }
+    else { game.pass(); }
   }
   return game;
 }
@@ -111,7 +111,7 @@ test('snapback: an immediate recapture that takes more than one stone is not ko'
   for (const point of [
     { x: 2, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 1 }, { x: 1, y: 1 },
     { x: 1, y: 2 }, { x: 8, y: 8 }, { x: 0, y: 2 }, { x: 8, y: 7 },
-  ]) game.play(point);
+  ]) { game.play(point); }
 
   // Black throws in at A9; White captures it at A8, leaving its three stones one liberty.
   game.play({ x: 0, y: 0 });

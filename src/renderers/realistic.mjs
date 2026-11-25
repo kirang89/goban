@@ -82,8 +82,10 @@ function makeCamera(view) {
   const u = cross(r, f);
   /** @type {Vec3[]} */
   const points = [];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    points.push([sx * HX, 0, sz * HZ], [sx * (HX + 2), -TH, sz * (HZ + 2)]);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      points.push([sx * HX, 0, sz * HZ], [sx * (HX + 2), -TH, sz * (HZ + 2)]);
+    }
   }
   points.push([-HX, -TH, HZ], [HX, -TH, HZ]);
   /** @param {number} dist */
@@ -98,7 +100,7 @@ function makeCamera(view) {
   for (let i = 0; i < 40; i++) {
     const m = (lo + hi) / 2;
     const e = extents(m);
-    if ((e.x[1] - e.x[0]) / 2 > 0.94 || (e.y[1] - e.y[0]) / 2 > 0.94) lo = m; else hi = m;
+    if ((e.x[1] - e.x[0]) / 2 > 0.94 || (e.y[1] - e.y[0]) / 2 > 0.94) { lo = m; } else { hi = m; }
   }
   const { cam, x, y } = extents(hi);
   cam.shift = [-(x[0] + x[1]) / 2, -(y[0] + y[1]) / 2];
@@ -108,9 +110,9 @@ function makeCamera(view) {
 
 /** Small integer hash for stable per-point placement. @param {number} n */
 function hash(n) {
-  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
-  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  n = Math.imul(n ^ (n >>> 16), 0x4_5d_9f_3b);
+  n = Math.imul(n ^ (n >>> 16), 0x4_5d_9f_3b);
+  return ((n ^ (n >>> 16)) >>> 0) / 4_294_967_296;
 }
 
 /** @param {WebGL2RenderingContext} gl @param {number} type @param {string} source */
@@ -118,7 +120,7 @@ function compile(gl, type, source) {
   const shader = /** @type {WebGLShader} */ (gl.createShader(type));
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(`Shader failed to compile: ${gl.getShaderInfoLog(shader)}`);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) { throw new Error(`Shader failed to compile: ${gl.getShaderInfoLog(shader)}`); }
   return shader;
 }
 
@@ -129,16 +131,16 @@ function program(gl, fragment) {
   gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fragment));
   gl.bindAttribLocation(p, 0, 'aPos');
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`Shader failed to link: ${gl.getProgramInfoLog(p)}`);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { throw new Error(`Shader failed to link: ${gl.getProgramInfoLog(p)}`); }
   /** @type {Record<string, WebGLUniformLocation>} */
   const u = {};
   const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < count; i++) {
     const info = gl.getActiveUniform(p, i);
-    if (!info) continue;
+    if (!info) { continue; }
     const name = info.name.replace(/\[0\]$/, '');
     const location = gl.getUniformLocation(p, info.name);
-    if (location) u[name] = location;
+    if (location) { u[name] = location; }
   }
   return { p, u };
 }
@@ -173,7 +175,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       wrap.after(hud);
       hudUpdated = 0;
       frameTimes.length = 0;
-      if (remaining === 0) hud.textContent = `idle · ${target} samples`;
+      if (remaining === 0) { hud.textContent = `idle · ${target} samples`; }
     } else if (!on && hud) {
       hud.remove();
       hud = null;
@@ -181,11 +183,11 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   }
 
   const context = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });
-  if (!context) throw new Error('WebGL2 is not available.');
+  if (!context) { throw new Error('WebGL2 is not available.'); }
   const gl = context;
-  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('WebGL2 float colour buffers are not available.');
+  if (!gl.getExtension('EXT_color_buffer_float')) { throw new Error('WebGL2 float colour buffers are not available.'); }
   const overlayCtx = overlay.getContext('2d');
-  if (!overlayCtx) throw new Error('Canvas 2D is required.');
+  if (!overlayCtx) { throw new Error('Canvas 2D is required.'); }
   const tracer = program(gl, traceShader);
   const display = program(gl, displayShader);
   const camera = makeCamera(view);
@@ -249,7 +251,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   let tableBackground;
   /** @param {number} background 0 dark walnut, 1 light linen */
   function prerenderTable(background) {
-    if (background === tableBackground || background === 2) return;
+    if (background === tableBackground || background === 2) { return; }
     tableBackground = background;
     prerender(tableShader, tableTex, tableSize, u => {
       gl.uniform1f(u.uHalf, tableSpan / 2);
@@ -316,11 +318,11 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   function resize() {
     const ratio = win?.devicePixelRatio || 1;
     let w = Math.min(maxBackingWidth, Math.round(wrap.clientWidth * ratio));
-    if (w < 1) return false;
+    if (w < 1) { return false; }
     let h = Math.max(1, Math.round(w / (view === 'top' ? classicAspect : seatedAspect)));
     const k = Math.min(1, Math.sqrt(maxBackingPixels / (w * h)));
     w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
-    if (w === W && h === H) return true;
+    if (w === W && h === H) { return true; }
     W = canvas.width = overlay.width = w;
     H = canvas.height = overlay.height = h;
     allocate();
@@ -350,41 +352,47 @@ export async function createRealisticRenderer(container, { coordinates, view, st
 
   /** Starts sampling again around one intersection, wide enough to cover its shadow. @param {Point} point */
   function refreshAround(point) {
-    if (!frame || resetAll) return;
+    if (!frame || resetAll) { return; }
     const s = spacing(frame.size), m = (frame.size - 1) / 2;
     const cx = (point.x - m) * s.x, cz = (point.y - m) * s.z;
     const rx = 1.6 * s.x, rz = 1.6 * s.z;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const dx of [-rx, rx]) for (const dz of [-rz, rz]) for (const y of [-0.2, 1.1 * s.scale]) {
-      const [px, py] = toPixels([cx + dx, y, cz + dz]);
-      x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+    for (const dx of [-rx, rx]) {
+      for (const dz of [-rz, rz]) {
+        for (const y of [-0.2, 1.1 * s.scale]) {
+          const [px, py] = toPixels([cx + dx, y, cz + dz]);
+          x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py);
+        }
+      }
     }
     // GL pixel rows count from the bottom.
     resets.push([x0 - 2, H - y1 - 2, x1 + 2, H - y0 + 2]);
-    if (resets.length > 16) resetAll = true;
+    if (resets.length > 16) { resetAll = true; }
     remaining = target = budget();
     schedule();
   }
 
   function uploadStones() {
-    if (!frame) return;
+    if (!frame) { return; }
     const { size, stones } = frame;
     stoneData.fill(0);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const color = stones[y * size + x];
-      if (!color) continue;
-      // Stones sit exactly on their points. Each point gets its own stable turn, which sets
-      // the direction of a white stone's shell lines. g and b are unused.
-      const o = (y * 19 + x) * 4, seed = x * 13 + y * 29;
-      stoneData[o] = color === 'black' ? 128 : 255;
-      stoneData[o + 3] = Math.floor(hash(seed + 104729) * 256);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const color = stones[y * size + x];
+        if (!color) { continue; }
+        // Stones sit exactly on their points. Each point gets its own stable turn, which sets
+        // the direction of a white stone's shell lines. g and b are unused.
+        const o = (y * 19 + x) * 4, seed = x * 13 + y * 29;
+        stoneData[o] = color === 'black' ? 128 : 255;
+        stoneData[o + 3] = Math.floor(hash(seed + 104_729) * 256);
+      }
     }
     gl.bindTexture(gl.TEXTURE_2D, stoneTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 19, 19, 0, gl.RGBA, gl.UNSIGNED_BYTE, stoneData);
   }
 
   function uploadDecal() {
-    if (!frame) return;
+    if (!frame) { return; }
     const { size } = frame;
     const s = spacing(size), m = (size - 1) / 2;
     decalCtx.setTransform(decalResolution, 0, 0, decalResolution, 0, 0);
@@ -394,8 +402,8 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       project: (_, p) => [(HX + (p.x - m) * s.x) * decalScale, (HZ + (p.y - m) * s.z) * decalScale],
       spacing: () => s.x * decalScale,
     };
-    if (frame.lastMove) drawMark(decalCtx, frame, { at: frame.lastMove, kind: 'circle' }, layout);
-    for (const mark of frame.marks) drawMark(decalCtx, frame, mark, layout);
+    if (frame.lastMove) { drawMark(decalCtx, frame, { at: frame.lastMove, kind: 'circle' }, layout); }
+    for (const mark of frame.marks) { drawMark(decalCtx, frame, mark, layout); }
     drawDeadDiscs(decalCtx, frame, layout);
     drawTerritory(decalCtx, frame, layout);
     gl.bindTexture(gl.TEXTURE_2D, decalTex);
@@ -406,7 +414,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     const ctx = /** @type {CanvasRenderingContext2D} */ (overlayCtx);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    if (!frame) return;
+    if (!frame) { return; }
     const { size } = frame;
     const s = spacing(size), m = (size - 1) / 2;
     const unit = W / (view === 'top' ? 1432 : 1700);
@@ -430,8 +438,8 @@ export async function createRealisticRenderer(container, { coordinates, view, st
           [String(size - i), [-(HX + 1.9), 0, along * s.z]], [String(size - i), [HX + 1.9, 0, along * s.z]],
           [columnName(i), view === 'top' ? [along * s.x, 0, HZ + 1.6] : [along * s.x, -TH, HZ + 1.6]],
         ];
-        if (view === 'top') labels.push([columnName(i), [along * s.x, 0, -(HZ + 1.3)]]);
-        for (const [text, p] of labels) ctx.fillText(text, ...toPixels(p));
+        if (view === 'top') { labels.push([columnName(i), [along * s.x, 0, -(HZ + 1.3)]]); }
+        for (const [text, p] of labels) { ctx.fillText(text, ...toPixels(p)); }
       }
       ctx.restore();
     }
@@ -444,7 +452,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       ctx.beginPath();
       /** @type {Vec3[]} */
       const corners = [[cx - hx, y, cz - hz], [cx + hx, y, cz - hz], [cx + hx, y, cz + hz], [cx - hx, y, cz + hz]];
-      for (const [i, p] of corners.entries()) ctx[i ? 'lineTo' : 'moveTo'](...toPixels(p));
+      for (const [i, p] of corners.entries()) { ctx[i ? 'lineTo' : 'moveTo'](...toPixels(p)); }
       ctx.closePath();
       ctx.lineJoin = 'miter';
       ctx.lineWidth = 7 * unit;
@@ -457,22 +465,22 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   }
 
   function schedule() {
-    if (!destroyed && visible && remaining > 0) refining.add(token); else refining.delete(token);
-    if (!raf && !destroyed && visible && remaining > 0) raf = requestAnimationFrame(tick);
-    if (!raf) lastTick = 0;
+    if (!destroyed && visible && remaining > 0) { refining.add(token); } else { refining.delete(token); }
+    if (!raf && !destroyed && visible && remaining > 0) { raf = requestAnimationFrame(tick); }
+    if (!raf) { lastTick = 0; }
   }
 
   function tick() {
     raf = 0;
-    if (destroyed || !frame || !resize()) return;
-    if (gl.isContextLost()) return;
+    if (destroyed || !frame || !resize()) { return; }
+    if (gl.isContextLost()) { return; }
     // Before this frame's framebuffer and program are bound: the table pre-render changes both.
     prerenderTable(frame.background === 'dark' ? 0 : frame.background === 'light' ? 1 : 2);
     readTimers();
-    if (timer) plan(); else adapt();
+    if (timer) { plan(); } else { adapt(); }
     /** @type {WebGLQuery|null} */
     const query = timer ? gl.createQuery() : null;
-    if (timer && query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
+    if (timer && query) { gl.beginQuery(timer.TIME_ELAPSED_EXT, query); }
     let passes = 0;
     let dst = targets[pass & 1];
     while (passes < passesPerFrame && remaining > 0) { dst = tracePass(); passes++; }
@@ -496,7 +504,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
 
   /** Traces one refinement pass into the next accumulation buffer, and returns that buffer. */
   function tracePass() {
-    if (!frame) return targets[0];
+    if (!frame) { return targets[0]; }
     const src = targets[pass & 1], dst = targets[(pass + 1) & 1];
     const s = spacing(frame.size);
     gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
@@ -533,7 +541,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     gl.uniform1i(U.uResetCount, Math.min(resets.length, 16));
     gl.uniform1i(U.uStride, stride);
     gl.uniform1i(U.uPhase, pass % stride);
-    if (resets.length) gl.uniform4fv(U.uReset, resets.slice(0, 16).flat());
+    if (resets.length) { gl.uniform4fv(U.uReset, resets.slice(0, 16).flat()); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     resetAll = false;
     resets = [];
@@ -544,10 +552,10 @@ export async function createRealisticRenderer(container, { coordinates, view, st
 
   /** Collects finished GPU timings for frames traced with the current settings. */
   function readTimers() {
-    if (!timer) return;
+    if (!timer) { return; }
     while (pendingQueries.length) {
       const { query, passes, stride: used } = pendingQueries[0];
-      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) break;
+      if (!gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) { break; }
       pendingQueries.shift();
       // Results arrive a few frames late: only count frames traced with today's settings, and
       // skip disjoint ones (a power state change, another app), whose timing is meaningless.
@@ -566,15 +574,15 @@ export async function createRealisticRenderer(container, { coordinates, view, st
    * Each change waits for a few timings taken with the new settings.
    */
   function plan() {
-    if (samples < 3) return;
+    if (samples < 3) { return; }
     const busy = performance.now() - lastActivity < 600;
     const budget = (busy ? frameBudget.busy : frameBudget.idle) / Math.max(1, refining.size);
     if (frameMs > budget * 1.15) {
-      if (passesPerFrame > 1) passesPerFrame--;
-      else stride = Math.min(16, Math.max(stride + 1, Math.ceil(stride * frameMs / budget)));
+      if (passesPerFrame > 1) { passesPerFrame--; }
+      else { stride = Math.min(16, Math.max(stride + 1, Math.ceil(stride * frameMs / budget))); }
     } else if (frameMs < budget * 0.6) {
-      if (stride > 1) stride = Math.max(1, Math.floor(stride * frameMs / (budget * 0.85)));
-      else passesPerFrame = Math.min(4, passesPerFrame + 1);
+      if (stride > 1) { stride = Math.max(1, Math.floor(stride * frameMs / (budget * 0.85))); }
+      else { passesPerFrame = Math.min(4, passesPerFrame + 1); }
     } else {
       return;
     }
@@ -587,7 +595,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     // Only time consecutive frames; a pause, such as an idle board, says nothing about cost.
     const gap = lastTick ? now - lastTick : 0;
     lastTick = now;
-    if (!gap || gap > 250) return;
+    if (!gap || gap > 250) { return; }
     interval = interval ? interval * 0.8 + gap * 0.2 : gap;
     const busy = now - lastActivity < 600;
     const slow = busy ? 18 : 30, fast = busy ? 12 : 20;
@@ -599,11 +607,11 @@ export async function createRealisticRenderer(container, { coordinates, view, st
 
   /** Frames per second over the last second, and samples done out of the budget. */
   function updateHud() {
-    if (!hud) return;
+    if (!hud) { return; }
     const now = performance.now();
     frameTimes.push(now);
-    while (frameTimes.length > 1 && now - frameTimes[0] > 1000) frameTimes.shift();
-    if (remaining > 0 && now - hudUpdated < 250) return;
+    while (frameTimes.length > 1 && now - frameTimes[0] > 1000) { frameTimes.shift(); }
+    if (remaining > 0 && now - hudUpdated < 250) { return; }
     hudUpdated = now;
     const span = now - frameTimes[0];
     const fps = frameTimes.length > 1 && span > 0 ? Math.round((frameTimes.length - 1) * 1000 / span) : 0;
@@ -613,7 +621,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     if (remaining === 0) { frameTimes.length = 0; lastTick = 0; }
   }
 
-  const stopWatching = watchSize(wrap, () => { if (resize()) schedule(); });
+  const stopWatching = watchSize(wrap, () => { if (resize()) { schedule(); } });
   const intersection = new IntersectionObserver(entries => {
     visible = entries.some(entry => entry.isIntersecting);
     schedule();
@@ -623,7 +631,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   doc.addEventListener('visibilitychange', onVisibility);
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault();
-    if (!destroyed) onFailure(new Error('The WebGL context was lost.'));
+    if (!destroyed) { onFailure(new Error('The WebGL context was lost.')); }
   });
   container.append(wrap);
   showStats(stats);
@@ -633,8 +641,8 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     lastActivity = performance.now();
     const before = cursor.previewStone, after = next.previewStone;
     cursor = next;
-    if (before && !(after && samePoint(before, after) && before.color === after.color)) refreshAround(before);
-    if (after && !(before && samePoint(after, before) && before.color === after.color)) refreshAround(after);
+    if (before && !(after && samePoint(before, after) && before.color === after.color)) { refreshAround(before); }
+    if (after && !(before && samePoint(after, before) && before.color === after.color)) { refreshAround(after); }
     drawOverlay();
   }
 
@@ -646,11 +654,11 @@ export async function createRealisticRenderer(container, { coordinates, view, st
       const sameMarks = prev && sameLayout && JSON.stringify(prev.marks) === JSON.stringify(next.marks) &&
         JSON.stringify([prev.territory, prev.dead, prev.neutral]) === JSON.stringify([next.territory, next.dead, next.neutral]) &&
         (prev.lastMove === next.lastMove || (next.lastMove && samePoint(next.lastMove, prev.lastMove)));
-      if (!sameMarks) uploadDecal();
+      if (!sameMarks) { uploadDecal(); }
       uploadStones();
       if (prev && sameLayout && sameMarks) {
         for (let i = 0; i < next.stones.length; i++) {
-          if (next.stones[i] !== prev.stones[i]) refreshAround({ x: i % next.size, y: Math.floor(i / next.size) });
+          if (next.stones[i] !== prev.stones[i]) { refreshAround({ x: i % next.size, y: Math.floor(i / next.size) }); }
         }
       } else {
         restart();
@@ -662,24 +670,24 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     setCursor,
     showStats,
     intersectionAt(x, y) {
-      if (!frame) return;
+      if (!frame) { return; }
       const rect = wrap.getBoundingClientRect();
       const sx = (x / rect.width) * 2 - 1 - camera.shift[0], sy = 1 - (y / rect.height) * 2 - camera.shift[1];
       const dir = norm(/** @type {Vec3} */ ([0, 1, 2].map(i => camera.r[i] * sx * camera.tan * camera.aspect + camera.u[i] * sy * camera.tan + camera.f[i])));
       const s = spacing(frame.size), m = (frame.size - 1) / 2;
       const height = 0.45 * s.scale;
-      if (dir[1] >= 0) return;
+      if (dir[1] >= 0) { return; }
       const t = (height - camera.pos[1]) / dir[1];
       const px = camera.pos[0] + dir[0] * t, pz = camera.pos[2] + dir[2] * t;
       // Each edge point owns half a space past the edge line, as on the classic board.
-      if (Math.abs(px) >= (m + 0.5) * s.x || Math.abs(pz) >= (m + 0.5) * s.z) return;
+      if (Math.abs(px) >= (m + 0.5) * s.x || Math.abs(pz) >= (m + 0.5) * s.z) { return; }
       return { x: Math.round(px / s.x + m), y: Math.round(pz / s.z + m) };
     },
     destroy() {
       destroyed = true;
       refining.delete(token);
-      for (const { query } of pendingQueries) gl.deleteQuery(query);
-      if (raf) cancelAnimationFrame(raf);
+      for (const { query } of pendingQueries) { gl.deleteQuery(query); }
+      if (raf) { cancelAnimationFrame(raf); }
       stopWatching();
       intersection.disconnect();
       doc.removeEventListener('visibilitychange', onVisibility);

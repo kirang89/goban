@@ -36,7 +36,7 @@ const stop: () => void = board.onChange((state: Game, event) => {
 stop();
 // Controlled: one line.
 board.onIntent(action => apply(board.state, action));
-board.onIntent(action => { if (action.type === 'play') board.show(newGame()); });
+board.onIntent(action => { if (action.type === 'play') { board.show(newGame()); } });
 board.onIntent(null);
 // @ts-expect-error A handler returns a result or nothing, not a game.
 board.onIntent(action => board.state);

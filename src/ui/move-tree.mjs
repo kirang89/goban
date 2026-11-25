@@ -50,6 +50,7 @@ export function renderMoveTree(container, game, describe, select) {
       tree.edges.set(summary.id, edge);
     }
     const { move } = summary;
+    // oxlint-disable-next-line react/button-has-type -- The type is set on the next line; the rule only sees JSX-style attributes.
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = `move-node ${move?.color ?? 'root'}`;
@@ -75,7 +76,7 @@ export function renderMoveTree(container, game, describe, select) {
  */
 export function markMoveTree(container, game) {
   const tree = drawn.get(container);
-  if (tree) mark(container, tree, game, hasFocusWithin(container));
+  if (tree) { mark(container, tree, game, hasFocusWithin(container)); }
 }
 
 /** @param {HTMLElement} container */
@@ -88,17 +89,17 @@ function hasFocusWithin(container) {
 function mark(container, tree, game, hadFocus) {
   /** @type {Set<MoveId>} */
   const active = new Set();
-  for (let id = /** @type {MoveId|null|undefined} */ (game.current.id); id; id = tree.parents.get(id)) active.add(id);
-  for (const id of tree.active) if (!active.has(id)) tree.edges.get(id)?.classList.remove('active');
-  for (const id of active) if (!tree.active.has(id)) tree.edges.get(id)?.classList.add('active');
+  for (let id = /** @type {MoveId|null|undefined} */ (game.current.id); id; id = tree.parents.get(id)) { active.add(id); }
+  for (const id of tree.active) { if (!active.has(id)) { tree.edges.get(id)?.classList.remove('active'); } }
+  for (const id of active) { if (!tree.active.has(id)) { tree.edges.get(id)?.classList.add('active'); } }
   tree.active = active;
 
   tree.selected?.removeAttribute('aria-current');
   const selected = tree.buttons.get(game.current.id);
   tree.selected = selected;
-  if (!selected) return;
+  if (!selected) { return; }
   selected.setAttribute('aria-current', 'step');
-  if (hadFocus) selected.focus({ preventScroll: true });
+  if (hadFocus) { selected.focus({ preventScroll: true }); }
   container.scrollLeft = reveal(container.scrollLeft, container.clientWidth, selected.offsetLeft);
   container.scrollTop = reveal(container.scrollTop, container.clientHeight, selected.offsetTop);
 }
@@ -108,10 +109,10 @@ function layout(moves) {
   /** @type {Map<MoveId, MoveSummary[]>} */
   const children = new Map();
   for (const summary of moves) {
-    if (summary.parentId === null) continue;
+    if (summary.parentId === null) { continue; }
     const list = children.get(summary.parentId);
-    if (list) list.push(summary);
-    else children.set(summary.parentId, [summary]);
+    if (list) { list.push(summary); }
+    else { children.set(summary.parentId, [summary]); }
   }
   /** @type {{ summary: MoveSummary, column: number, lane: number|null, from?: { x: number, y: number } }[]} */
   const pending = [{ summary: moves[0], column: 0, lane: 0 }];
@@ -120,7 +121,7 @@ function layout(moves) {
   let lastLane = 0;
   while (pending.length) {
     const entry = pending.pop();
-    if (!entry) break;
+    if (!entry) { break; }
     const { summary, column, lane: assigned, from } = entry;
     const lane = assigned ?? ++lastLane;
     const x = inset + column * step;

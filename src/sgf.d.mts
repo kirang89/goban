@@ -6,9 +6,9 @@ export type SetupStone = Readonly<{ point: Point; color: Color | null }>;
 export interface RecordEntry {
   readonly parentId: number | null;
   readonly move?: Move;
-  readonly setup?: readonly SetupStone[];
+  readonly setup?: ReadonlyArray<SetupStone>;
   readonly next?: Color;
-  readonly marks?: readonly Mark[];
+  readonly marks?: ReadonlyArray<Mark>;
   readonly comment?: string | null;
 }
 
@@ -20,8 +20,8 @@ export class SgfError extends Error {
 
 export class SgfReplayError extends SgfError {}
 
-export type SgfProperty = Readonly<{ name: string; values: readonly string[] }>;
-export type SgfNode = Readonly<{ parentId: number | null; properties: readonly SgfProperty[] }>;
+export type SgfProperty = Readonly<{ name: string; values: ReadonlyArray<string> }>;
+export type SgfNode = Readonly<{ parentId: number | null; properties: ReadonlyArray<SgfProperty> }>;
 
 /** How a file's bytes were turned into text. */
 export type SgfDecoding = Readonly<{
@@ -35,7 +35,7 @@ export type SgfDecoding = Readonly<{
 
 export interface SgfDocument {
   /** Node IDs are array indices. Values keep their original SGF escapes. */
-  readonly nodes: readonly SgfNode[];
+  readonly nodes: ReadonlyArray<SgfNode>;
   /** Present for documents parsed from bytes; edited documents and text input have none. */
   readonly decoding?: SgfDecoding;
   /** Original bytes for untouched byte input; edited documents use UTF-8. */
@@ -54,14 +54,14 @@ export function replaySgf(document: SgfDocument): Engine;
 export function importSgf(source: string | Uint8Array): Engine;
 
 /** @internal Used by the board to save marks people place; not part of the SgfDocument API. */
-export function withMarks(document: SgfDocument, id: number, marks: readonly Mark[]): SgfDocument;
+export function withMarks(document: SgfDocument, id: number, marks: ReadonlyArray<Mark>): SgfDocument;
 
 /** @internal Used by the board to record results, komi, rules and territory; not part of the SgfDocument API. */
-export function withProperties(document: SgfDocument, id: number, changes: Record<string, readonly string[] | null>): SgfDocument;
+export function withProperties(document: SgfDocument, id: number, changes: Record<string, ReadonlyArray<string> | null>): SgfDocument;
 
 /** @internal The first value of a root property, unescaped. */
 export function rootValue(document: SgfDocument, name: string): string | undefined;
 /** @internal Every value of a property on one node, unescaped. */
-export function nodeValues(document: SgfDocument, id: number, name: string): string[];
+export function nodeValues(document: SgfDocument, id: number, name: string): Array<string>;
 /** @internal The marks and comment on one node, as replaySgf reads them. */
-export function nodeNotes(document: SgfDocument, id: number): { marks: Mark[]; comment: string | null };
+export function nodeNotes(document: SgfDocument, id: number): { marks: Array<Mark>; comment: string | null };
