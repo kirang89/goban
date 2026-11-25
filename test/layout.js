@@ -13,7 +13,7 @@ for (const [width, beside] of [[1440, true], [1024, true], [760, false], [390, f
       frame.style.cssText = `width:${width}px;height:1200px;border:0;display:block`;
       frame.src = './fixture.html';
       document.body.append(frame);
-      await new Promise(resolve => frame.addEventListener('load', resolve, { once: true }));
+      await new Promise(resolve => { frame.addEventListener('load', resolve, { once: true }); });
       const doc = frame.contentDocument;
       doc.querySelector('main').style.maxWidth = 'none';
       const { createBoard, newGame } = await import('../src/index.mjs');

@@ -31,7 +31,7 @@ for (const { viewport, dpr, hd } of [
         board.show(play(board.state, { x: 5, y: 4 }).game);
         const canvas = host.querySelector('canvas');
         const first = canvas.toDataURL();
-        for (let i = 0; i < 100 && canvas.toDataURL() === first; i++) await new Promise(r => setTimeout(r, 50));
+        for (let i = 0; i < 100 && canvas.toDataURL() === first; i++) await new Promise(r => { setTimeout(r, 50); });
         const swapped = canvas.toDataURL() !== first;
         board.destroy();
         return swapped;

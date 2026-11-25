@@ -5,7 +5,7 @@ await page.evaluate(async () => {
   const board = await createBoard(host, { background: 'light', coordinates: true });
   const canvas = host.querySelector('canvas');
   const ctx = canvas.getContext('2d');
-  const rgb = (x, y) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)].join(',');
+  const rgb = (x, y) => ctx.getImageData(x, y, 1, 1).data.slice(0, 3).join(',');
   const isLight = () => ctx.getImageData(0, 0, 1, 1).data[0] > 225;
   if (!isLight()) throw new Error('Mount did not use the light background');
   board.show(play(board.state, { x: 9, y: 9 }).game);
