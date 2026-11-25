@@ -18,7 +18,7 @@ test:
 lint:
     npm run lint
 
-# Turn on the pre-commit hook, which lints staged files (npm install does this too).
+# Turn on the pre-commit hook, which runs just lint (npm install does this too).
 hooks:
     git config core.hooksPath .githooks
 
