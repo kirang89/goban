@@ -122,10 +122,13 @@ A click becomes an action. The board applies it to the current game value, or pa
 
    ```sh
    just check                 # type-check the JS and TS, build the Lean reference and check its proofs
+   just lint                  # lint the JS and TS with oxlint (run `npm install` once first)
    just test                  # run the Node tests, which compare the rules and scoring with the Lean reference
    just tla                   # model-check the TLA+ specs (CI runs these when tla/ changes)
    just browser-test          # run the browser checks in Chrome (needs playwright-cli and `just serve` running)
    ```
+
+   `npm install` installs oxlint and turns on a pre-commit hook that lints the staged JS and TS files. `just hooks` turns it on again if you have reset your git config.
 
 3. **Open a pull request:** branch from `main`, keep each pull request to one change, and say what changed and why.
 4. **Label it** with exactly one of: `feature`, `fix`, `refactor`, `build`, `documentation`.

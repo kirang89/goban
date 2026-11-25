@@ -14,6 +14,14 @@ check: typecheck lean
 test:
     node --test test/*.test.mjs
 
+# Lint all the JavaScript and TypeScript with oxlint (run npm install first).
+lint:
+    npm run lint
+
+# Turn on the pre-commit hook, which lints staged files (npm install does this too).
+hooks:
+    git config core.hooksPath .githooks
+
 # Check the JavaScript and TypeScript types.
 typecheck:
     npx --yes --package typescript@5.9.3 tsc -p tsconfig.json
