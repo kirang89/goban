@@ -17,7 +17,7 @@ const result = await page.evaluate(async () => {
       // Each view starts from an empty board, since every click plays a stone.
       board.show(newGame());
       // The renderer sizes its canvases on its first frames.
-      await new Promise(r => setTimeout(r, 300));
+      await new Promise(r => { setTimeout(r, 300); });
       const overlay = host.querySelectorAll('canvas')[1];
       // Find the centre of the focus box's light inner stroke, in CSS pixels.
       const focusCentre = () => {

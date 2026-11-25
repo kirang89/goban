@@ -46,7 +46,7 @@ const result = await page.evaluate(async () => {
     const canvas = host.querySelector('canvas');
     await board.configure({ stats: true });
     if (host.querySelector('canvas') !== canvas) return 'Turning stats on rebuilt the renderer';
-    await new Promise(r => setTimeout(r, 600));
+    await new Promise(r => { setTimeout(r, 600); });
     if (!/fps|idle/.test(host.querySelector('.goban-stats')?.textContent ?? '')) return 'Stats did not show the frame rate';
     await board.configure({ style: 'classic' });
     if (host.querySelector('.goban-stats') || !(await board.configure({})).stats) return 'Classic should keep the setting but show no readout';

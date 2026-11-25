@@ -555,7 +555,7 @@ test('programmer errors throw: forged values, wrong argument types, and bad newG
     g => markPoint(g, at(0, 0), 'circle'), g => labelPoint(g, at(0, 0), 'A'), g => clearMark(g, at(0, 0)), g => setComment(g, ''),
     g => markGroup(g, at(0, 0), 'dead')];
   for (const value of forged) for (const call of calls) assert.throws(() => call(value, at(0, 0)), TypeError);
-  for (const point of [undefined, null, [1, 1], { x: 1 }, { x: 1.5, y: 0 }, { x: '1', y: 1 }, { x: NaN, y: 0 }]) {
+  for (const point of [undefined, null, [1, 1], { x: 1 }, { x: 1.5, y: 0 }, { x: '1', y: 1 }, { x: Number.NaN, y: 0 }]) {
     assert.throws(() => play(game, point), TypeError, JSON.stringify(point));
   }
   assert.throws(() => goToMove(game, 1), TypeError);
