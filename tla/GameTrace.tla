@@ -13,6 +13,11 @@ VARIABLES
     step,   \* ghost: [action |-> name, args |-> JSON of the arguments]
     json    \* ghost: the step and the state it reached, as one line of JSON (see traces.sh)
 
+\* Where runs may play. TLC picks uniformly among next states, so on a 9x9 board plays would
+\* outnumber every other action about 80 to 1 and runs would rarely pass or score. Playing only in
+\* a 3x3 corner keeps the mix while the board, and so the code replaying it, is 9x9.
+PlayArea == {p \in Points : p[1] < 3 /\ p[2] < 3}
+
 tvars == <<vars, step, json>>
 
 Named(name, args) == [action |-> name, args |-> args]
@@ -67,7 +72,7 @@ TInit == Init /\ step = Named("Init", Obj(<<>>)) /\ json = StepJsonOf(step, engi
 \* Game's Next, with the arguments of each action kept.
 TNext ==
     \E h \in Holders :
-        \/ \E p \in Points : Play(h, p)
+        \/ \E p \in PlayArea : Play(h, p)
             /\ step' = Named("Play", Obj(<<Who(h), <<"x", Num(p[1])>>, <<"y", Num(p[2])>>>>))
         \/ Pass(h) /\ step' = Named("Pass", Obj(<<Who(h)>>))
         \/ Resign(h) /\ step' = Named("Resign", Obj(<<Who(h)>>))

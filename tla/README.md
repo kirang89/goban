@@ -86,9 +86,9 @@ Random runs of `Engine` and `Game` as JSON, to replay against `src/engine.mjs` a
 just tla-traces Game 20 /tmp/traces     # tla/traces.sh <Engine|Game> <count> <outdir>
 ```
 
-This writes `game-1.json` to `game-20.json`. `DEPTH=<states per run>` (default 40 for `Engine`, 60 for `Game`) and `SEED=<n>` (a repeatable set) are optional. 100 runs take 10 seconds for `Engine` and 40 seconds for `Game`. `traces/engine-sample.json` and `traces/game-sample.json` are one run of each, kept so that a replay has a known file to start from.
+This writes `game-1.json` to `game-20.json`. `DEPTH=<states per run>` (default 40 for `Engine`, 60 for `Game`) and `SEED=<n>` (a repeatable set) are optional. `BATCH=<n>` sets how many runs share one TLC process: TLC's memory grows with each 9×9 game run, so `Game` starts a fresh one every 5 runs. 1,000 `Engine` runs take about 90 seconds; `Game` runs take about a second each. `traces/engine-sample.json` and `traces/game-sample.json` are one run of each, kept so that a replay has a known file to start from.
 
-How it works: TLC's `-simulate` mode takes random steps and, with `file=`, writes each run out. `EngineTrace.tla` and `GameTrace.tla` extend `Engine.tla` and `Game.tla` and call their actions as they are, so the runs are of the models that are checked. They add two ghost variables: `step`, the action and its arguments, and `json`, the step and the state it reached as one line of JSON. TLC 1.7.4 has no JSON output of its own, so `TraceJson.tla` builds the text; `traces.sh` picks the `json` lines out of the files TLC writes. The two traces specs aren't model-checked, so `just tla` and its state counts are unchanged. They use their own bounds: `EngineTrace.cfg` is a 3×3 board, `GameTrace.cfg` a 2×2 board and up to 12 engine nodes.
+How it works: TLC's `-simulate` mode takes random steps and, with `file=`, writes each run out. `EngineTrace.tla` and `GameTrace.tla` extend `Engine.tla` and `Game.tla` and call their actions as they are, so the runs are of the models that are checked. They add two ghost variables: `step`, the action and its arguments, and `json`, the step and the state it reached as one line of JSON. TLC 1.7.4 has no JSON output of its own, so `TraceJson.tla` builds the text; `traces.sh` picks the `json` lines out of the files TLC writes. The two traces specs aren't model-checked, so `just tla` and its state counts are unchanged. They use their own bounds. `EngineTrace.cfg` is a 3×3 board, the smallest where ko can happen; `src/engine.mjs` has `createTestEngine` for replaying it, an internal way to make a board of any size. `GameTrace.cfg` is 9×9, the smallest size `src/game.mjs` accepts, with up to 12 engine nodes. TLC picks uniformly among the next states, so on 9×9 plays would outnumber every other action about 80 to 1 and runs would hardly ever pass or score; `GameTrace.tla` keeps plays to the 3×3 corner nearest `{x: 0, y: 0}`.
 
 A file is `{"model": "Engine" | "Game", "steps": [...]}`. `steps[0]` is the initial state, with action `Init`. Each step is:
 
@@ -100,7 +100,7 @@ A file is `{"model": "Engine" | "Game", "steps": [...]}`. `steps[0]` is the init
 
 Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it lists stones row by row, `y` first). The model's points are pairs `<<x, y>>`, which are the same numbers, so nothing is converted. Colours are `"black"` and `"white"`. Every index in the JSON counts from 0, where TLA+ counts from 1, and a parent of `null` means no parent (the start).
 
-`Engine` state: `size`; `stones`, a list of `{x, y, color}` in the order of `EngineState.stones`; `next`, the player to move; `captures`, `{black, white}` (stones each colour has captured); and `ko`, `null` if there is no ko board, or the list of stones of the board that a placement may not recreate. After the first placement that board is the empty one, `[]`, which is different from `null`.
+`Engine` state: `size`; `stones`, a list of `{x, y, color}` in the order of `EngineState.stones`; `next`, the player to move; `captures`, `{black, white}` (stones each colour has captured); and `ko`, `null` if there is no ko board, or the list of stones of the board that a placement may not recreate. After the first placement that board is the empty one, `[]`, which is different from `null`. `refused` lists every point the player to move may not play, as `{x, y, reason}` in the order of `stones`, with `reason` `"occupied"`, `"suicide"` or `"ko"` as in `IllegalMoveError`. The engine's ko board isn't visible from outside, so a replay checks ko through these.
 
 `Game` state:
 
@@ -114,7 +114,25 @@ Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it li
   - `ended`: `null`, or `{at, counted}`, with `at` a record index. `counted` is `true` for an accepted score and `false` for a resignation.
   - `resumed`: the record indices where scoring was declined.
 
-The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear. The code accepts only 9, 13 and 19 for the board size, and the traces are on 2×2 and 3×3, where the edges are different, so replaying them needs a way to make a small board.
+The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear. 
+### Replaying traces
+
+`tla/replay.mjs` plays traces through the code and stops each at the first step where the code and the model disagree, printing what differs:
+
+```sh
+just tla-traces Engine 1000 tla/traces/out
+node tla/replay.mjs tla/traces/out     # 1000 of 1000 traces agree (40000 steps)
+```
+
+For `Engine` it plays each step on a `createTestEngine` board of the trace's size. After every step it compares the stones, the player to move and the captures. It then tries every point and compares which are refused, and why, with `refused`. `test/tla.test.mjs` replays `traces/engine-sample.json` as part of `just test`. `Game` traces aren't replayed yet.
+
+To check the replay catches bugs, three were planted in a copy of `src/engine.mjs` and replayed against 1,000 traces:
+
+| Planted bug | Traces that disagree |
+|---|---|
+| No ko check | 204, the ones that reach a ko |
+| No suicide check | 998, on `refused` |
+| Captures credited to the wrong side | 1,000, on `captures` |
 
 ## Findings
 

@@ -1,8 +1,8 @@
 ----------------------------- MODULE TraceJson -----------------------------
 (***************************************************************************)
 (* Building JSON text, for the trace specs. TLC 1.7.4 has no JSON module,  *)
-(* so a state is turned into a string here and printed by the invariant    *)
-(* `Emit` in EngineTrace.tla and GameTrace.tla.                            *)
+(* so a state is turned into a string here, kept in the `json` variable    *)
+(* of EngineTrace.tla and GameTrace.tla, and read back by traces.sh.       *)
 (***************************************************************************)
 EXTENDS GoRules, Sequences, TLC
 
@@ -42,4 +42,11 @@ StonesJson(b) ==
 
 \* null for no ko board, or the board it forbids recreating as a list of stones.
 KoJson(ko) == IF ko = {} THEN Null ELSE StonesJson(CHOOSE b \in ko : TRUE)
+
+\* [{x, y, reason}] for each point where colour c may not play, and why (GoRules' Refusal):
+\* "occupied", "suicide" or "ko", as IllegalMoveError reasons in src/engine.mjs.
+RefusedJson(b, ko, c) ==
+    LET refused == SelectSeq(PointOrder, LAMBDA p : Refusal(b, ko, p, c) # "ok")
+    IN  Arr([i \in 1 .. Len(refused) |->
+            Obj(<<<<"x", Num(refused[i][1])>>, <<"y", Num(refused[i][2])>>, <<"reason", Q(Refusal(b, ko, refused[i], c))>>>>)])
 =============================================================================
