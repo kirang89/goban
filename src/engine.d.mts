@@ -45,3 +45,6 @@ export function createEngine(options?: Readonly<{ size?: Size }>): Engine;
 
 /** @internal */
 export function createRecord(size: Size, entries: readonly import('./sgf.mjs').RecordEntry[]): Engine;
+
+/** @internal Any size from 2 up, for tests that replay the small-board TLA+ models. */
+export function createTestEngine(size: number): Engine;

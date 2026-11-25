@@ -24,7 +24,21 @@ export function createEngine(options = {}) {
 /** @param {Size} size @param {readonly import('./sgf.mjs').RecordEntry[]} entries @returns {Engine} */
 export function createRecord(size, entries) {
   validateSize(size);
+  return buildRecord(size, entries);
+}
 
+/**
+ * Not public: an empty engine at any size from 2 up, for tests that replay the small-board
+ * TLA+ models. The public functions allow only 9, 13 and 19.
+ * @param {number} size @returns {Engine}
+ */
+export function createTestEngine(size) {
+  if (!Number.isInteger(size) || size < 2) throw new RangeError('Board size must be an integer of at least 2');
+  return buildRecord(/** @type {Size} */ (size), []);
+}
+
+/** @param {Size} size @param {readonly import('./sgf.mjs').RecordEntry[]} entries @returns {Engine} */
+function buildRecord(size, entries) {
   /** @type {(Color|null)[]} */
   let board = emptyBoard(size);
   /** @type {(Color|null)[]|null} */

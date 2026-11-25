@@ -21,7 +21,8 @@ StateJsonOf(b, next, caps, k) ==
           <<"stones", StonesJson(b)>>,
           <<"next", Q(next)>>,
           <<"captures", Obj(<<<<"black", Num(caps["black"])>>, <<"white", Num(caps["white"])>>>>)>>,
-          <<"ko", KoJson(k)>>>>)
+          <<"ko", KoJson(k)>>,
+          <<"refused", RefusedJson(b, k, next)>>>>)
 
 StepJsonOf(s, b, next, caps, k) ==
     Obj(<<<<"action", Q(s.action)>>, <<"args", s.args>>, <<"state", StateJsonOf(b, next, caps, k)>>>>)
