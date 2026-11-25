@@ -1,0 +1,15 @@
+{
+  "name": "goban",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A dependency-free JavaScript Go board library.",
+  "license": "MIT",
+  "scripts": {
+    "lint": "oxlint",
+    "prepare": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "@cloudflare/oxlint-config": "0.2.0",
+    "oxlint": "1.95.0"
+  }
+}
