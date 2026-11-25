@@ -86,7 +86,7 @@ Random runs of `Engine` and `Game` as JSON, to replay against `src/engine.mjs` a
 just tla-traces Game 20 /tmp/traces     # tla/traces.sh <Engine|Game> <count> <outdir>
 ```
 
-This writes `game-1.json` to `game-20.json`. `DEPTH=<states per run>` (default 40 for `Engine`, 60 for `Game`) and `SEED=<n>` (a repeatable set) are optional. `BATCH=<n>` sets how many runs share one TLC process: TLC's memory grows with each 9×9 game run, so `Game` starts a fresh one every 5 runs. 1,000 `Engine` runs take about 90 seconds; `Game` runs take about a second each. `traces/engine-sample.json` and `traces/game-sample.json` are one run of each, kept so that a replay has a known file to start from.
+This writes `game-1.json` to `game-20.json`. `DEPTH=<states per run>` (default 40 for `Engine`, 60 for `Game`) and `SEED=<n>` (a repeatable set) are optional. `BATCH=<n>` sets how many runs share one TLC process: TLC's memory grows with each 9×9 game run, so `Game` starts a fresh one every 5 runs. 1,000 `Engine` runs take about 90 seconds; `Game` runs take about three seconds each. `traces/engine-sample.json` and `traces/game-sample.json` are one run of each, kept so that a replay has a known file to start from.
 
 How it works: TLC's `-simulate` mode takes random steps and, with `file=`, writes each run out. `EngineTrace.tla` and `GameTrace.tla` extend `Engine.tla` and `Game.tla` and call their actions as they are, so the runs are of the models that are checked. They add two ghost variables: `step`, the action and its arguments, and `json`, the step and the state it reached as one line of JSON. TLC 1.7.4 has no JSON output of its own, so `TraceJson.tla` builds the text; `traces.sh` picks the `json` lines out of the files TLC writes. The two traces specs aren't model-checked, so `just tla` and its state counts are unchanged. They use their own bounds. `EngineTrace.cfg` is a 3×3 board, the smallest where ko can happen; `src/engine.mjs` has `createTestEngine` for replaying it, an internal way to make a board of any size. `GameTrace.cfg` is 9×9, the smallest size `src/game.mjs` accepts, with up to 12 engine nodes. TLC picks uniformly among the next states, so on 9×9 plays would outnumber every other action about 80 to 1 and runs would hardly ever pass or score; `GameTrace.tla` keeps plays to the 3×3 corner nearest `{x: 0, y: 0}`.
 
@@ -113,6 +113,7 @@ Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it li
   - `latest`: the record index of the latest move of the main line.
   - `ended`: `null`, or `{at, counted}`, with `at` a record index. `counted` is `true` for an accepted score and `false` for a resignation.
   - `resumed`: the record indices where scoring was declined.
+  - `refused`: what this caller may not do now, from the guards of `Game.tla`. For each action, a list of the codes of `src/game.mjs` for every guard that fails, in the order the code checks them, so the first is the one the code gives. An empty list means allowed. `pass`, `resign`, `acceptScore` and `resumePlay` are lists. `play` is `{blocked, points}`: `blocked` are the reasons that apply to every point, and `points` lists the points refused for their own reason, as `refused` in an `Engine` state (`occupied`, `suicide`, `ko`), which come after `blocked`. A point missing from `points` is playable if `blocked` is empty.
 
 The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear. 
 ### Replaying traces
@@ -146,6 +147,24 @@ For `Game` it keeps one value of `src/game.mjs` per caller. `Init` makes one `ne
 
 Not compared, because the model has no counterpart: prisoners, scores, who won, marks and comments.
 
+After each step it also tries the actions the model refuses, and the ones it allows, on each caller's value (values are immutable, so trying one changes nothing). For `pass`, `resign`, `acceptScore`, `resumePlay` and a `play` at each of the 81 points, the code must accept exactly when the model's list in `refused` is empty, and otherwise refuse with the first code in the list. It also checks that the action a step took was allowed by the previous state's `refused`, which ties the lists to the real guards of `Game.tla`. A play off the board must give `off-board` and `goToMove` of an unknown ID `unknown-move`, which the model doesn't have. `setMode` and `goToMove` of a known move are always allowed.
+
+How the reasons line up (code, then the guard in `Game.tla`):
+
+| Code | Model guard | Applies to |
+|---|---|---|
+| `not-at-latest-move` | `Live` (play mode, not at the latest move) | `play`, `pass`, `resumePlay` |
+| `not-at-latest-move` | `AtLatest` (any mode) | `resign`, `acceptScore` |
+| `game-over` | phase is `over` | `play`, `pass`, `resign` |
+| `scoring` | phase is `scoring` | `play`, `pass` |
+| `not-scoring` | phase is not `scoring` | `acceptScore` |
+| `not-scoring` | phase is neither `over` nor `scoring` | `resumePlay` |
+| `occupied`, `suicide`, `ko` | `Refusal` in `GoRules.tla` | `play`, after the others |
+
+The model's guards are conjunctions, so they have no order; the lists are in the code's order (the latest-move check, then the phase, then the engine's reason). Two guards only fail together in a few places: `play` and `pass` in play mode away from the latest move, at a move where scoring would start (`not-at-latest-move` before `scoring`; 88 times in the 1,000 runs), and `resumePlay` or `acceptScore` away from the latest move (`not-at-latest-move` before `not-scoring`). `resign`'s two guards never fail together, since a game is over only at its latest move, so their order can't matter. The replay would report a code that comes second as a mismatch. `MaxNodes`, a bound of the search, isn't a rule, so it isn't a reason. The code and the model agree on all of this; there are no check-order differences.
+
+The trace lists only the points that could be refused (`GameTrace.tla`'s `Candidate`): those with a stone, with no empty neighbour (suicide), or next to an opponent stone that has no other liberty when there is a ko board. Evaluating all 81 points for each of the callers in every state made runs about ten times slower. Any other point has a liberty and captures nothing, and the replay tries it anyway and would report a refusal there as a mismatch.
+
 ```sh
 DEPTH=80 SEED=100 just tla-traces Game 1000 /tmp/game
 node tla/replay.mjs /tmp/game          # 1000 of 1000 traces agree (80000 steps)
@@ -169,7 +188,7 @@ The 1,000 runs (80 states each, `GameTrace.tla` unchanged) cover:
 
 Scoring is the thin part: runs mostly end by resignation, and a resigned game does nothing until `ResumePlay`.
 
-Four bugs were planted in a copy of `src/game.mjs` and replayed against the same 1,000 traces:
+Four bugs were planted in a copy of `src/game.mjs` and replayed against the same 1,000 traces (before the refusals were tried):
 
 | Planted bug | Traces that disagree |
 |---|---|
@@ -178,7 +197,34 @@ Four bugs were planted in a copy of `src/game.mjs` and replayed against the same
 | `play` never goes to an existing continuation (copies it) | 868 |
 | `resumePlay` doesn't take back a result | 575 |
 
-Two more planted bugs weren't caught: `play` and `pass` not checking for the latest move in play mode, and `resign` allowed at any move. Both make the code accept something the model refuses, and the replay only plays what the model did. Catching them needs the refused actions tried too, as `Engine`'s `refused` list does.
+Two more weren't caught then: play mode not checking the latest move, and `resign` allowed at any move. Both make the code accept something the model refuses, and a replay of what the model did can't see that. The refusal checks above catch them.
+
+### Refusals
+
+A fresh 1,000 runs (80 states each, `SEED=100`) with the refusals tried: 1,000 of 1,000 agree (80,000 steps), so the code accepts and refuses exactly what the model does, with the same code. The replay takes about 70 seconds (about 90 actions tried per caller per step), and the runs take about 3 seconds each to make. What the runs cover, counting a state of one caller as one:
+
+| Refused with | `play` | `pass` | `resign` | `acceptScore` | `resumePlay` |
+|---|---|---|---|---|---|
+| allowed | 99,120 | 99,120 | 37,671 | 527 | 11,903 |
+| `not-at-latest-move` | 48,977 | 48,977 | 111,139 | 111,139 | 48,977 |
+| `game-over` | 11,190 | 11,190 | 11,190 | | |
+| `scoring` | 713 | 713 | | | |
+| `not-scoring` | | | | 48,334 | 99,120 |
+
+(`play` counts the states where it is refused at every point; `not-at-latest-move` with `scoring` together is 88 of the 48,977.) Points refused for their own reason: `occupied` 328,490, `suicide` 2,270 and `ko` 16. Ko is thin, because plays stay in a 3×3 corner; `Engine`'s 1,000 runs cover it better, and still agree (40,000 steps).
+
+Six bugs were planted in a copy of `src/game.mjs` and replayed against the same 1,000 traces:
+
+| Planted bug | Traces that disagree |
+|---|---|
+| `notLive` never refuses (play mode doesn't check the latest move) | 1,000 |
+| `resign` at any move | 1,000 |
+| `acceptScore` allowed outside scoring | 1,000 |
+| `resumePlay` allowed when there is nothing to resume | 1,000 |
+| `play` and `pass` give `game-over` where the model says `scoring` | 109, the runs that reach scoring |
+| `play` and `pass` check the phase before the latest move | 16, the runs where a scoring move is passed over in play mode |
+
+The last two show that the codes and their order are checked, and that they are thinly covered: scoring is rare in random runs.
 
 ## Findings
 
@@ -220,6 +266,5 @@ The [TLA+ extension for VS Code](https://marketplace.visualstudio.com/items?item
 
 ## Next steps
 
-- **Refusals:** after each step, try every action the model refuses and check the code refuses it, with the matching code, as `Engine`'s replay does for placements. Replaying only accepted actions misses a function that accepts too much.
 - **SGF:** model a file's `RE` and setup stones, and `PL`, which breaks the alternation `ScoringFollowsBothPasses` assumes.
 - **Scoring statuses:** add `markGroup` as a per-node flag to check that statuses stay with the move they were marked at.
