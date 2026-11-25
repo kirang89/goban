@@ -117,7 +117,7 @@ A click becomes an action. The board applies it to the current game value, or pa
 
 ## Contributing
 
-1. **Set up:** follow [Install from source](#install-from-source). The checks also need [Node](https://nodejs.org/) 24, [Lean](https://lean-lang.org/) 4.19.0 (pinned in `verify/lean-toolchain`) on your PATH, and, for the TLA+ models, Java 11 or later and `tla2tools.jar` (see [tla/README.md](tla/README.md#running)).
+1. **Set up:** follow [Install from source](#install-from-source). The checks also need [Node](https://nodejs.org/) 24, [Lean](https://lean-lang.org/) 4.19.0 (pinned in `verify/lean-toolchain`) on your PATH, [oxlint](https://oxc.rs/docs/guide/usage/linter.html) 1.95.0 (a dev dependency in `package.json`; `npm install` installs it), and, for the TLA+ models, Java 11 or later and `tla2tools.jar` (see [tla/README.md](tla/README.md#running)).
 2. **Verify your work:**
 
    ```sh
