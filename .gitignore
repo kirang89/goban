@@ -17,3 +17,9 @@ test-results/
 /tla/*_TTrace_*
 # Traces written for replay; tla/traces/ keeps only the committed samples
 /tla/traces/out/
+
+# Working notes and prototypes, kept locally but not in the repository
+/GAME-PLAN.md
+/BENCHMARK.md
+/SOUND-RESEARCH.md
+/prototypes/
