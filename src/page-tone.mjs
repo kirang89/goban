@@ -8,11 +8,17 @@ function sampleFor(doc) {
     const canvas = doc.createElement('canvas');
     canvas.width = canvas.height = 1;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    if (!ctx) throw new Error('Canvas 2D is required.');
+    if (!ctx) { throw new Error('Canvas 2D is required.'); }
     ctx.globalCompositeOperation = 'destination-over';
     samples.set(doc, sample = ctx);
   }
   return sample;
+}
+
+/** An sRGB channel (0 to 255) as linear light, for relative luminance. @param {number} value */
+function linear(value) {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
 /**
@@ -22,7 +28,7 @@ function sampleFor(doc) {
  */
 export function pageIsDark(target) {
   const window = target.ownerDocument.defaultView;
-  if (!window) return false;
+  if (!window) { return false; }
   const sample = sampleFor(target.ownerDocument);
   sample.clearRect(0, 0, 1, 1);
   for (let element = /** @type {Element|null} */ (target); element;) {
@@ -33,6 +39,7 @@ export function pageIsDark(target) {
       element = parent;
     } else {
       const root = element.getRootNode();
+      // oxlint-disable-next-line @nkzw/no-instanceof -- Only a shadow root has a host to step out to.
       element = root instanceof ShadowRoot ? root.host : null;
     }
   }
@@ -43,10 +50,5 @@ export function pageIsDark(target) {
   sample.fillRect(0, 0, 1, 1);
 
   const [r, g, b] = sample.getImageData(0, 0, 1, 1).data;
-  /** @param {number} value */
-  const linear = (value) => {
-    const channel = value / 255;
-    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-  };
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b) < 0.179;
 }

@@ -15,10 +15,10 @@ export function icon(doc, shapes) {
   for (const [name, value] of Object.entries({
     viewBox: '0 0 24 24', width: 16, height: 16, fill: 'none', stroke: 'currentColor',
     'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true',
-  })) element.setAttribute(name, String(value));
+  })) { element.setAttribute(name, String(value)); }
   for (const [tag, attributes] of shapes) {
     const shape = doc.createElementNS(svg, tag);
-    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, String(value));
+    for (const [name, value] of Object.entries(attributes)) { shape.setAttribute(name, String(value)); }
     element.append(shape);
   }
   return element;
@@ -29,15 +29,16 @@ export function icon(doc, shapes) {
  * @param {{ variant?: 'primary'|'outline'|'ghost', icon?: boolean, label?: string, onClick?: () => void }} [options]
  */
 export function button(doc, text, { variant = 'outline', icon = false, label, onClick } = {}) {
+  // oxlint-disable-next-line react/button-has-type -- The type is set on the next line; the rule only sees JSX-style attributes.
   const element = doc.createElement('button');
   element.type = 'button';
   element.className = 'btn';
   // Basecoat's primary button is the one without a variant.
-  if (variant !== 'primary') element.dataset.variant = variant;
-  if (icon) element.dataset.size = 'icon';
+  if (variant !== 'primary') { element.dataset.variant = variant; }
+  if (icon) { element.dataset.size = 'icon'; }
   element.append(text);
-  if (label) element.setAttribute('aria-label', label);
-  if (onClick) element.addEventListener('click', onClick);
+  if (label) { element.setAttribute('aria-label', label); }
+  if (onClick) { element.addEventListener('click', onClick); }
   return element;
 }
 
@@ -78,7 +79,7 @@ export function segmented(doc, label, options, value, onChange) {
       input.setAttribute('aria-label', accessibleName);
       option.title = accessibleName;
     }
-    input.addEventListener('change', () => { if (input.checked) onChange(optionValue); });
+    input.addEventListener('change', () => { if (input.checked) { onChange(optionValue); } });
     option.append(input, text);
     group.append(option);
   }
@@ -87,8 +88,8 @@ export function segmented(doc, label, options, value, onChange) {
   return {
     field,
     get value() { return [...inputs()].find(input => input.checked)?.value ?? value; },
-    set value(next) { for (const input of inputs()) input.checked = input.value === next; },
+    set value(next) { for (const input of inputs()) { input.checked = input.value === next; } },
     /** @param {boolean} off */
-    set disabled(off) { for (const input of inputs()) input.disabled = off; },
+    set disabled(off) { for (const input of inputs()) { input.disabled = off; } },
   };
 }

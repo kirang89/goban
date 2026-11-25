@@ -109,8 +109,9 @@ test('an untouched UTF-8 file with a byte-order mark saves with it', () => {
   assert.match(saveSgf(must(setComment(game, 'x'))), /C\[x\]/);
 });
 
+const ascii = text => [...new TextEncoder().encode(text)];
+
 test('a file in another encoding saves as UTF-8 text that says so, and reopens the same', () => {
-  const ascii = text => [...new TextEncoder().encode(text)];
   // 黑棋 in GBK, declared as GBK.
   const gbk = new Uint8Array([...ascii('(;FF[4]CA[GBK]SZ[9]C['), 0xba, 0xda, 0xc6, 0xe5, ...ascii('];B[ee])')]);
   // René in Latin-1, wrongly declared as UTF-8.
@@ -131,7 +132,7 @@ test('a new game has an empty board at the chosen size', () => {
 
 test('games, their fields and results are frozen', () => {
   const game = newGame({ size: 9 });
-  for (const value of [game, game.current, game.moves, game.prisoners, game.current.marks]) assert.equal(Object.isFrozen(value), true);
+  for (const value of [game, game.current, game.moves, game.prisoners, game.current.marks]) { assert.equal(Object.isFrozen(value), true); }
   const result = play(game, at(0, 0));
   assert.equal(Object.isFrozen(result), true);
   assert.equal(Object.isFrozen(errorOf(play(result.game, at(0, 0)))), true);
@@ -228,7 +229,7 @@ test('accepting the score ends the game and records it in the SGF', () => {
   const over = must(acceptScore(scoring));
   assert.deepEqual([over.phase, over.score.result], ['over', 'B+2.5']);
   const sgf = saveSgf(over);
-  for (const property of [/RE\[B\+2\.5\]/, /KM\[6\.5\]/, /RU\[Japanese\]/, /TB\[aa\]/, /TW\[ga\]/]) assert.match(sgf, property);
+  for (const property of [/RE\[B\+2\.5\]/, /KM\[6\.5\]/, /RU\[Japanese\]/, /TB\[aa\]/, /TW\[ga\]/]) { assert.match(sgf, property); }
   assert.equal(errorOf(play(over, at(0, 0))).code, 'game-over');
   assert.equal(errorOf(acceptScore(over)).code, 'not-scoring');
   // Resuming takes the result back and returns to scoring.
@@ -373,13 +374,14 @@ test('an opened file’s result ends the game at its last move; earlier moves st
   assert.equal(must(goToMove(game, idAt(game, 4))).phase, 'playing');
 });
 
+const statuses = s => s.groups.map(g => `${g.color}:${g.status}:${g.stones.length}`).sort();
+
 test('a scored game saves and reopens with the same count, dead groups, and seki areas', () => {
   const scoring = toEnd(fromPicture(halves.map((row, y) => (y === 6 ? '.OOOXO...' : row)), { after: ';B[];W[]' }));
   const marked = must(markGroup(must(markGroup(scoring, at(2, 6), 'dead')), at(5, 0), 'seki'));
   const over = must(acceptScore(marked));
   const before = over.score;
   const after = toEnd(must(openSgf(saveSgf(over)))).score;
-  const statuses = s => s.groups.map(g => `${g.color}:${g.status}:${g.stones.length}`).sort();
   assert.deepEqual([after.result, after.black, after.white, after.dame.length, statuses(after)],
     [before.result, before.black, before.white, 27, statuses(before)]);
   assert.equal(after.groups.filter(g => g.status === 'dead').flatMap(g => g.stones).length, 3);
@@ -397,8 +399,9 @@ test('compressed TB and TW point lists are read, and a file’s own result text 
 
 // ---- New: immutability, mode, move IDs, apply, errors, JSON ------------------------------------
 
+const snapshot = game => JSON.stringify(game);
+
 test('no function changes the game it is given', () => {
-  const snapshot = game => JSON.stringify(game);
   let game = review(9);
   const steps = [
     g => play(g, at(2, 2)), g => play(g, at(6, 6)), g => markPoint(g, at(2, 2), 'circle'), g => labelPoint(g, at(3, 3), 'A'),
@@ -411,7 +414,7 @@ test('no function changes the game it is given', () => {
     const before = snapshot(game);
     const result = step(game);
     assert.equal(snapshot(game), before);
-    if (result.ok) game = result.game;
+    if (result.ok) { game = result.game; }
   }
   assert.equal(game.mode, 'play');
 });
@@ -441,7 +444,7 @@ test('review-only functions are refused in play mode', () => {
 test('play mode is a live game: moves only at the latest move; review mode branches instead', () => {
   const live = moves(newGame({ size: 9 }), [[2, 2], [6, 6]]);
   const back = must(previousMove(live));
-  for (const result of [play(back, at(4, 4)), pass(back), resign(back)]) assert.equal(errorOf(result).code, 'not-at-latest-move');
+  for (const result of [play(back, at(4, 4)), pass(back), resign(back)]) { assert.equal(errorOf(result).code, 'not-at-latest-move'); }
   // Navigation is still allowed, and the latest move plays on.
   assert.equal(must(play(must(nextMove(back)), at(4, 4))).moveNumber, 3);
   const branched = must(play(must(setMode(back, 'review')), at(4, 4)));
@@ -489,6 +492,7 @@ test('apply calls the function each action names', () => {
     [base, { type: 'setMode', mode: 'play' }, g => setMode(g, 'play')],
   ];
   for (const [game, action, call] of cases) {
+    // oxlint-disable-next-line unicorn/prefer-structured-clone -- A JSON round trip on purpose: it checks what survives as plain data.
     assert.deepEqual(JSON.parse(JSON.stringify(apply(game, action))), JSON.parse(JSON.stringify(call(game))), action.type);
   }
   // openSgf makes a new game; the one given isn't used.
@@ -511,6 +515,7 @@ test('apply turns any malformed action into invalid-action, and still throws for
   }
   // Well-formed but refused actions keep their own codes.
   assert.equal(errorOf(apply(game, { type: 'play', point: at(20, 0) })).code, 'off-board');
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- A JSON round trip on purpose: it checks what survives as plain data.
   for (const notAGame of [{}, null, JSON.parse(JSON.stringify(game)), { ...game }, Object.create(game)]) {
     assert.throws(() => apply(notAGame, { type: 'pass' }), TypeError);
   }
@@ -550,11 +555,12 @@ test('every refusal is a typed GoError with its details', () => {
 
 test('programmer errors throw: forged values, wrong argument types, and bad newGame options', () => {
   const game = newGame({ size: 9, mode: 'review' });
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- A JSON round trip on purpose: it checks what survives as plain data.
   const forged = [{}, null, undefined, 3, JSON.parse(JSON.stringify(game)), { ...game }, Object.create(game), structuredClone(JSON.parse(JSON.stringify(game)))];
   const calls = [play, pass, resign, nextMove, previousMove, acceptScore, resumePlay, saveSgf, g => goToMove(g, 'x'), g => setMode(g, 'play'),
     g => markPoint(g, at(0, 0), 'circle'), g => labelPoint(g, at(0, 0), 'A'), g => clearMark(g, at(0, 0)), g => setComment(g, ''),
     g => markGroup(g, at(0, 0), 'dead')];
-  for (const value of forged) for (const call of calls) assert.throws(() => call(value, at(0, 0)), TypeError);
+  for (const value of forged) { for (const call of calls) { assert.throws(() => call(value, at(0, 0)), TypeError); } }
   for (const point of [undefined, null, [1, 1], { x: 1 }, { x: 1.5, y: 0 }, { x: '1', y: 1 }, { x: Number.NaN, y: 0 }]) {
     assert.throws(() => play(game, point), TypeError, JSON.stringify(point));
   }
@@ -571,9 +577,11 @@ test('programmer errors throw: forged values, wrong argument types, and bad newG
 
 test('the public fields serialise with JSON.stringify, including moves and the score', () => {
   const scoring = moves(split(newGame({ size: 9 })), [null, null]);
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- A JSON round trip on purpose: it checks what survives as plain data.
   const json = JSON.parse(JSON.stringify(scoring));
   assert.deepEqual(Object.keys(json), ['size', 'rules', 'komi', 'mode', 'stones', 'toPlay', 'prisoners', 'lastMove', 'moveNumber', 'current', 'moves', 'phase', 'score']);
   assert.equal(json.moves.length, scoring.moves.length);
+  // oxlint-disable-next-line unicorn/prefer-structured-clone -- A JSON round trip on purpose: it checks what survives as plain data.
   assert.deepEqual(json.score, JSON.parse(JSON.stringify(scoring.score)));
   assert.deepEqual(Object.keys(json.score), ['result', 'black', 'white', 'territory', 'dame', 'groups']);
   assert.deepEqual(json.stones, scoring.stones.map(s => ({ ...s })));
@@ -584,10 +592,10 @@ test('the core loads without the board or the DOM', () => {
   // Follow game.mjs's imports: none reach the board, its UI, the renderers, or the DOM.
   const seen = new Set();
   const visit = file => {
-    if (seen.has(file)) return;
+    if (seen.has(file)) { return; }
     seen.add(file);
     const source = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
-    for (const [, target] of source.matchAll(/^import [^;]*? from '\.\/([^']+)'/gm)) visit(target);
+    for (const [, target] of source.matchAll(/^import [^;]*? from '\.\/([^']+)'/gm)) { visit(target); }
   };
   visit('game.mjs');
   assert.deepEqual([...seen].sort(), ['engine.mjs', 'game.mjs', 'scoring.mjs', 'sgf.mjs']);

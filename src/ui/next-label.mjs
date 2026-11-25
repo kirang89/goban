@@ -6,6 +6,6 @@
  */
 export function nextLabel(marks) {
   const used = new Set(marks.flatMap(mark => mark.kind === 'label' ? [mark.text] : []));
-  for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') if (!used.has(letter)) return letter;
-  for (let n = 1; ; n++) if (!used.has(String(n))) return String(n);
+  for (const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') { if (!used.has(letter)) { return letter; } }
+  for (let n = 1; ; n++) { if (!used.has(String(n))) { return String(n); } }
 }

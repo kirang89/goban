@@ -143,7 +143,7 @@ const installed = new WeakSet();
 
 /** Adds the board's stylesheet to a document once. @param {Document} doc */
 export function installStyles(doc) {
-  if (installed.has(doc)) return;
+  if (installed.has(doc)) { return; }
   installed.add(doc);
   const style = doc.createElement('style');
   style.dataset.goban = '';

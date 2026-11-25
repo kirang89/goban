@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parseSgf, replaySgf, SgfReplayError } from '../src/sgf.mjs';
 
 const directory = process.argv[2];
-if (!directory) throw new Error('Usage: node test/sgf-corpus.mjs <download-directory>');
+if (!directory) { throw new Error('Usage: node test/sgf-corpus.mjs <download-directory>'); }
 const verify = fileURLToPath(new URL('../verify/', import.meta.url));
 const open = name => {
   const input = new Uint8Array(readFileSync(join(directory, `${name}.sgf`)));
@@ -29,7 +29,7 @@ for (const [index, expected] of [187, 211, 176, 180, 280].entries()) {
       moves.push(move.kind === 'play' ? move.point : null);
       states.push({ state: node.state });
     }
-    if (!node.children.length) break;
+    if (!node.children.length) { break; }
     assert.equal(node.children.length, 1, name);
     game.next();
   }
@@ -54,7 +54,7 @@ for (const [name, nodes, forks] of examples) {
     const node = game.getNode(pending.pop());
     assert(!visited.has(node.id), `${name}: duplicate node`);
     visited.add(node.id);
-    if (node.children.length > 1) branches++;
+    if (node.children.length > 1) { branches++; }
     for (const id of node.children) {
       assert.equal(game.getNode(id).parentId, node.id, name);
       pending.push(id);

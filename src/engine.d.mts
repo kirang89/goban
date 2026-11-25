@@ -12,7 +12,7 @@ export type { Move, PlayMove, PassMove } from './game.mjs';
 
 export interface EngineState {
   readonly size: Size;
-  readonly stones: readonly Readonly<Stone>[];
+  readonly stones: ReadonlyArray<Readonly<Stone>>;
   readonly next: Stone['color'];
   readonly captures: Readonly<Record<Stone['color'], number>>;
   readonly lastMove: Move | null;
@@ -25,9 +25,9 @@ export type NodeId = number;
 export interface EngineNode {
   readonly id: NodeId;
   readonly parentId: NodeId | null;
-  readonly children: readonly NodeId[];
+  readonly children: ReadonlyArray<NodeId>;
   readonly state: EngineState;
-  readonly marks: readonly Mark[];
+  readonly marks: ReadonlyArray<Mark>;
   readonly comment: string | null;
 }
 
@@ -44,7 +44,7 @@ export interface Engine {
 export function createEngine(options?: Readonly<{ size?: Size }>): Engine;
 
 /** @internal */
-export function createRecord(size: Size, entries: readonly import('./sgf.mjs').RecordEntry[]): Engine;
+export function createRecord(size: Size, entries: ReadonlyArray<import('./sgf.mjs').RecordEntry>): Engine;
 
 /** @internal Any size from 2 up, for tests that replay the small-board TLA+ models. */
 export function createTestEngine(size: number): Engine;

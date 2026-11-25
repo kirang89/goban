@@ -12,7 +12,7 @@ export function watchSize(element, onChange) {
   // pixel density changes devicePixelRatio without a resize, so watch the resolution too.
   const win = element.ownerDocument.defaultView;
   const watchDensity = () => {
-    if (!win?.matchMedia || stop.signal.aborted) return;
+    if (!win?.matchMedia || stop.signal.aborted) { return; }
     win.matchMedia(`(resolution: ${win.devicePixelRatio}dppx)`).addEventListener('change', () => {
       onChange();
       watchDensity();

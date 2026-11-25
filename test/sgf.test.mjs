@@ -125,8 +125,9 @@ test('opens the mislabelled fixture: declared UTF-8, saved as Latin-1', () => {
   assert.equal(moves, 5);
 });
 
+const bytes = (head, name, tail) => Uint8Array.from([...head].map(c => c.charCodeAt(0)).concat(name, [...tail].map(c => c.charCodeAt(0))));
+
 test('decodes correctly labelled legacy encodings as declared', () => {
-  const bytes = (head, name, tail) => Uint8Array.from([...head].map(c => c.charCodeAt(0)).concat(name, [...tail].map(c => c.charCodeAt(0))));
   const gb = parseSgf(bytes('(;FF[4]CA[GB2312]SZ[9]PB[', [0xba, 0xda], '])'));
   assert.deepEqual(gb.decoding, { encoding: 'gbk', declared: 'GB2312', fallback: false });
   assert.deepEqual(gb.nodes[0].properties.at(-1), { name: 'PB', values: ['黑'] });

@@ -57,7 +57,7 @@ export function score({ size, stones, captures }, { rules, komi, handicap = 0, d
   const neutralPoints = [];
   const seen = new Uint8Array(size * size);
   for (let start = 0; start < size * size; start++) {
-    if (board[start] !== null || seen[start]) continue;
+    if (board[start] !== null || seen[start]) { continue; }
     // Flood-fill one empty region (dead stones count as empty) and note which colours border it.
     /** @type {Point[]} */
     const region = [];
@@ -69,18 +69,18 @@ export function score({ size, stones, captures }, { rules, komi, handicap = 0, d
       const i = /** @type {number} */ (stack.pop());
       const x = i % size, y = Math.floor(i / size);
       region.push({ x, y });
-      if (neutral.has(key(x, y))) markedNeutral = true;
+      if (neutral.has(key(x, y))) { markedNeutral = true; }
       for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
-        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+        if (nx < 0 || ny < 0 || nx >= size || ny >= size) { continue; }
         const j = ny * size + nx;
         const color = board[j];
-        if (color) borders.add(color);
+        if (color) { borders.add(color); }
         else if (!seen[j]) { seen[j] = 1; stack.push(j); }
       }
     }
     const owner = borders.size === 1 && !markedNeutral ? /** @type {Color} */ ([...borders][0]) : null;
-    if (owner) territory[owner].push(...region);
-    else neutralPoints.push(...region);
+    if (owner) { territory[owner].push(...region); }
+    else { neutralPoints.push(...region); }
   }
 
   const japanese = rules === 'japanese';
@@ -104,7 +104,7 @@ export function score({ size, stones, captures }, { rules, komi, handicap = 0, d
 
 /** SGF RE: "B+3.5", "W+0.5", or "0" for a draw. @param {number} margin */
 export function result(margin) {
-  if (margin === 0) return '0';
+  if (margin === 0) { return '0'; }
   const points = Math.abs(margin);
   return `${margin > 0 ? 'B' : 'W'}+${Number.isInteger(points) ? points : points.toFixed(1)}`;
 }
@@ -116,14 +116,14 @@ export function result(margin) {
 export function groupAt(size, stones, at) {
   const colors = new Map(stones.map(stone => [key(stone.x, stone.y), stone.color]));
   const color = colors.get(key(at.x, at.y));
-  if (!color) return [];
+  if (!color) { return []; }
   const group = new Set([key(at.x, at.y)]);
   const stack = [at];
   while (stack.length) {
     const { x, y } = /** @type {Point} */ (stack.pop());
     for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
       const k = key(nx, ny);
-      if (nx < 0 || ny < 0 || nx >= size || ny >= size || group.has(k) || colors.get(k) !== color) continue;
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size || group.has(k) || colors.get(k) !== color) { continue; }
       group.add(k);
       stack.push({ x: nx, y: ny });
     }
@@ -138,14 +138,14 @@ export function groupAt(size, stones, at) {
  */
 export function regionAt(size, stones, dead, at) {
   const occupied = new Set(stones.filter(stone => !dead.has(key(stone.x, stone.y))).map(stone => key(stone.x, stone.y)));
-  if (occupied.has(key(at.x, at.y))) return [];
+  if (occupied.has(key(at.x, at.y))) { return []; }
   const region = new Set([key(at.x, at.y)]);
   const stack = [at];
   while (stack.length) {
     const { x, y } = /** @type {Point} */ (stack.pop());
     for (const [nx, ny] of [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]]) {
       const k = key(nx, ny);
-      if (nx < 0 || ny < 0 || nx >= size || ny >= size || region.has(k) || occupied.has(k)) continue;
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size || region.has(k) || occupied.has(k)) { continue; }
       region.add(k);
       stack.push({ x: nx, y: ny });
     }
@@ -171,7 +171,7 @@ export function territoryStrength(size, stones, dead, territory) {
   /** @param {Point} p @param {Color} color */
   const influence = (p, color) => {
     let total = 0;
-    for (const s of living) if (s.color === color) total += FALLOFF ** (Math.abs(s.x - p.x) + Math.abs(s.y - p.y));
+    for (const s of living) { if (s.color === color) { total += FALLOFF ** (Math.abs(s.x - p.x) + Math.abs(s.y - p.y)); } }
     return total;
   };
   for (const owner of /** @type {const} */ (['black', 'white'])) {

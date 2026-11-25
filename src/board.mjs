@@ -41,18 +41,18 @@ const CYCLE = { alive: 'dead', dead: 'seki', seki: 'alive' };
 
 /** A result in words: "B+3.5" reads "Black wins by 3.5". @param {string} result */
 function describe(result) {
-  if (result === '0') return 'Draw';
-  if (/^(draw|jigo)$/i.test(result)) return 'Draw';
-  if (/^void$/i.test(result)) return 'No result';
-  if (result === '?') return 'Result unknown';
+  if (result === '0') { return 'Draw'; }
+  if (/^(draw|jigo)$/i.test(result)) { return 'Draw'; }
+  if (/^void$/i.test(result)) { return 'No result'; }
+  if (result === '?') { return 'Result unknown'; }
   const match = /^([BW])\+(.*)$/.exec(result);
-  if (!match) return result;
+  if (!match) { return result; }
   const who = match[1] === 'B' ? 'Black' : 'White';
   // SGF results: B+R or B+Resign, B+T or B+Time, B+F or B+Forfeit, B+3.5, or just B+.
   const how = match[2];
-  if (/^r(esign)?$/i.test(how)) return `${who} wins by resignation`;
-  if (/^t(ime)?$/i.test(how)) return `${who} wins on time`;
-  if (/^f(orfeit)?$/i.test(how)) return `${who} wins by forfeit`;
+  if (/^r(esign)?$/i.test(how)) { return `${who} wins by resignation`; }
+  if (/^t(ime)?$/i.test(how)) { return `${who} wins on time`; }
+  if (/^f(orfeit)?$/i.test(how)) { return `${who} wins by forfeit`; }
   return how ? `${who} wins by ${how}` : `${who} wins`;
 }
 
@@ -65,13 +65,12 @@ function checkGame(game) {
 
 /** @param {HTMLElement} container @param {BoardOptions} [options] @returns {Promise<Board>} */
 export async function createBoard(container, options = {}) {
-  if (container?.nodeType !== 1) throw new TypeError('A board needs an HTML container.');
+  if (container?.nodeType !== 1) { throw new TypeError('A board needs an HTML container.'); }
   if ('size' in options || 'mode' in options) {
     throw new TypeError('Size and mode come from the game: createBoard(container, { game: newGame({ size, mode }) }).');
   }
-  let {
-    game = newGame(), label = 'Go board', style = 'classic', view = 'top', coordinates = true, background = 'dark', navigation = true,
-  } = options;
+  const { label = 'Go board', style = 'classic', view = 'top', background = 'dark' } = options;
+  let { game = newGame(), coordinates = true, navigation = true } = options;
   checkGame(game);
   coordinates = Boolean(coordinates);
   navigation = Boolean(navigation);
@@ -181,9 +180,9 @@ export async function createBoard(container, options = {}) {
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
-    if (!file) return;
+    if (!file) { return; }
     const result = intend({ type: 'openSgf', text: new Uint8Array(await file.arrayBuffer()) });
-    if (result?.ok !== false) fileName = file.name;
+    if (result?.ok !== false) { fileName = file.name; }
   }, { signal: events.signal });
   const fileRow = doc.createElement('div');
   fileRow.className = 'goban-row';
@@ -211,9 +210,11 @@ export async function createBoard(container, options = {}) {
     const token = {};
     /** @param {Error} error */
     const onFailure = error => {
-      if (current.token !== token || events.signal.aborted) return;
+      if (current.token !== token || events.signal.aborted) { return; }
+      // oxlint-disable-next-line no-console -- The board recovers from this; the console is the only place to report it.
       console.warn('Goban lost the realistic style; switching to classic.', error);
-      configure({ style: 'classic' }).catch(failure => console.error('Goban could not switch to classic:', failure));
+      // oxlint-disable-next-line no-console -- The board recovers from this; the console is the only place to report it.
+      configure({ style: 'classic' }).catch(error_ => console.error('Goban could not switch to classic:', error_));
     };
     const options = { coordinates: wantedCoordinates, view: wantedView, stats: wantedStats, onFailure };
     if (wantedStyle === 'realistic') {
@@ -221,6 +222,7 @@ export async function createBoard(container, options = {}) {
         const { createRealisticRenderer } = await import('./renderers/realistic.mjs');
         return { renderer: await createRealisticRenderer(surface, options), style: 'realistic', token };
       } catch (error) {
+        // oxlint-disable-next-line no-console -- The board recovers from this; the console is the only place to report it.
         console.warn('Goban could not start the realistic style; using classic.', error);
       }
     }
@@ -253,14 +255,14 @@ export async function createBoard(container, options = {}) {
       tool = 'play';
       tools.value = 'play';
     }
-    if (leaving) surface.focus({ preventScroll: true });
+    if (leaving) { surface.focus({ preventScroll: true }); }
   }
 
   /** Turns the stone sound on or off; the clip loads the first time it's turned on. @param {boolean} on */
   function setSound(on) {
     current.sound = on;
-    if (on) placement ??= Object.assign(new Audio(new URL('./assets/stone-placement.wav', import.meta.url).href), { preload: 'auto' });
-    else placement?.pause();
+    if (on) { placement ??= Object.assign(new Audio(new URL('./assets/stone-placement.wav', import.meta.url).href), { preload: 'auto' }); }
+    else { placement?.pause(); }
   }
 
   /**
@@ -269,12 +271,12 @@ export async function createBoard(container, options = {}) {
    */
   function configure(changes = {}) {
     const result = switching.then(async () => {
-      if (events.signal.aborted) throw new Error('The board has been destroyed.');
-      if (changes && 'mode' in changes) throw new TypeError('Mode is on the game: board.show(setMode(board.state, mode).game).');
+      if (events.signal.aborted) { throw new Error('The board has been destroyed.'); }
+      if (changes && 'mode' in changes) { throw new TypeError('Mode is on the game: board.show(setMode(board.state, mode).game).'); }
       const wanted = { ...settings(), ...changes };
       checkSettings(wanted);
       // Navigation and sound only change the interface around the board.
-      if (wanted.sound !== current.sound) setSound(wanted.sound);
+      if (wanted.sound !== current.sound) { setSound(wanted.sound); }
       if (wanted.navigation !== current.navigation) {
         current.navigation = wanted.navigation;
         showParts();
@@ -335,15 +337,15 @@ export async function createBoard(container, options = {}) {
 
   /** Whether moves are played at the move shown: while playing, and in a live game only at its latest move. */
   function canPlay() {
-    if (game.phase !== 'playing') return false;
-    if (game.mode === 'review') return true;
-    if (game.current.children.length) return false;
+    if (game.phase !== 'playing') { return false; }
+    if (game.mode === 'review') { return true; }
+    if (game.current.children.length) { return false; }
     // The latest move of the main line: every move from the start is its parent's first continuation.
     /** @type {Map<string, string>} */
     const first = new Map();
-    for (const summary of game.moves) if (summary.parentId !== null && !first.has(summary.parentId)) first.set(summary.parentId, summary.id);
+    for (const summary of game.moves) { if (summary.parentId !== null && !first.has(summary.parentId)) { first.set(summary.parentId, summary.id); } }
     let id = game.moves[0].id;
-    while (first.has(id)) id = /** @type {string} */ (first.get(id));
+    while (first.has(id)) { id = /** @type {string} */ (first.get(id)); }
     return id === game.current.id;
   }
 
@@ -352,11 +354,11 @@ export async function createBoard(container, options = {}) {
     const { size } = game;
     /** @type {(Color|null)[]} */
     const stones = Array(size * size).fill(null);
-    for (const stone of game.stones) stones[stone.y * size + stone.x] = stone.color;
+    for (const stone of game.stones) { stones[stone.y * size + stone.x] = stone.color; }
     // While counting, dead stones come off the board and are drawn faded instead.
     const counted = game.score && game.score.black !== null ? game.score : undefined;
     const dead = counted?.groups.filter(g => g.status === 'dead').flatMap(g => g.stones.map(p => ({ x: p.x, y: p.y, color: g.color })));
-    for (const stone of dead ?? []) stones[stone.y * size + stone.x] = null;
+    for (const stone of dead ?? []) { stones[stone.y * size + stone.x] = null; }
     const last = game.lastMove?.kind === 'play' ? game.lastMove.point : undefined;
     const covered = last && game.current.marks.some(mark => mark.at.x === last.x && mark.at.y === last.y);
     return {
@@ -377,8 +379,8 @@ export async function createBoard(container, options = {}) {
   /** @param {MoveSummary} summary */
   function moveLabel(summary) {
     const { move } = summary;
-    if (summary.parentId === null) return 'Start';
-    if (!move) return `Move ${summary.moveNumber}`;
+    if (summary.parentId === null) { return 'Start'; }
+    if (!move) { return `Move ${summary.moveNumber}`; }
     const color = move.color === 'black' ? 'Black' : 'White';
     const what = move.kind === 'pass' ? `${color} passes` : `${color} ${columnName(move.point.x)}${game.size - move.point.y}`;
     return `Move ${summary.moveNumber} · ${what}`;
@@ -402,12 +404,12 @@ export async function createBoard(container, options = {}) {
     // The tree is only shown in review; it's drawn again when the record's moves change.
     if (game.mode === 'review') {
       const moves = game.moves.map(summary => summary.id).join();
-      if (moves === drawnMoves) markMoveTree(tree, game);
+      if (moves === drawnMoves) { markMoveTree(tree, game); }
       else {
         renderMoveTree(tree, game, moveLabel, id => intend({ type: 'goToMove', move: id }));
         drawnMoves = moves;
       }
-      if (doc.activeElement !== comment) comment.value = game.current.comment ?? '';
+      if (doc.activeElement !== comment) { comment.value = game.current.comment ?? ''; }
     }
     surface.setAttribute('aria-label', `${game.size} by ${game.size} Go grid`);
     announce();
@@ -415,7 +417,7 @@ export async function createBoard(container, options = {}) {
 
   function announce() {
     const text = focus ? `${pointName(game.size, focus)}, ${stoneAt(focus) ?? 'empty'}` : '';
-    if (status.textContent !== text) status.textContent = text;
+    if (status.textContent !== text) { status.textContent = text; }
   }
 
   function moveCursor() {
@@ -429,23 +431,26 @@ export async function createBoard(container, options = {}) {
    */
   function display(value, source, action) {
     const before = game;
-    if (value === before) return;
+    if (value === before) { return; }
     game = value;
     // A refusal says why until the next change.
     message.textContent = '';
-    if (value.size !== before.size) hover = focus = undefined;
-    if (value.mode !== before.mode) showParts();
+    if (value.size !== before.size) { hover = focus = undefined; }
+    if (value.mode !== before.mode) { showParts(); }
     draw();
     // Every stone placed is heard, whether a person or code played it.
     const placed = value.lastMove?.kind === 'play' && value.current.parentId === before.current.id && (!action || action.type === 'play');
     if (placed && placement && current.sound) {
       placement.currentTime = 0;
       placement.play().catch(error => {
-        if (error.name !== 'AbortError') console.warn('Goban could not play the stone sound:', error);
+        // oxlint-disable-next-line no-console -- The board recovers from this; the console is the only place to report it.
+        if (error.name !== 'AbortError') { console.warn('Goban could not play the stone sound:', error); }
       });
     }
     const event = Object.freeze(action ? { source, action } : { source });
+    // oxlint-disable-next-line unicorn/no-useless-spread -- Copy first: a listener may subscribe or unsubscribe while the others run.
     for (const listener of [...listeners]) {
+      // oxlint-disable-next-line no-console -- One listener failing mustn't stop the others; its error goes to the console.
       try { listener(value, event); } catch (error) { console.error('Goban onChange listener failed:', error); }
     }
   }
@@ -456,19 +461,19 @@ export async function createBoard(container, options = {}) {
    * @param {Action} action @returns {Result|void}
    */
   function intend(action) {
-    if (events.signal.aborted) return;
+    if (events.signal.aborted) { return; }
     /** @type {Result|void} */
     let result;
     if (handler) {
       result = handler(action);
       // Nothing, or a promise from an async handler: the caller shows what it wants, when it wants.
-      if (result === undefined || typeof (/** @type {any} */ (result))?.then === 'function') return;
-      if (result?.ok !== true && result?.ok !== false) throw new TypeError('An intent handler returns a result, such as apply(board.state, action), or nothing.');
+      if (result === undefined || typeof (/** @type {any} */ (result))?.then === 'function') { return; }
+      if (result?.ok !== true && result?.ok !== false) { throw new TypeError('An intent handler returns a result, such as apply(board.state, action), or nothing.'); }
     } else {
       result = apply(game, action);
     }
-    if (result.ok) display(result.game, 'user', action);
-    else message.textContent = result.error.message;
+    if (result.ok) { display(result.game, 'user', action); }
+    else { message.textContent = result.error.message; }
     return result;
   }
 
@@ -478,12 +483,12 @@ export async function createBoard(container, options = {}) {
       const status = game.score?.groups.find(g => g.stones.some(p => p.x === point.x && p.y === point.y))?.status ?? 'alive';
       return intend({ type: 'markGroup', point, status: CYCLE[status] });
     }
-    if (tool === 'play') return intend({ type: 'play', point });
+    if (tool === 'play') { return intend({ type: 'play', point }); }
     const marks = game.current.marks;
     const existing = marks.find(mark => mark.at.x === point.x && mark.at.y === point.y);
     // Clicking a point that already has this tool's mark takes it off.
-    if (existing?.kind === tool) return intend({ type: 'clearMark', point });
-    if (tool === 'label') return intend({ type: 'labelPoint', point, text: nextLabel(marks) });
+    if (existing?.kind === tool) { return intend({ type: 'clearMark', point }); }
+    if (tool === 'label') { return intend({ type: 'labelPoint', point, text: nextLabel(marks) }); }
     return intend({ type: 'markPoint', point, shape: /** @type {Shape} */ (tool) });
   }
 
@@ -503,26 +508,26 @@ export async function createBoard(container, options = {}) {
   }
 
   listen(surface, 'pointermove', event => {
-    if (event.pointerType === 'touch') return;
+    if (event.pointerType === 'touch') { return; }
     const point = intersectionAt(event);
-    if (point?.x === hover?.x && point?.y === hover?.y && !focus) return;
+    if (point?.x === hover?.x && point?.y === hover?.y && !focus) { return; }
     hover = point;
     focus = undefined;
     moveCursor();
   });
   listen(surface, 'pointerleave', () => {
-    if (!hover) return;
+    if (!hover) { return; }
     hover = undefined;
     moveCursor();
   });
   listen(surface, 'blur', () => { focus = undefined; moveCursor(); });
   listen(surface, 'click', event => {
     const point = intersectionAt(event);
-    if (point) choose(point);
+    if (point) { choose(point); }
   });
   listen(surface, 'keydown', event => {
     const direction = directions[event.key];
-    if (!direction && event.key !== 'Enter' && event.key !== ' ') return;
+    if (!direction && event.key !== 'Enter' && event.key !== ' ') { return; }
     event.preventDefault();
     hover = undefined;
     const size = game.size;
@@ -541,7 +546,7 @@ export async function createBoard(container, options = {}) {
   // board or a text field, uses the key.
   listen(root, 'keydown', event => {
     const target = /** @type {HTMLElement} */ (event.target);
-    if (!current.navigation || event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
+    if (!current.navigation || event.defaultPrevented || ['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) { return; }
     if (event.key === 'ArrowLeft' && !previous.disabled) { event.preventDefault(); intend({ type: 'previousMove' }); }
     if (event.key === 'ArrowRight' && !next.disabled) { event.preventDefault(); intend({ type: 'nextMove' }); }
   });
@@ -553,16 +558,16 @@ export async function createBoard(container, options = {}) {
   return {
     get state() { return game; },
     show(value) {
-      if (events.signal.aborted) throw new Error('The board has been destroyed.');
+      if (events.signal.aborted) { throw new Error('The board has been destroyed.'); }
       display(checkGame(value), 'api');
     },
     onChange(listener) {
-      if (typeof listener !== 'function') throw new TypeError('onChange needs a function.');
+      if (typeof listener !== 'function') { throw new TypeError('onChange needs a function.'); }
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
     onIntent(value) {
-      if (value !== null && typeof value !== 'function') throw new TypeError('onIntent needs a function, or null to stop.');
+      if (value !== null && typeof value !== 'function') { throw new TypeError('onIntent needs a function, or null to stop.'); }
       handler = value;
     },
     configure,
@@ -585,13 +590,13 @@ export async function createBoard(container, options = {}) {
  *   navigation?: unknown, sound?: unknown }} settings
  */
 function checkSettings({ style, view, coordinates, background, stats, navigation, sound }) {
-  if (style !== 'classic' && style !== 'realistic') throw new TypeError('Style must be classic or realistic.');
-  if (view !== 'top' && view !== 'seated') throw new TypeError('View must be top or seated.');
-  if (typeof coordinates !== 'boolean') throw new TypeError('Coordinates must be true or false.');
+  if (style !== 'classic' && style !== 'realistic') { throw new TypeError('Style must be classic or realistic.'); }
+  if (view !== 'top' && view !== 'seated') { throw new TypeError('View must be top or seated.'); }
+  if (typeof coordinates !== 'boolean') { throw new TypeError('Coordinates must be true or false.'); }
   if (background !== 'dark' && background !== 'light' && background !== 'transparent') {
     throw new TypeError('Background must be dark, light, or transparent.');
   }
-  if (typeof stats !== 'boolean') throw new TypeError('Stats must be true or false.');
-  if (typeof navigation !== 'boolean') throw new TypeError('Navigation must be true or false.');
-  if (typeof sound !== 'boolean') throw new TypeError('Sound must be true or false.');
+  if (typeof stats !== 'boolean') { throw new TypeError('Stats must be true or false.'); }
+  if (typeof navigation !== 'boolean') { throw new TypeError('Navigation must be true or false.'); }
+  if (typeof sound !== 'boolean') { throw new TypeError('Sound must be true or false.'); }
 }

@@ -16,9 +16,9 @@ for (const { viewport, dpr, hd } of [
     const box = await surface.boundingBox();
     await surface.click({ position: { x: box.width / 2, y: box.height / 2 } });
     const [backingWidth, expected] = await canvas.evaluate(element => [element.width, Math.min(2048, Math.round(element.clientWidth * devicePixelRatio))]);
-    if (backingWidth !== expected) throw new Error(`Expected ${expected} backing pixels, got ${backingWidth}`);
-    if (hd) await tab.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/stones-hd.mjs')));
-    if (requests.some(url => url.endsWith('/stones-hd.mjs')) !== hd) throw new Error('Unexpected high-resolution asset loading');
+    if (backingWidth !== expected) { throw new Error(`Expected ${expected} backing pixels, got ${backingWidth}`); }
+    if (hd) { await tab.waitForFunction(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/stones-hd.mjs'))); }
+    if (requests.some(url => url.endsWith('/stones-hd.mjs')) !== hd) { throw new Error('Unexpected high-resolution asset loading'); }
     if (hd) {
       // Once the sharp stones arrive, the board must redraw with them.
       await tab.goto('http://127.0.0.1:8768/test/fixture.html');
@@ -31,12 +31,12 @@ for (const { viewport, dpr, hd } of [
         board.show(play(board.state, { x: 5, y: 4 }).game);
         const canvas = host.querySelector('canvas');
         const first = canvas.toDataURL();
-        for (let i = 0; i < 100 && canvas.toDataURL() === first; i++) await new Promise(r => { setTimeout(r, 50); });
+        for (let i = 0; i < 100 && canvas.toDataURL() === first; i++) { await new Promise(r => { setTimeout(r, 50); }); }
         const swapped = canvas.toDataURL() !== first;
         board.destroy();
         return swapped;
       });
-      if (!swapped) throw new Error('High-resolution stones loaded but the board never showed them');
+      if (!swapped) { throw new Error('High-resolution stones loaded but the board never showed them'); }
     }
   } finally {
     await context.close();

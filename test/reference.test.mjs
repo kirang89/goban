@@ -20,7 +20,7 @@ function compare(size, moves) {
     try {
       result = { state: move === null ? game.pass() : game.play(move) };
     } catch (error) {
-      if (!(error instanceof IllegalMoveError)) throw error;
+      if (!(error instanceof IllegalMoveError)) { throw error; }
       result = { state: game.getState(), error: error.reason };
     }
     assert.deepEqual(result, trace[index], `First divergence: ${JSON.stringify({ size, moves: moves.slice(0, index + 1) })}`);
@@ -68,7 +68,7 @@ for (const size of [9, 13, 19]) {
     for (const seed of [19, 1971, 8219]) {
       let state = seed;
       const random = (n) => {
-        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
         return Math.floor(state / 2 ** 32 * n);
       };
       const moves = Array.from({ length: 240 }, () => random(25) === 0 ? null : point(random(size + 1), random(size + 1)));
@@ -87,7 +87,7 @@ function compareScore(size, moves, { rules, komi = rules === 'chinese' ? 7.5 : 6
   let game = openSgf(header, { mode: 'play' }).game;
   const accepted = [];
   for (const move of moves) {
-    if (game.phase === 'scoring') game = resumePlay(game).game;
+    if (game.phase === 'scoring') { game = resumePlay(game).game; }
     const result = move === null ? pass(game) : play(game, move);
     if (result.ok) {
       game = result.game;
@@ -100,7 +100,7 @@ function compareScore(size, moves, { rules, komi = rules === 'chinese' ? 7.5 : 6
   }
   for (const { point: at, status } of statuses) {
     const result = markGroup(game, at, status);
-    if (result.ok) game = result.game;
+    if (result.ok) { game = result.game; }
   }
   const marked = game.score.groups.filter(group => group.status !== 'alive')
     .flatMap(group => group.stones.map(({ x, y }) => ({ x, y, status: group.status })));
@@ -120,7 +120,7 @@ function compareScore(size, moves, { rules, komi = rules === 'chinese' ? 7.5 : 6
 test('Lean and Goban count the same score for dead and seki groups', () => {
   // Black walls column E, White column F; Black invades at H2 and White at B8.
   const moves = [];
-  for (let y = 0; y < 9; y++) moves.push(point(4, y), point(5, y));
+  for (let y = 0; y < 9; y++) { moves.push(point(4, y), point(5, y)); }
   moves.push(point(7, 7), point(1, 1), null, null);
   for (const rules of ['japanese', 'chinese']) {
     compareScore(9, moves, { rules });
@@ -136,17 +136,17 @@ test('Lean and Goban count the same score for dead and seki groups', () => {
 for (const size of [9, 13, 19]) {
   test(`Lean and Goban count the same score after seeded ${size}×${size} games with random statuses`, () => {
     const seen = new Set();
-    for (const seed of [7, 4242, 90210]) {
+    for (const seed of [7, 4242, 90_210]) {
       let state = seed;
       const random = (n) => {
-        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
         return Math.floor(state / 2 ** 32 * n);
       };
       const moves = Array.from({ length: 200 }, () => random(30) === 0 ? null : point(random(size), random(size)));
       // Random statuses on random points; empty points are refused with not-a-group and skipped.
       const statuses = Array.from({ length: 10 }, () => ({ point: point(random(size), random(size)), status: ['alive', 'dead', 'seki'][random(3)] }));
       for (const rules of ['japanese', 'chinese']) {
-        for (const status of compareScore(size, moves, { rules, statuses }).marked) seen.add(status);
+        for (const status of compareScore(size, moves, { rules, statuses }).marked) { seen.add(status); }
       }
     }
     assert.deepEqual([...seen].sort(), ['dead', 'seki'], 'the random statuses marked both dead and seki groups');
@@ -161,9 +161,10 @@ function movesFrom(rows) {
   return Array.from({ length: Math.max(black.length, white.length) }, (_, i) => [black[i] ?? null, white[i] ?? null]).flat();
 }
 
+const halfPoints = lean => [lean.black2 / 2, lean.white2 / 2];
+
 test('Lean and Goban agree on seki, ko, jigo, two eyes, and an empty board', () => {
   const halves = Array(9).fill('....XO...');
-  const halfPoints = lean => [lean.black2 / 2, lean.white2 / 2];
   // Seki without eyes: A9 and D9 are shared liberties, dame whether or not the groups are marked seki.
   const seki = movesFrom(['.XX.XO...', 'OOOOXO...', 'XXXXXO...', ...halves.slice(3)]);
   const sekiGroups = [{ point: point(1, 0), status: 'seki' }, { point: point(0, 1), status: 'seki' }];

@@ -50,7 +50,7 @@ function loadHDStones() {
 /** @param {HTMLCanvasElement} canvas */
 function context2D(canvas) {
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas 2D is required.');
+  if (!ctx) { throw new Error('Canvas 2D is required.'); }
   return ctx;
 }
 
@@ -132,8 +132,8 @@ export async function createClassicRenderer(container, { coordinates }) {
   function resize() {
     const ratio = doc.defaultView?.devicePixelRatio || 1;
     const w = Math.min(maxBackingWidth, Math.round(canvas.clientWidth * ratio));
-    if (w < 1) return false;
-    if (gridSize && w === canvas.width) return true;
+    if (w < 1) { return false; }
+    if (gridSize && w === canvas.width) { return true; }
     canvas.width = base.width = w;
     canvas.height = base.height = Math.max(1, Math.round(height * w / width));
     for (const context of [ctx, background]) {
@@ -153,8 +153,9 @@ export async function createClassicRenderer(container, { coordinates }) {
       requestedHD = true;
       loadHDStones().then(([black, white]) => {
         hdSprites = { black, white };
-        if (cachedFrame) gridSize = cachedFrame = undefined;
+        if (cachedFrame) { gridSize = cachedFrame = undefined; }
         paint();
+      // oxlint-disable-next-line no-console -- The board recovers from this; the console is the only place to report it.
       }, error => console.warn('Goban could not load high-resolution stones:', error));
     }
     const images = (needsHD && hdSprites ? hdSprites : sprites)[color];
@@ -168,18 +169,18 @@ export async function createClassicRenderer(container, { coordinates }) {
   /** @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame */
   function drawStones(ctx, { size, stones, dead }) {
     for (const [i, color] of stones.entries()) {
-      if (color) drawStone(ctx, size, { x: i % size, y: Math.floor(i / size) }, color);
+      if (color) { drawStone(ctx, size, { x: i % size, y: Math.floor(i / size) }, color); }
     }
-    for (const stone of dead ?? []) drawStone(ctx, size, stone, stone.color, DEAD_OPACITY);
+    for (const stone of dead ?? []) { drawStone(ctx, size, stone, stone.color, DEAD_OPACITY); }
   }
 
   /** @param {boolean} [cursorOnly] Only the cursor changed since the last paint. */
   function paint(cursorOnly = false) {
-    if (destroyed || !frame || !resize()) return;
+    if (destroyed || !frame || !resize()) { return; }
     const { size, lastMove, marks } = frame;
     const palette = palettes[frame.background];
     if (gridSize !== size || gridPalette !== palette || (cachedFrame && cachedFrame !== frame)) {
-      if (palette.fill) grain ??= createGrain(background);
+      if (palette.fill) { grain ??= createGrain(background); }
       drawSlab(background, wood, palette, grain);
       drawGrid(background, size, coordinates ? palette : undefined);
       gridSize = size;
@@ -192,13 +193,13 @@ export async function createClassicRenderer(container, { coordinates }) {
       cachedFrame = frame;
     }
     // A transparent copy won't cover pixels left by the previous frame.
-    if (!palette.fill) ctx.clearRect(0, 0, width, height);
+    if (!palette.fill) { ctx.clearRect(0, 0, width, height); }
     ctx.drawImage(base, 0, 0, width, height);
-    if (!cachedFrame) drawStones(ctx, frame);
+    if (!cachedFrame) { drawStones(ctx, frame); }
     const { previewStone, focus } = cursor;
-    if (previewStone) drawStone(ctx, size, previewStone, previewStone.color, 0.5);
-    if (lastMove) drawMark(ctx, frame, { at: lastMove, kind: 'circle' }, classicLayout);
-    for (const mark of marks) drawMark(ctx, frame, mark, classicLayout);
+    if (previewStone) { drawStone(ctx, size, previewStone, previewStone.color, 0.5); }
+    if (lastMove) { drawMark(ctx, frame, { at: lastMove, kind: 'circle' }, classicLayout); }
+    for (const mark of marks) { drawMark(ctx, frame, mark, classicLayout); }
     drawTerritory(ctx, frame, classicLayout);
     if (focus) {
       const [x, y] = project(size, focus);
@@ -225,7 +226,7 @@ export async function createClassicRenderer(container, { coordinates }) {
       paint(true);
     },
     intersectionAt(x, y) {
-      if (!frame) return;
+      if (!frame) { return; }
       const { size } = frame;
       const rect = canvas.getBoundingClientRect();
       const middle = (size - 1) / 2;
@@ -235,7 +236,7 @@ export async function createClassicRenderer(container, { coordinates }) {
       // Each edge point owns half a space past the edge line, like interior points.
       // Smaller boards space out the grid, so their edge stones reach further out.
       const limit = (middle + 0.5) * step;
-      if (Math.abs(px) >= limit || Math.abs(py) >= limit) return;
+      if (Math.abs(px) >= limit || Math.abs(py) >= limit) { return; }
       return { x: Math.round(px / step + middle), y: Math.round(py / step + middle) };
     },
     // Classic draws only when something changes, so it has no frame rate to show.
@@ -265,7 +266,7 @@ function createGrain(ctx) {
   }
   tileCtx.putImageData(pixels, 0, 0);
   const pattern = ctx.createPattern(tile, 'repeat');
-  if (!pattern) throw new Error('Could not create the background grain.');
+  if (!pattern) { throw new Error('Could not create the background grain.'); }
   return pattern;
 }
 
@@ -319,13 +320,15 @@ function drawGrid(ctx, size, palette) {
   const middle = end / 2;
   const inset = size === 9 ? 2 : 3;
   const stars = [inset, middle, end - inset];
-  for (const y of stars) for (const x of stars) {
-    if (size === 9 && (x === middle) !== (y === middle)) continue;
-    ctx.beginPath();
-    ctx.arc(...project(size, { x, y }), 4.2, 0, 2 * Math.PI);
-    ctx.fill();
+  for (const y of stars) {
+    for (const x of stars) {
+      if (size === 9 && (x === middle) !== (y === middle)) { continue; }
+      ctx.beginPath();
+      ctx.arc(...project(size, { x, y }), 4.2, 0, 2 * Math.PI);
+      ctx.fill();
+    }
   }
-  if (!palette) return;
+  if (!palette) { return; }
   ctx.save();
   ctx.fillStyle = palette.ink;
   const scale = ctx.canvas.width / width;
@@ -372,7 +375,7 @@ export function drawDeadDiscs(ctx, frame, { project, spacing }) {
  * @param {CanvasRenderingContext2D} ctx @param {ResolvedFrame} frame @param {MarkLayout} layout
  */
 export function drawTerritory(ctx, frame, { project, spacing }) {
-  if (!frame.territory) return;
+  if (!frame.territory) { return; }
   const half = spacing(frame.size) * 0.13;
   ctx.strokeStyle = '#6f7469';
   ctx.lineWidth = Math.max(1.5, half / 3);
@@ -441,6 +444,6 @@ export function drawMark(ctx, frame, mark, { project, spacing }) {
     ctx.moveTo(x - radius, y - radius); ctx.lineTo(x + radius, y + radius);
     ctx.moveTo(x + radius, y - radius); ctx.lineTo(x - radius, y + radius);
   }
-  if (kind === 'dot') ctx.fill();
-  else ctx.stroke();
+  if (kind === 'dot') { ctx.fill(); }
+  else { ctx.stroke(); }
 }

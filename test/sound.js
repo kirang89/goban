@@ -29,28 +29,28 @@ const click = (fx, fy) => surface.click({ position: { x: box.width * fx, y: box.
 try {
   await inPage(`window.board.configure({}).then(s => { document.documentElement.dataset.sound = String(s.sound); });`);
   await page.waitForFunction(() => document.documentElement.dataset.sound !== undefined);
-  if (await soundSetting() !== 'false') throw new Error('Stone sound should start off');
+  if (await soundSetting() !== 'false') { throw new Error('Stone sound should start off'); }
   await click(0.5, 0.5);
-  if (await plays() !== 0 || await loaded()) throw new Error('Sound played or loaded while switched off');
+  if (await plays() !== 0 || await loaded()) { throw new Error('Sound played or loaded while switched off'); }
   await setSound(true);
   await page.waitForTimeout(300);
-  if (await soundSetting() !== 'true') throw new Error('configure did not report the sound on');
+  if (await soundSetting() !== 'true') { throw new Error('configure did not report the sound on'); }
   await click(0.6, 0.5);
-  if (await plays() !== 1) throw new Error('A stone played by a person was silent');
+  if (await plays() !== 1) { throw new Error('A stone played by a person was silent'); }
   await click(0.6, 0.5);
-  if (await plays() !== 1) throw new Error('A refused move made a sound');
+  if (await plays() !== 1) { throw new Error('A refused move made a sound'); }
   // A move made by code is heard too.
   await inPage(`window.board.show(window.playMove(window.board.state, { x: 1, y: 1 }).game);`);
   await page.waitForTimeout(200);
-  if (await plays() !== 2) throw new Error('A stone played by code was silent');
+  if (await plays() !== 2) { throw new Error('A stone played by code was silent'); }
   // Navigation and marks aren't placements.
   await page.getByRole('button', { name: 'Previous move' }).click();
   await page.getByRole('button', { name: 'Next move' }).click();
-  if (await plays() !== 2) throw new Error('Moving through the game made a sound');
+  if (await plays() !== 2) { throw new Error('Moving through the game made a sound'); }
   await setSound(false);
   await page.waitForTimeout(100);
   await click(0.3, 0.3);
-  if (await plays() !== 2) throw new Error('Sound played after switching it off');
+  if (await plays() !== 2) { throw new Error('Sound played after switching it off'); }
 } finally {
   await inPage(`window.board.destroy();`);
 }

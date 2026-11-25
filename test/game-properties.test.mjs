@@ -11,9 +11,9 @@ const NAVIGATION = new Set(['goToMove', 'nextMove', 'previousMove', 'setMode']);
 /** The latest move of the main line: from the start, each move's first continuation. */
 function latest(game) {
   const first = new Map();
-  for (const m of game.moves) if (m.parentId !== null && !first.has(m.parentId)) first.set(m.parentId, m.id);
+  for (const m of game.moves) { if (m.parentId !== null && !first.has(m.parentId)) { first.set(m.parentId, m.id); } }
   let id = game.moves[0].id;
-  while (first.has(id)) id = first.get(id);
+  while (first.has(id)) { id = first.get(id); }
   return id;
 }
 
@@ -21,29 +21,29 @@ function randomAction(random, game, seenIds) {
   const point = () => ({ x: random(game.size + 2) - 1, y: random(game.size + 2) - 1 });
   const stone = () => game.stones.length && random(2) ? (({ x, y }) => ({ x, y }))(game.stones[random(game.stones.length)]) : point();
   const kind = random(100);
-  if (kind < 40) return { type: 'play', point: point() };
-  if (kind < 46) return { type: 'pass' };
-  if (kind < 47) return { type: 'resign' };
-  if (kind < 53) return { type: 'goToMove', move: random(5) ? seenIds[random(seenIds.length)] : 'nowhere' };
-  if (kind < 58) return { type: 'previousMove' };
-  if (kind < 61) return { type: 'nextMove' };
-  if (kind < 64) return { type: 'markPoint', point: point(), shape: ['circle', 'triangle', 'square', 'cross', 'dot'][random(5)] };
-  if (kind < 66) return { type: 'labelPoint', point: point(), text: 'ABC'[random(3)] };
-  if (kind < 68) return { type: 'clearMark', point: point() };
-  if (kind < 70) return { type: 'setComment', text: random(2) ? '' : `note ${random(9)}` };
-  if (kind < 80) return { type: 'markGroup', point: stone(), status: ['alive', 'dead', 'seki'][random(3)] };
-  if (kind < 83) return { type: 'acceptScore' };
-  if (kind < 86) return { type: 'resumePlay' };
-  if (kind < 90) return { type: 'setMode', mode: random(2) ? 'play' : 'review' };
+  if (kind < 40) { return { type: 'play', point: point() }; }
+  if (kind < 46) { return { type: 'pass' }; }
+  if (kind < 47) { return { type: 'resign' }; }
+  if (kind < 53) { return { type: 'goToMove', move: random(5) ? seenIds[random(seenIds.length)] : 'nowhere' }; }
+  if (kind < 58) { return { type: 'previousMove' }; }
+  if (kind < 61) { return { type: 'nextMove' }; }
+  if (kind < 64) { return { type: 'markPoint', point: point(), shape: ['circle', 'triangle', 'square', 'cross', 'dot'][random(5)] }; }
+  if (kind < 66) { return { type: 'labelPoint', point: point(), text: 'ABC'[random(3)] }; }
+  if (kind < 68) { return { type: 'clearMark', point: point() }; }
+  if (kind < 70) { return { type: 'setComment', text: random(2) ? '' : `note ${random(9)}` }; }
+  if (kind < 80) { return { type: 'markGroup', point: stone(), status: ['alive', 'dead', 'seki'][random(3)] }; }
+  if (kind < 83) { return { type: 'acceptScore' }; }
+  if (kind < 86) { return { type: 'resumePlay' }; }
+  if (kind < 90) { return { type: 'setMode', mode: random(2) ? 'play' : 'review' }; }
   // Malformed JSON from an agent.
   return [{ type: 'play' }, { type: 'markPoint', point: point(), shape: 'star' }, { type: 'fly' }, null, { type: 'play', point: { x: 0.5, y: 1 } }][random(5)];
 }
 
-for (const seed of [1, 29, 314, 2718, 65537]) {
+for (const seed of [1, 29, 314, 2718, 65_537]) {
   test(`seeded action sequence ${seed}: values never change, IDs never move, play mode stays live`, () => {
     let state = seed;
     const random = n => {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0;
       return Math.floor(state / 2 ** 32 * n);
     };
     const size = [9, 13, 19][seed % 3];
@@ -55,8 +55,8 @@ for (const seed of [1, 29, 314, 2718, 65537]) {
     const record = value => {
       for (const m of value.moves) {
         const what = JSON.stringify([m.parentId, m.move, m.moveNumber]);
-        if (!named.has(m.id)) named.set(m.id, what);
-        else assert.equal(named.get(m.id), what, `ID ${m.id} names a different move`);
+        if (!named.has(m.id)) { named.set(m.id, what); }
+        else { assert.equal(named.get(m.id), what, `ID ${m.id} names a different move`); }
       }
     };
     record(game);
@@ -80,22 +80,22 @@ for (const seed of [1, 29, 314, 2718, 65537]) {
           assert.equal(result.error.code, 'not-in-review');
           counts.reviewRefused++;
         }
-        if (result.error.code === 'not-at-latest-move') counts.liveRefused++;
+        if (result.error.code === 'not-at-latest-move') { counts.liveRefused++; }
         continue;
       }
       counts.ok++;
       const next = result.game;
       // Review-only functions never succeed in play mode.
       assert.ok(!(game.mode === 'play' && REVIEW_ONLY.has(action.type)), `${action.type} succeeded in play mode`);
-      if (action.type !== 'openSgf') record(next);
+      if (action.type !== 'openSgf') { record(next); }
       // Play mode is a live game: a change other than navigation happens only at the latest move,
       // and keeps every earlier move as it was; new moves only follow the latest move.
       if (game.mode === 'play' && !NAVIGATION.has(action.type) && next !== game) {
         counts.playModeChanges++;
         assert.equal(game.current.id, latest(game), `${action.type} changed a live game away from its latest move`);
         const old = new Map(game.moves.map(m => [m.id, JSON.stringify(m)]));
-        for (const [id, json] of old) assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json);
-        for (const m of next.moves) if (!old.has(m.id)) assert.equal(m.parentId, latest(game));
+        for (const [id, json] of old) { assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json); }
+        for (const m of next.moves) { if (!old.has(m.id)) { assert.equal(m.parentId, latest(game)); } }
       }
       game = next;
       values.push({ game, json: JSON.stringify(game), sgf: saveSgf(game) });
@@ -106,6 +106,6 @@ for (const seed of [1, 29, 314, 2718, 65537]) {
       assert.equal(saveSgf(value.game), value.sgf);
     }
     // The sequence exercised what it checks.
-    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo']) assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`);
+    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
   });
 }

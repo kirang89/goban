@@ -13,7 +13,7 @@ const result = await page.evaluate(async () => {
   const failures = [];
   try {
     for (const view of ['top', 'seated']) {
-      if ((await board.configure({ view })).view !== view) return `Could not switch to ${view}`;
+      if ((await board.configure({ view })).view !== view) { return `Could not switch to ${view}`; }
       // Each view starts from an empty board, since every click plays a stone.
       board.show(newGame());
       // The renderer sizes its canvases on its first frames.
@@ -24,13 +24,15 @@ const result = await page.evaluate(async () => {
         const ctx = overlay.getContext('2d');
         const { data, width, height } = ctx.getImageData(0, 0, overlay.width, overlay.height);
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
-          const i = (y * width + x) * 4;
-          if (data[i + 3] > 200 && data[i] > 240 && data[i + 1] > 210 && data[i + 1] < 240 && data[i + 2] > 140 && data[i + 2] < 190) {
-            x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        for (let y = 0; y < height; y++) {
+          for (let x = 0; x < width; x++) {
+            const i = (y * width + x) * 4;
+            if (data[i + 3] > 200 && data[i] > 240 && data[i + 1] > 210 && data[i + 1] < 240 && data[i + 2] > 140 && data[i + 2] < 190) {
+              x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+            }
           }
         }
-        if (x0 === Infinity) return null;
+        if (x0 === Infinity) { return null; }
         const r = overlay.getBoundingClientRect();
         return { x: r.left + (x0 + x1 + 1) / 2 * r.width / width, y: r.top + (y0 + y1 + 1) / 2 * r.height / height };
       };
@@ -48,7 +50,7 @@ const result = await page.evaluate(async () => {
         const before = board.state.moveNumber;
         surface.dispatchEvent(new MouseEvent('click', { clientX: centre.x, clientY: centre.y, bubbles: true }));
         const got = board.state.moveNumber > before ? lastPlayed() : null;
-        if (got?.x !== target.x || got?.y !== target.y) failures.push(`${view}: clicked ${target.x},${target.y}, got ${got ? `${got.x},${got.y}` : 'nothing'}`);
+        if (got?.x !== target.x || got?.y !== target.y) { failures.push(`${view}: clicked ${target.x},${target.y}, got ${got ? `${got.x},${got.y}` : 'nothing'}`); }
       }
       surface.blur();
     }
@@ -57,5 +59,5 @@ const result = await page.evaluate(async () => {
   }
   return failures.length ? failures.join('; ') : 'ok';
 });
-if (result !== 'ok') throw new Error(result);
+if (result !== 'ok') { throw new Error(result); }
 return 'Clicks land on the drawn intersection at corners and inside, in the top and seated views';

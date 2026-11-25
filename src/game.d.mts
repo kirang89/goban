@@ -62,14 +62,14 @@ export interface Score {
   /** Points for each side, komi included for White; null after resignation. */
   readonly black: number | null;
   readonly white: number | null;
-  readonly territory: { readonly black: readonly Point[]; readonly white: readonly Point[] };
+  readonly territory: { readonly black: ReadonlyArray<Point>; readonly white: ReadonlyArray<Point> };
   /**
    * Empty points counted for neither side: points bordered by both colours, and, under Japanese
    * rules, the empty areas a seki group touches. Dead stones' points count as empty.
    */
-  readonly dame: readonly Point[];
+  readonly dame: ReadonlyArray<Point>;
   /** Every group on the board, with its status. */
-  readonly groups: readonly { readonly stones: readonly Point[]; readonly color: Color; readonly status: GroupStatus }[];
+  readonly groups: ReadonlyArray<{ readonly stones: ReadonlyArray<Point>; readonly color: Color; readonly status: GroupStatus }>;
 }
 
 /**
@@ -83,7 +83,7 @@ export interface Game {
   readonly komi: number;
   readonly mode: Mode;
   /** The position at the move being viewed. */
-  readonly stones: readonly Readonly<Stone>[];
+  readonly stones: ReadonlyArray<Readonly<Stone>>;
   readonly toPlay: Color;
   /** Stones each side has captured. */
   readonly prisoners: Readonly<Record<Color, number>>;
@@ -93,12 +93,12 @@ export interface Game {
   readonly current: {
     readonly id: MoveId;
     readonly parentId: MoveId | null;
-    readonly children: readonly MoveId[];
-    readonly marks: readonly Mark[];
+    readonly children: ReadonlyArray<MoveId>;
+    readonly marks: ReadonlyArray<Mark>;
     readonly comment: string | null;
   };
   /** Every move in the record, parents before children, variations in order. */
-  readonly moves: readonly MoveSummary[];
+  readonly moves: ReadonlyArray<MoveSummary>;
   /**
    * 'scoring' after two passes in a row, while groups are marked; 'over' at the move where the game
    * ended (an accepted score, a resignation, or a file's result). Moves wait in both.
