@@ -11,3 +11,9 @@ test-results/
 /examples/tmp/
 *.log
 *.tmp
+
+# TLC's working files, if run by hand instead of through tla/check.sh or tla/traces.sh
+/tla/states/
+/tla/*_TTrace_*
+# Traces written for replay; tla/traces/ keeps only the committed samples
+/tla/traces/out/
