@@ -30,7 +30,9 @@ jobs:
         uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: npm ci
         working-directory: docs
-      - name: Build the site
+      # Regenerates the API reference from src/index.d.mts (docs/api/ isn't committed), then
+      # builds the docs and puts the whole site together.
+      - name: Build the site, with a fresh API reference
         run: scripts/build-site.sh _site
         env:
           SITE_URL: ${{ steps.pages.outputs.base_url }}/

@@ -15,6 +15,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 out="${1:-$root/_site}"
 export SITE_URL="${SITE_URL:-https://kirang89.github.io/goban/}"
 
+# npm run build runs TypeDoc first, so the API reference always matches src/index.d.mts.
 cd "$root/docs"
 [ -d node_modules ] || npm ci
 npm run build
