@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Goban · A Go board for the web</title>
+<meta name="description" content="A dependency-free Go board for web pages. Play, review, and read and write SGF files, with rules checked against proofs in Lean.">
+<meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Goban · A Go board for the web">
+<meta property="og:description" content="Play, review, and read SGF on any page. No dependencies, no build step.">
+<meta property="og:url" content="https://kirang89.github.io/goban/">
+<meta property="og:image" content="https://kirang89.github.io/goban/social.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="preload" href="./fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="./fonts/inter-tight.woff2" as="font" type="font/woff2" crossorigin>
+<script src="./theme.js"></script>
+<script type="importmap">{ "imports": { "@kiranpg/goban": "./src/index.mjs" } }</script>
+<link rel="stylesheet" href="./site.css">
+<style>
+  .page {
+    min-height: 100vh; min-height: 100svh; padding: 34px 6vw 40px;
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto 1fr;
+    grid-template-areas: 'nav nav' 'copy board'; column-gap: 4vw;
+  }
+  .site-nav { grid-area: nav; }
+
+  .copy { grid-area: copy; align-self: center; max-width: 600px; padding: 4vh 0; }
+  h1 { margin: 18px 0 22px; font: 340 clamp(48px, 6.6vw, 108px)/.9 var(--serif); letter-spacing: -.045em; font-variation-settings: 'opsz' 144; }
+  h1 em { font-style: italic; font-weight: 300; color: var(--accent); }
+  .lede { max-width: 430px; margin: 0 0 30px; font-size: 18px; line-height: 1.55; color: var(--muted); }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-flex; padding: 14px 22px; border-radius: 999px; background: var(--btn-bg); color: var(--btn-ink); text-decoration: none; font-weight: 500; }
+  .install { appearance: none; cursor: copy; display: inline-flex; gap: 10px; align-items: center; padding: 13px 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font: 400 14px var(--mono); }
+  .install small { font: 500 11px var(--sans); color: var(--soft); min-width: 42px; text-align: right; }
+
+  /* The board with its settings underneath. */
+  .board-col { grid-area: board; align-self: center; justify-self: end; width: min(calc(100vh - 210px), 100%); display: grid; gap: 22px; padding-top: 24px; }
+  /* The board's area keeps the classic board's proportions whatever the style or view, so switching
+     never moves the toggles. The wider seated view sits at the bottom of it, just above them. */
+  .stage { width: 100%; aspect-ratio: .989; display: grid; align-items: end; }
+  .stage > div { border-radius: 14px; overflow: hidden; box-shadow: 0 40px 80px -20px var(--shadow); transition: box-shadow .4s; }
+  .stage.flat > div { overflow: visible; border-radius: 0; box-shadow: none; filter: drop-shadow(0 34px 44px var(--shadow)); }
+  .stage .goban { --goban-font: var(--sans); }
+
+  .knobs { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 28px; font-size: 12px; color: var(--soft); }
+  .knobs fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 2px; align-items: center; transition: opacity .25s, transform .25s; }
+  .knobs fieldset[hidden] { display: flex; opacity: 0; transform: translateX(-8px); pointer-events: none; visibility: hidden; }
+  .knobs legend { float: left; margin-right: 10px; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+  .knobs button { appearance: none; cursor: pointer; border: 1px solid var(--line); background: transparent; padding: 6px 11px; font-size: 13px; font-weight: 500; }
+  .knobs button:first-of-type { border-radius: 999px 0 0 999px; }
+  .knobs button:last-of-type { border-radius: 0 999px 999px 0; }
+  .knobs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+
+  @media (max-width: 900px) {
+    .page { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'nav' 'copy' 'board'; padding: 22px 20px 40px; row-gap: 22px; }
+    .copy { padding: 4vh 0 0; }
+    .lede { font-size: 17px; }
+    .board-col { justify-self: center; width: 100%; padding-top: 0; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="site-nav" aria-label="Main">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="currentColor"/><circle cx="16" cy="15" r="6.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></svg>
+      Goban
+    </a>
+    <div class="links">
+      <a href="./docs/">Docs</a>
+      <a href="./demo">Demo</a>
+      <a href="https://github.com/kirang89/goban">GitHub ↗</a>
+      <button class="theme" type="button" data-theme-toggle aria-label="Dark theme" aria-pressed="false"><i></i><span>Light</span></button>
+    </div>
+  </nav>
+
+  <main class="copy">
+    <div class="eyebrow">A Go board for the web</div>
+    <h1>Place a stone.<br><em>Nothing else</em><br>to install.</h1>
+    <p class="lede">Play, review, and read SGF on any page. No dependencies, no build step, rules checked against proofs in Lean.</p>
+    <div class="cta">
+      <a class="btn" href="./docs/guide/getting-started">Get started →</a>
+      <button class="install" type="button" data-copy="npm i @kiranpg/goban" aria-label="Copy the install command">npm i @kiranpg/goban <small aria-live="polite">Copy</small></button>
+    </div>
+  </main>
+
+  <div class="board-col">
+    <div class="stage flat"><div data-board></div></div>
+    <div class="knobs" aria-label="Board settings">
+      <fieldset data-knob="style"><legend>Style</legend><button type="button" aria-pressed="true" value="classic">Classic</button><button type="button" aria-pressed="false" value="realistic">Realistic</button></fieldset>
+      <fieldset data-knob="view" hidden><legend>View</legend><button type="button" aria-pressed="true" value="top">Top</button><button type="button" aria-pressed="false" value="seated">Seated</button></fieldset>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+import { createBoard, newGame, play } from '@kiranpg/goban';
+import { theme, themeToggle } from './site.mjs';
+
+// A short opening, so the board isn't empty. Points are zero-based { x, y } from the top-left.
+const OPENING = [
+  [15,3],[3,15],[16,15],[3,3],[14,16],[2,5],[16,10],[5,2],[9,15],[15,5],[16,6],[14,5],
+  [15,8],[13,3],[16,4],[12,4],[15,13],[3,9],[5,16],[2,13],[9,3],[6,3],[9,9],[10,15],
+];
+let game = newGame();
+for (const [x, y] of OPENING) {
+  const result = play(game, { x, y });
+  if (result.ok) game = result.game;
+}
+
+const stage = document.querySelector('.stage');
+const viewKnob = document.querySelector('[data-knob=view]');
+
+// Classic floats on the page; realistic sits on its own table, walnut or linen to match the theme.
+let style = 'classic', view = 'top';
+const settings = () => ({
+  style,
+  view: style === 'realistic' ? view : 'top',
+  background: style === 'realistic' ? theme() : 'transparent',
+});
+
+const board = await createBoard(stage.querySelector('[data-board]'), {
+  ...settings(), game, coordinates: false, navigation: false, label: 'Go board: click to play',
+});
+
+function update() {
+  stage.classList.toggle('flat', style === 'classic');
+  viewKnob.hidden = style !== 'realistic';
+  return board.configure(settings());
+}
+
+/** Wires a row of buttons where exactly one is pressed. */
+function choice(group, onPick) {
+  group.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    for (const other of group.querySelectorAll('button')) other.setAttribute('aria-pressed', String(other === button));
+    onPick(button.value);
+  });
+}
+choice(document.querySelector('[data-knob=style]'), value => { style = value; update(); });
+choice(viewKnob, value => { view = value; update(); });
+themeToggle(update);
+
+const copy = document.querySelector('[data-copy]');
+copy.addEventListener('click', async () => {
+  const label = copy.querySelector('small');
+  try {
+    await navigator.clipboard.writeText(copy.dataset.copy);
+    label.textContent = 'Copied';
+  } catch {
+    // No clipboard access (an insecure page, or permission refused): select the command instead.
+    const range = document.createRange();
+    range.selectNodeContents(copy.firstChild);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    label.textContent = 'Selected';
+  }
+  setTimeout(() => { label.textContent = 'Copy'; }, 1600);
+});
+</script>
+</body>
+</html>

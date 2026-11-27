@@ -1,0 +1,19 @@
+/* The landing page's colours: a deep green in light mode, a warm gold in dark mode. */
+:root {
+  --vp-c-brand-1: #2f4a3a;
+  --vp-c-brand-2: #3f5f4c;
+  --vp-c-brand-3: #2f4a3a;
+  --vp-c-brand-soft: rgb(47 74 58 / .12);
+  --vp-c-bg: #fbfaf6;
+  --vp-c-bg-alt: #f3efe6;
+  --vp-c-bg-elv: #fffdf8;
+}
+.dark {
+  --vp-c-brand-1: #e3bf86;
+  --vp-c-brand-2: #d2ad73;
+  --vp-c-brand-3: #b8925a;
+  --vp-c-brand-soft: rgb(227 191 134 / .14);
+  --vp-c-bg: #141412;
+  --vp-c-bg-alt: #1b1a17;
+  --vp-c-bg-elv: #1f1e1b;
+}

@@ -2,6 +2,9 @@
 node_modules/
 /verify/.lake/
 
+# The built website (scripts/build-site.sh)
+/_site/
+
 # Local browser runs and temporary demo exports
 .playwright-cli/
 playwright-report/

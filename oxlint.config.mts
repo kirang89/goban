@@ -8,7 +8,7 @@ import cloudflare from '@cloudflare/oxlint-config';
 export default {
   extends: [cloudflare],
   env: { browser: true, node: true, es2024: true },
-  ignorePatterns: ['**/node_modules/**', 'verify/.lake/**', 'tla/traces/**'],
+  ignorePatterns: ['**/node_modules/**', 'verify/.lake/**', 'tla/traces/**', '_site/**', 'docs/.vitepress/cache/**', 'docs/.vitepress/dist/**'],
   options: { typeAware: false },
   rules: {
     // 'utf-8' is the label TextDecoder reports and SGF files carry in CA[]: the rule's 'utf8' would

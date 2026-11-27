@@ -7,6 +7,15 @@ default:
 serve:
     python3 -m http.server 8768 --bind 0.0.0.0
 
+# Run the docs with live reload at http://localhost:5173/goban/docs/ (installs their tools the first time).
+docs:
+    cd docs && ([ -d node_modules ] || npm ci) && npm run dev
+
+# Build the whole website (landing page, demo, docs, examples) into _site/ and serve it at http://127.0.0.1:8770/.
+site:
+    SITE_URL=http://127.0.0.1:8770/ scripts/build-site.sh
+    python3 scripts/serve-site.py _site 8770
+
 # Check the Lean reference and the types (requires Lean on PATH).
 check: typecheck lean
 

@@ -1,0 +1,22 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": ["../src/index.d.mts"],
+  "tsconfig": "./tsconfig.json",
+  "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
+  "out": "./api",
+  "docsRoot": ".",
+  "readme": "none",
+  "groupOrder": ["Functions", "Interfaces", "Type Aliases", "*"],
+  "name": "API reference",
+  "disableSources": true,
+  "excludePrivate": true,
+  "hideBreadcrumbs": true,
+  "hidePageHeader": true,
+  "useCodeBlocks": true,
+  "expandObjects": true,
+  "parametersFormat": "table",
+  "interfacePropertiesFormat": "table",
+  "typeAliasPropertiesFormat": "table",
+  "enumMembersFormat": "table",
+  "sidebar": { "autoConfiguration": true, "format": "vitepress", "pretty": true, "collapsed": true }
+}
