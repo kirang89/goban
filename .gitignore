@@ -2,8 +2,12 @@
 node_modules/
 /verify/.lake/
 
-# The built website (scripts/build-site.sh)
+# The built website (scripts/build-site.sh) and the docs' generated files: the API pages TypeDoc
+# writes, and VitePress's build and cache. node_modules/ above covers docs/node_modules/ too.
 /_site/
+/docs/api/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/
 
 # Local browser runs and temporary demo exports
 .playwright-cli/
