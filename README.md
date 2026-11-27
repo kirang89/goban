@@ -80,7 +80,7 @@ const sgf = saveSgf(board.state);
 await board.configure({ style: 'realistic', view: 'seated', background: 'light' });
 ```
 
-Points are zero-based `{ x, y }` from the top-left. The [docs](https://kirang89.github.io/goban/docs/) have a guide to each part and the full API reference. Every refusal code and game field is also typed in [`src/index.d.mts`](src/index.d.mts) and [`src/game.d.mts`](src/game.d.mts). The [examples](examples/) show a complete page with controls.
+See the [docs](https://kirang89.github.io/goban/docs/) for guides and the full API reference.
 
 ## Architecture
 

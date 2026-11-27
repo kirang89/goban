@@ -14,7 +14,7 @@ npm install @kiranpg/goban
 import { createBoard, newGame } from '@kiranpg/goban';
 ```
 
-The package ships plain ES modules, so it works with any bundler and in Node 20 or later.
+The package ships plain ES modules, so it works with any bundler and in Node 20 or later. It includes TypeScript types for the whole API.
 
 ### From a CDN
 
