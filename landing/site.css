@@ -34,7 +34,7 @@ button { font: inherit; color: inherit; }
 .site-nav .links a { text-decoration: none; transition: color .2s; }
 .site-nav .links a:hover, .site-nav .links a[aria-current="page"] { color: var(--ink); }
 
-/* The theme pill: a white or black stone and the theme's name. The docs draw the same pill. */
+/* The theme pill: a white or black stone and the theme's name. */
 .theme { appearance: none; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px 7px 8px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font-size: 12px; font-weight: 500; }
 .theme i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0 18%, #dcd8cf 55%, #a9a497 100%); box-shadow: 0 1px 2px rgb(0 0 0 / .3); }
 [data-theme="dark"] .theme i { background: radial-gradient(circle at 35% 35%, #666 0 12%, #222 55%, #000 100%); }
