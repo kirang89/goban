@@ -23,17 +23,17 @@
   --vp-c-brand-2: #d2ad73;
   --vp-c-brand-3: #b8925a;
   --vp-c-brand-soft: rgb(227 191 134 / .14);
-  --vp-c-bg: #141412;
-  --vp-c-bg-alt: #1b1a17;
-  --vp-c-bg-elv: #1f1e1b;
-  --vp-c-bg-soft: #22211d;
+  --vp-c-bg: #1c1814;
+  --vp-c-bg-alt: #241f1a;
+  --vp-c-bg-elv: #28221c;
+  --vp-c-bg-soft: #2b251e;
   --vp-c-text-1: #f1ede4;
   --vp-c-text-2: #a8a397;
   --vp-c-text-3: #8c887d;
-  --vp-c-divider: #3a3832;
-  --vp-c-border: #45423b;
-  --vp-c-gutter: #0e0e0d;
-  --vp-code-block-bg: #1b1a17;
+  --vp-c-divider: #433a2f;
+  --vp-c-border: #4f4537;
+  --vp-c-gutter: #14110e;
+  --vp-code-block-bg: #241f1a;
 }
 
 /* Keep names and codes in tables (such as invalid-sgf) on one line instead of breaking at the hyphen. */
