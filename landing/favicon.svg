@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <style>.w{fill:#fbfaf6;stroke:#1d1f1a}@media (prefers-color-scheme:dark){.b{fill:#f1ede4}.w{fill:#141412;stroke:#f1ede4}}</style>
+  <style>.w{fill:#fbfaf6;stroke:#1d1f1a}@media (prefers-color-scheme:dark){.b{fill:#f1ede4}.w{fill:#1c1814;stroke:#f1ede4}}</style>
   <circle class="b" cx="12" cy="12" r="9.5" fill="#1d1f1a"/>
   <circle class="w" cx="21" cy="20" r="8.5" stroke-width="2"/>
 </svg>
