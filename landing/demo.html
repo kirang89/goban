@@ -9,7 +9,7 @@
 <script src="./theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter+Tight:wght@400..600&family=JetBrains+Mono:wght@400..500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,200..900;1,7..72,200..900&family=Commissioner:wght@300..700&family=JetBrains+Mono:wght@400..500&display=swap">
 <link rel="stylesheet" href="./site.css">
 <link rel="stylesheet" href="./examples/controls.css">
 <style>
@@ -28,7 +28,7 @@
 
   /* The controls (examples/controls.css) and the board's own buttons, in the site's fonts and colours. */
   .demo-panel, .demo-panel :is(.demo-btn, select, input) { font-family: var(--sans); }
-  .demo-panel { --primary: #2f4a3a; --border: #d5cebe; }
+  .demo-panel { --primary: #2f4a3a; --border: #dccfb6; }
   [data-theme="dark"] :is(.demo-panel, .goban) {
     --background: #1f1e1b; --foreground: #f1ede4; --primary: #e3bf86; --primary-foreground: #141412;
     --muted: #2a2925; --muted-foreground: #a8a397; --border: #3a3832; --input: #3a3832; --ring: #c9a36a;
@@ -49,7 +49,7 @@
       Goban
     </a>
     <div class="links">
-      <a href="./docs/">Docs</a>
+      <a href="./docs/guide/getting-started">Docs</a>
       <a href="./demo" aria-current="page">Demo</a>
       <a href="https://github.com/kirang89/goban">GitHub ↗</a>
       <button class="theme" type="button" data-theme-toggle aria-label="Dark theme" aria-pressed="false"><i></i><span>Light</span></button>
@@ -73,17 +73,17 @@
 // values from one copy aren't accepted by another.
 import { createBoard, newGame } from './src/index.mjs';
 import { mountControls } from './examples/controls.mjs';
-import { theme, themeToggle } from './site.mjs';
+import { themeSettled, themeToggle } from './site.mjs';
 
-// The board's background starts out matching the page, and follows the theme pill for as long as
-// it still matches; once someone picks another background, it stays theirs.
-const board = await createBoard(document.querySelector('#board'), { game: newGame(), background: theme() });
-const panel = await mountControls(document.querySelector('[data-side]'), board);
-themeToggle(async now => {
-  const before = now === 'dark' ? 'light' : 'dark';
+// The board starts out transparent, showing the page behind it. A transparent board takes some of
+// its colours from the page, so it's asked again once each theme switch has faded in.
+// A background someone picks in the panel stays theirs.
+const board = await createBoard(document.querySelector('#board'), { game: newGame(), background: 'transparent' });
+await mountControls(document.querySelector('[data-side]'), board);
+themeToggle(async () => {
+  await themeSettled();
   const { background } = await board.configure({});
-  // Through the panel's own Background control, so the panel shows the change too.
-  if (background === before) panel.querySelector(`.demo-choice input[value="${now}"]`).click();
+  if (background === 'transparent') await board.configure({ background: 'transparent' });
 });
 </script>
 </body>

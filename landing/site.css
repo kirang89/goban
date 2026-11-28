@@ -1,12 +1,12 @@
 /* What the landing page and the demo share: fonts, colours, the header, and the theme pill. */
 
-/* The fonts (Fraunces, Inter Tight, JetBrains Mono) come from Google Fonts; each page links them. */
+/* The fonts (Literata, Commissioner, JetBrains Mono) come from Google Fonts; each page links them. */
 
 :root {
-  --bg: #f3efe6; --ink: #1d1f1a; --muted: #55554c; --soft: #6c6a60; --accent: #2f4a3a; --eyebrow: #8a6a3c;
-  --line: #d5cebe; --btn-bg: #1d1f1a; --btn-ink: #f3efe6; --shadow: rgb(60 40 10 / .28);
-  --sans: 'Inter Tight', ui-sans-serif, system-ui, sans-serif;
-  --serif: 'Fraunces', Georgia, serif;
+  --bg: #f5ecdc; --ink: #1d1f1a; --muted: #55554c; --soft: #6c6a60; --accent: #2f4a3a; --eyebrow: #8a6a3c;
+  --line: #dccfb6; --btn-bg: #1d1f1a; --btn-ink: #f3efe6; --shadow: rgb(60 40 10 / .28);
+  --sans: 'Commissioner', ui-sans-serif, system-ui, sans-serif;
+  --serif: 'Literata', Georgia, serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   color-scheme: light;
 }
@@ -20,15 +20,18 @@ html, body { margin: 0; }
 body {
   min-height: 100vh; min-height: 100svh; overflow-x: hidden;
   background: var(--bg); color: var(--ink); font-family: var(--sans);
+  /* Commissioner reads better spaced out a little. Monospace text keeps its own spacing. */
+  letter-spacing: .02em;
   transition: background-color .4s, color .4s;
 }
 a { color: inherit; }
-button { font: inherit; color: inherit; }
+button, select, input { font: inherit; color: inherit; letter-spacing: inherit; }
+pre, code, kbd, samp { letter-spacing: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .eyebrow { font: 500 12px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--eyebrow); }
 
 .site-nav { display: flex; justify-content: space-between; align-items: center; font: 500 13px var(--sans); }
-.site-nav .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 20px var(--serif); letter-spacing: -.02em; text-decoration: none; }
+.site-nav .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 20px var(--serif); letter-spacing: -.01em; text-decoration: none; }
 .site-nav .brand svg { width: 22px; height: 22px; }
 .site-nav .links { display: flex; gap: 28px; align-items: center; color: var(--soft); }
 .site-nav .links a { text-decoration: none; transition: color .2s; }
@@ -40,4 +43,13 @@ button { font: inherit; color: inherit; }
 [data-theme="dark"] .theme i { background: radial-gradient(circle at 35% 35%, #666 0 12%, #222 55%, #000 100%); }
 
 @media (max-width: 900px) { .site-nav .links { gap: 16px; } }
+/* On phones the theme pill drops its name (the stone still shows which theme is on), and the
+   in-page Features link goes, so the nav fits on one line. */
+@media (max-width: 600px) {
+  .site-nav .links { gap: 14px; }
+  .site-nav .links a { white-space: nowrap; }
+  .site-nav .links a[href="#features"] { display: none; }
+  .theme { padding: 7px; }
+  .theme span { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
