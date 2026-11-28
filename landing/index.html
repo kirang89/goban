@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Goban · A Go board for the web</title>
 <meta name="description" content="A dependency-free Go board for web pages. Play, review, and read and write SGF files, with rules checked against proofs in Lean.">
-<meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f5ecdc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Goban · A Go board for the web">
@@ -16,50 +16,168 @@
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Inter+Tight:wght@400..600&family=JetBrains+Mono:wght@400..500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,200..900;1,7..72,200..900&family=Commissioner:wght@300..700&family=JetBrains+Mono:wght@400..500&display=swap">
 <script src="./theme.js"></script>
 <script type="importmap">{ "imports": { "@kiranpg/goban": "./src/index.mjs" } }</script>
 <link rel="stylesheet" href="./site.css">
 <style>
+  /* Monospace text keeps the font's own spacing. */
+  :is(.install, .console, .proof figcaption) { letter-spacing: 0; }
+  /* The selected feature's fill: a little lighter than the paper in the light theme. */
+  :root { --theme-card: rgb(255 250 240 / .5); }
+  :root[data-theme="dark"] { --theme-card: transparent; }
+
+  /* ---------- The splash ---------- */
   .page {
     min-height: 100vh; min-height: 100svh; padding: 34px 6vw 40px;
     display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); grid-template-rows: auto 1fr;
     grid-template-areas: 'nav nav' 'copy board'; column-gap: 4vw;
   }
   .site-nav { grid-area: nav; }
-
   .copy { grid-area: copy; align-self: center; max-width: 600px; padding: 4vh 0; }
-  h1 { margin: 18px 0 22px; font: 340 clamp(48px, 6.6vw, 108px)/.9 var(--serif); letter-spacing: -.045em; font-variation-settings: 'opsz' 144; }
-  h1 em { font-style: italic; font-weight: 300; color: var(--accent); }
-  .lede { max-width: 430px; margin: 0 0 30px; font-size: 18px; line-height: 1.55; color: var(--muted); }
+  h1 { margin: 0 0 26px; font: 360 clamp(44px, 5.4vw, 86px)/1.02 var(--serif); letter-spacing: -.03em; text-wrap: balance; }
+  h1 em { font-style: italic; font-weight: 340; color: var(--accent); }
+  .lede { max-width: 440px; margin: 0 0 32px; font-size: 17.5px; line-height: 1.6; color: var(--muted); }
   .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .btn { display: inline-flex; padding: 14px 22px; border-radius: 999px; background: var(--btn-bg); color: var(--btn-ink); text-decoration: none; font-weight: 500; }
-  .install { appearance: none; cursor: copy; display: inline-flex; gap: 10px; align-items: center; padding: 13px 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font: 400 14px var(--mono); }
-  .install small { font: 500 11px var(--sans); color: var(--soft); min-width: 42px; text-align: right; }
-
-  /* The board with its settings underneath. */
+  .install { appearance: none; display: inline-flex; gap: 10px; align-items: center; padding: 13px 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font: 400 14px var(--mono); }
+  .install .cmd { flex: 1; text-align: left; }
+  /* In the top section the install command stretches to end where the paragraph above ends. */
+  .copy .cta { max-width: 440px; flex-wrap: nowrap; }
+  .copy .cta .install { flex: 1; min-width: 0; }
+  /* A copy icon that turns into a tick once the command is on the clipboard. */
+  .copy-icon { display: grid; width: 16px; height: 16px; color: var(--soft); transition: color .2s; }
+  .copy-icon svg { grid-area: 1 / 1; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: opacity .2s, transform .2s; }
+  .copy-icon .i-done { opacity: 0; transform: scale(.6); stroke-width: 1.8; }
+  .install:hover .copy-icon { color: var(--ink); }
+  .install.copied .copy-icon { color: var(--accent); }
+  .install.copied .i-copy { opacity: 0; transform: scale(.6); }
+  .install.copied .i-done { opacity: 1; transform: none; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .board-col { grid-area: board; align-self: center; justify-self: end; width: min(calc(100vh - 210px), 100%); display: grid; gap: 22px; padding-top: 24px; }
-  /* The board's area keeps the classic board's proportions whatever the style or view, so switching
-     never moves the toggles. The wider seated view sits at the bottom of it, just above them. */
   .stage { width: 100%; aspect-ratio: .989; display: grid; align-items: end; }
   .stage > div { border-radius: 14px; overflow: hidden; box-shadow: 0 40px 80px -20px var(--shadow); transition: box-shadow .4s; }
   .stage.flat > div { overflow: visible; border-radius: 0; box-shadow: none; filter: drop-shadow(0 34px 44px var(--shadow)); }
-  .stage .goban { --goban-font: var(--sans); }
-
+  .goban { --goban-font: var(--sans); }
   .knobs { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 28px; font-size: 12px; color: var(--soft); }
-  .knobs fieldset { border: 0; padding: 0; margin: 0; display: flex; gap: 2px; align-items: center; transition: opacity .25s, transform .25s; }
-  .knobs fieldset[hidden] { display: flex; opacity: 0; transform: translateX(-8px); pointer-events: none; visibility: hidden; }
+  .knobs fieldset, .seg { border: 0; padding: 0; margin: 0; display: flex; gap: 2px; align-items: center; transition: opacity .25s, transform .25s, visibility .25s; }
+  /* visibility is in the transition so a toggle that's hiding stays visible until it has faded out. */
+  /* A hidden toggle takes no room, so the one that's showing stays centred under the board. */
+  .knobs { position: relative; }
+  .knobs [data-knob="style"] { position: relative; }
+  .knobs [data-knob="style"] button { width: 92px; padding-inline: 0; }
+  .knobs [data-knob="style"] legend { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin-right: 12px; }
+  .knobs [data-knob="view"] { position: absolute; left: calc(50% + 92px + 28px); top: 0; }
+  @media (max-width: 600px) { .knobs [data-knob="view"] { position: static; } .knobs [data-knob="view"][hidden] { display: none; } }
+  .knobs fieldset[hidden], .seg[hidden] { display: flex; opacity: 0; transform: translateX(-8px); pointer-events: none; visibility: hidden; }
   .knobs legend { float: left; margin-right: 10px; font: 500 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
-  .knobs button { appearance: none; cursor: pointer; border: 1px solid var(--line); background: transparent; padding: 6px 11px; font-size: 13px; font-weight: 500; }
-  .knobs button:first-of-type { border-radius: 999px 0 0 999px; }
-  .knobs button:last-of-type { border-radius: 0 999px 999px 0; }
-  .knobs button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+  :is(.knobs, .seg) button { appearance: none; cursor: pointer; border: 1px solid var(--line); background: transparent; padding: 6px 11px; font-size: 13px; font-weight: 500; }
+  :is(.knobs, .seg) button:first-of-type { border-radius: 999px 0 0 999px; }
+  :is(.knobs, .seg) button:last-of-type { border-radius: 0 999px 999px 0; }
+  :is(.knobs, .seg) button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
 
+  /* A cue that there's more below the splash. */
+  .more-cue { grid-column: 1 / -1; justify-self: center; margin-top: 4vh; font: 500 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); text-decoration: none; display: grid; justify-items: center; gap: 8px; }
+  .more-cue::after { content: ''; width: 1px; height: 28px; background: linear-gradient(var(--soft), transparent); }
+
+  /* ---------- Features ---------- */
+  .features { padding: 14vh 6vw 0; border-top: 1px solid var(--line); }
+  .features > header { max-width: 760px; margin: 0 auto 9vh; text-align: center; }
+  h2 { margin: 14px 0 18px; font: 360 clamp(34px, 3.8vw, 58px)/1.08 var(--serif); letter-spacing: -.025em; }
+  h2 em { font-style: italic; font-weight: 340; color: var(--accent); }
+  .features > header p { margin: 0 auto; max-width: 540px; font-size: 18px; line-height: 1.55; color: var(--muted); }
+
+  .feat-grid { display: grid; grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); gap: 5vw; align-items: start; max-width: 1360px; margin: 0 auto; }
+  .feat-list { position: relative; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+  .feat { position: relative; padding: 12px 18px 13px; border-radius: 14px; }
+  /* One box behind the list that slides to whichever feature is selected. */
+  .feat-highlight { position: absolute; left: 0; right: 0; top: 0; height: 0; border: 1px solid var(--accent); border-radius: 14px; pointer-events: none;
+    background: color-mix(in srgb, var(--accent) 6%, var(--theme-card)); box-shadow: 0 18px 36px -28px var(--shadow);
+    transition: transform .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1); }
+  @media (prefers-reduced-motion: reduce) { .feat-highlight { transition: none; } }
+  .feat h3 { margin: 0 0 3px; font: 560 17px/1.3 var(--serif); }
+  .feat p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+  .feat code { font: 13px var(--mono); color: var(--ink); }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+  /* Actions read as links: underlined, and the underline darkens on hover. */
+  .act { appearance: none; cursor: pointer; display: inline; padding: 2px 0; border: 0; background: none; font-size: 13.5px; font-weight: 500; color: var(--accent); text-decoration: underline 1px; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 4px; transition: text-decoration-color .2s; }
+  .act:hover { text-decoration-color: currentColor; }
+  .act[hidden] { display: none; }
+  a.act::before { content: none; }
+  .seg button { padding: 5px 11px; font-size: 12.5px; }
+
+  /* The proofs and the Node example, shown in place of the board while their card is selected. */
+  .feat-stage.alt > :not(.proof) { display: none; }
+  .proof { display: grid; gap: 10px; }
+  .proof[hidden] { display: none; }
+  /* Code panels follow the page's theme with the Gruvbox palette: light on light, dark on dark. */
+  :root {
+    --code-bg: #fbf1c7; --code-bar: #f2e5bc; --code-line: #ebdbb2; --code-fg: #3c3836; --code-dim: #7c6f64; --code-comment: #928374;
+    --code-red: #9d0006; --code-green: #79740e; --code-yellow: #b57614; --code-orange: #af3a03; --code-purple: #8f3f71;
+  }
+  :root[data-theme="dark"] {
+    --code-bg: #282828; --code-bar: #32302f; --code-line: #3c3836; --code-fg: #ebdbb2; --code-dim: #a89984; --code-comment: #928374;
+    --code-red: #fb4934; --code-green: #b8bb26; --code-yellow: #fabd2f; --code-orange: #fe8019; --code-purple: #d3869b;
+  }
+  .proof figure { margin: 0; border-radius: 14px; border: 1px solid var(--code-line); background: var(--code-bg); color: var(--code-fg); overflow: hidden; box-shadow: 0 24px 50px -30px var(--shadow); }
+  .proof figcaption { display: flex; justify-content: space-between; gap: 12px; padding: 10px 18px; background: var(--code-bar); border-bottom: 1px solid var(--code-line); font: 11.5px var(--mono); color: var(--code-dim); }
+  .proof p { margin: 10px 18px 0; font: 13.5px/1.5 var(--sans); color: var(--code-fg); }
+  .proof p strong { font-weight: 600; color: var(--code-orange); }
+  .proof figcaption b { color: var(--code-orange); font-weight: 500; letter-spacing: .06em; }
+  .proof pre { margin: 10px 0 0; padding: 10px 18px 12px; border-top: 1px dashed var(--code-line); font: 12px/1.6 var(--mono); font-variant-ligatures: none; overflow-x: auto; }
+  .proof figcaption + pre { margin: 0; border-top: 0; white-space: pre-wrap; word-break: break-all; }
+  .proof pre b { color: var(--code-red); font-weight: 500; }
+  .proof pre i { color: var(--code-comment); font-style: italic; }
+
+  /* The live board stays in view while the list scrolls past. */
+  /* The board and the result box share one width. It stays under the board's 760px breakpoint, so
+     review mode puts its tools, moves and comment underneath the board instead of beside it. */
+  .feat-stage { justify-self: center; width: min(100%, calc(100vh - 330px), 740px); display: grid; gap: 14px; align-content: start; scroll-margin-top: 16px; }
+  /* On wide screens the features fill one screen: the list scrolls inside it, so the board or the
+     proofs beside it stay where they are. */
+  @media (min-width: 1001px) {
+    .feat-grid { scroll-margin-top: 4vh; }
+    /* At most a screen high, and only as tall as what's in them, so no gap opens below. */
+    .feat-list, .feat-stage { max-height: 92vh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    .feat-list { align-content: start; padding: 2px 10px 2px 2px; }
+    .feat-highlight { left: 2px; right: 10px; }
+  }
+  .console { width: 100%; border-radius: 14px; border: 1px solid var(--code-line); background: var(--code-bg); color: var(--code-fg); font: 12.5px/1.65 var(--mono); overflow: hidden; box-shadow: 0 24px 50px -30px var(--shadow); }
+  .console .bar { display: flex; justify-content: space-between; gap: 12px; padding: 9px 16px; background: var(--code-bar); border-bottom: 1px solid var(--code-line); color: var(--code-dim); font-size: 11.5px; }
+  .console pre { margin: 0; padding: 14px 16px; min-height: 74px; max-height: 150px; overflow: auto; white-space: pre-wrap; word-break: break-word; font: inherit; }
+  .console b { color: var(--code-purple); font-weight: 500; }
+  .console i { color: var(--code-comment); font-style: italic; }
+  .console .bad { color: var(--code-red); }
+  .console .good { color: var(--code-green); }
+
+  [data-theme="dark"] .goban {
+    --background: #1f1e1b; --foreground: #f1ede4; --primary: #e3bf86; --primary-foreground: #141412;
+    --muted: #2a2925; --muted-foreground: #a8a397; --border: #3a3832; --input: #3a3832; --ring: #c9a36a;
+  }
+
+  /* ---------- Closing call and footer ---------- */
+
+  .closing { margin: 0 6vw; padding: 8vh 0 12vh; text-align: center; }
+  .closing h2 { margin-bottom: 30px; }
+  .closing .cta { justify-content: center; }
+  footer { display: flex; justify-content: space-between; gap: 20px; padding: 26px 6vw 36px; border-top: 1px solid var(--line); font-size: 13px; color: var(--soft); }
+
+  @media (max-width: 1000px) {
+    .feat-grid { grid-template-columns: minmax(0, 1fr); }
+    .feat-stage { order: -1; width: 100%; }
+  }
   @media (max-width: 900px) {
     .page { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'nav' 'copy' 'board'; padding: 22px 20px 40px; row-gap: 22px; }
     .copy { padding: 4vh 0 0; }
     .lede { font-size: 17px; }
     .board-col { justify-self: center; width: 100%; padding-top: 0; }
+    .more-cue { display: none; }
+    .features { padding: 10vh 20px 0; }
+    .closing { margin: 0 20px; }
+  }
+  @media (max-width: 560px) {
+    h2 { text-wrap: balance; }
+        footer { flex-direction: column; }
   }
 </style>
 </head>
@@ -71,7 +189,8 @@
       Goban
     </a>
     <div class="links">
-      <a href="./docs/">Docs</a>
+      <a href="#features">Features</a>
+      <a href="./docs/guide/getting-started">Docs</a>
       <a href="./demo">Demo</a>
       <a href="https://github.com/kirang89/goban">GitHub ↗</a>
       <button class="theme" type="button" data-theme-toggle aria-label="Dark theme" aria-pressed="false"><i></i><span>Light</span></button>
@@ -79,12 +198,11 @@
   </nav>
 
   <main class="copy">
-    <div class="eyebrow">A Go board for the web</div>
-    <h1>Place a stone.<br><em>Nothing else</em><br>to install.</h1>
-    <p class="lede">Play, review, and read SGF on any page. No dependencies, no build step, rules checked against proofs in Lean.</p>
+    <h1>A Go board<br>for <em>any web page.</em></h1>
+    <p class="lede">Play games, review them, and open and save SGF files. No dependencies, no build step, rules checked against proofs in Lean.</p>
     <div class="cta">
-      <a class="btn" href="./docs/guide/getting-started">Get started →</a>
-      <button class="install" type="button" data-copy="npm i @kiranpg/goban" aria-label="Copy the install command">npm i @kiranpg/goban <small aria-live="polite">Copy</small></button>
+      <a class="btn" href="./docs/guide/getting-started">Docs →</a>
+      <button class="install" type="button" data-copy="npm i @kiranpg/goban" aria-label="Copy the install command"><span class="cmd">npm i @kiranpg/goban</span><span class="copy-icon" aria-hidden="true"><svg class="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2v-.4A1.3 1.3 0 0 0 9.2 1.5H3.3A1.8 1.8 0 0 0 1.5 3.3v5.9a1.3 1.3 0 0 0 1.3 1.3h.4"/></svg><svg class="i-done" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="sr-only" aria-live="polite"></span></button>
     </div>
   </main>
 
@@ -95,13 +213,148 @@
       <fieldset data-knob="view" hidden><legend>View</legend><button type="button" aria-pressed="true" value="top">Top</button><button type="button" aria-pressed="false" value="seated">Seated</button></fieldset>
     </div>
   </div>
+
+  <a class="more-cue" href="#features">See what it does</a>
 </div>
 
-<script type="module">
-import { createBoard, newGame, play } from '@kiranpg/goban';
-import { theme, themeToggle } from './site.mjs';
+<section class="features" id="features">
+  <header>
+    <div class="eyebrow">Features</div>
+    <h2>Everything a Go board needs.<br><em>Try each one.</em></h2>
+    <p>Every button below drives the real library on the board. What the library hands back shows up underneath it.</p>
+  </header>
 
-// A short opening, so the board isn't empty. Points are zero-based { x, y } from the top-left.
+  <div class="feat-grid">
+    <ol class="feat-list">
+      <li class="feat-highlight" aria-hidden="true"></li>
+      <li class="feat active" data-feat="play">
+        <h3>Play on any page</h3>
+        <p>Click to play. Turns, captures and ko are handled for you.</p>
+        <div class="acts">
+          <button class="act" type="button" data-act="random">Play a move for me</button>
+          <button class="act" type="button" data-act="new">New game</button>
+        </div>
+      </li>
+      <li class="feat" data-feat="values">
+        <h3>Games are values</h3>
+        <p>Every move returns a new game, so undo and history come free.</p>
+        <div class="acts">
+          <button class="act" type="button" data-act="undo">Undo</button>
+          <button class="act" type="button" data-act="mutate">Try to change a game</button>
+        </div>
+      </li>
+      <li class="feat" data-feat="look">
+        <h3>Two ways to look</h3>
+        <p>Photographed wood in Canvas 2D, or a path-traced room.</p>
+        <div class="acts">
+          <div class="seg" data-seg="style"><button type="button" aria-pressed="true" value="classic">Classic</button><button type="button" aria-pressed="false" value="realistic">Realistic</button></div>
+          <div class="seg" data-seg="view" hidden><button type="button" aria-pressed="true" value="top">Top</button><button type="button" aria-pressed="false" value="seated">Seated</button></div>
+        </div>
+      </li>
+      <li class="feat" data-feat="score">
+        <h3>Scoring built in</h3>
+        <p>Two passes start the count. Click a group to mark it dead.</p>
+        <div class="acts">
+          <button class="act" type="button" data-act="count">Count a finished game</button>
+          <button class="act" type="button" data-act="accept" hidden>Accept the count</button>
+        </div>
+      </li>
+      <li class="feat" data-feat="review">
+        <h3>Review and SGF</h3>
+        <p>A move tree, marks and comments, saved back as SGF.</p>
+        <div class="acts">
+          <button class="act" type="button" data-act="review">Open a short game</button>
+          <button class="act" type="button" data-act="save">Save as SGF</button>
+        </div>
+      </li>
+      <li class="feat" data-feat="proof">
+        <h3>Rules you can trust</h3>
+        <p>Proved in Lean and model-checked in TLA+.</p>
+        <div class="acts">
+          <a class="act" href="./docs/guide/verification">How it’s verified</a>
+        </div>
+      </li>
+      <li class="feat" data-feat="deps">
+        <h3>No dependencies</h3>
+        <p>One import. No framework, no build step.</p>
+      </li>
+      <li class="feat" data-feat="node">
+        <h3>Runs without a browser</h3>
+        <p>The same rules in Node, workers and servers.</p>
+      </li>
+    </ol>
+
+    <div class="feat-stage">
+      <div data-feat-board></div>
+      <div class="proof" data-view="node" hidden>
+        <figure><figcaption><b>Node</b><span>server.mjs</span></figcaption>
+          <p>No browser and no DOM: the same rules the board uses, checking moves on a server.</p>
+<pre><i>// server.mjs</i>
+<b>import</b> { newGame, play, saveSgf } <b>from</b> '@kiranpg/goban';
+
+<b>let</b> game = newGame({ size: 9 });
+<b>for</b> (<b>const</b> point <b>of</b> [{ x: 2, y: 2 }, { x: 6, y: 6 }, { x: 2, y: 6 }]) {
+  game = play(game, point).game;
+}
+
+<b>const</b> again = play(game, { x: 2, y: 2 });
+console.log(again.error.code);  <i>// why the move was refused</i>
+console.log(saveSgf(game));     <i>// store it, send it, open it later</i></pre></figure>
+        <figure><figcaption><b>Output</b><span>$ node server.mjs</span></figcaption>
+<pre data-node-out></pre></figure>
+      </div>
+      <div class="proof" data-view="proof" hidden>
+        <figure><figcaption><b>Lean proof</b><span>verify/GobanRef/Capture.lean</span></figcaption>
+          <p><strong>The claim:</strong> however a game goes, the board never shows a group of stones with no empty point next to it. A group like that has been captured, so it must come off.</p>
+          <p><strong>How it’s checked:</strong> not by trying games. The proof shows it’s true on an empty board and that every legal move keeps it true, so it holds for every game on every board size.</p>
+<pre><i>-- Any board you can reach by playing</i>
+<i>-- has no group without an empty neighbour.</i>
+<b>theorem</b> reachable_all_have_liberties {size : Nat} {b : Board}
+    (h : Reachable size b) : AllHaveLiberties b.size b.cells := <b>by</b>
+  <b>induction</b> h <b>with</b>
+  | start => …                 <i>-- true on the empty board</i>
+  | @step b b' a _ ha ih =>    <i>-- and each legal move keeps it true:</i>
+    <b>cases</b> a <b>with</b>
+    | pass   => …              <i>-- a pass moves no stones</i>
+    | play p => <b>exact</b> accepted_all_have_liberties b b' p ha ih</pre></figure>
+        <figure><figcaption><b>TLA+ model</b><span>tla/Game.tla</span></figcaption>
+          <p><strong>The claim:</strong> keeping an old copy of a game and playing on from it never breaks anything. Every move you had is still there, and every move ID still points to the same move.</p>
+          <p><strong>How it’s checked:</strong> a model checker tries every order of moves, passes and jumps back by two players sharing games on a small board, checking the claim after each step.</p>
+<pre><i>\* At every step, each player holding a game either took</i>
+<i>\* another player's copy, or has a game that starts with</i>
+<i>\* everything their old one had.</i>
+<b>ValuesKeepMoves</b> ==
+  [][\A h \in Holders :
+      ForkedTo(h) \/
+        /\ Len(val'[h].record) >= Len(val[h].record)
+        /\ SubSeq(val'[h].record, 1, Len(val[h].record))
+             = val[h].record]_vars</pre></figure>
+      </div>
+      <div class="console" aria-live="polite">
+        <div class="bar"><span>result</span><span data-status>Loading the board…</span></div>
+        <pre data-out><i>// Pick an action on the left, or click the board.</i></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="closing">
+  <h2>Get started</h2>
+  <div class="cta">
+    <a class="btn" href="./docs/guide/getting-started">Read the guide →</a>
+    <button class="install" type="button" data-copy="npm i @kiranpg/goban" aria-label="Copy the install command"><span class="cmd">npm i @kiranpg/goban</span><span class="copy-icon" aria-hidden="true"><svg class="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 3.2v-.4A1.3 1.3 0 0 0 9.2 1.5H3.3A1.8 1.8 0 0 0 1.5 3.3v5.9a1.3 1.3 0 0 0 1.3 1.3h.4"/></svg><svg class="i-done" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5"/></svg></span><span class="sr-only" aria-live="polite"></span></button>
+  </div>
+</section>
+
+<footer>
+  <span>Goban · MIT licence</span>
+</footer>
+
+<script type="module">
+import { createBoard, newGame, play, pass, apply, openSgf, saveSgf, markGroup } from '@kiranpg/goban';
+import { theme, themeSettled, themeToggle } from './site.mjs';
+
+/* ---------- The splash board (as on the current landing page) ---------- */
 const OPENING = [
   [15,3],[3,15],[16,15],[3,3],[14,16],[2,5],[16,10],[5,2],[9,15],[15,5],[16,6],[14,5],
   [15,8],[13,3],[16,4],[12,4],[15,13],[3,9],[5,16],[2,13],[9,3],[6,3],[9,9],[10,15],
@@ -111,26 +364,21 @@ for (const [x, y] of OPENING) {
   const result = play(game, { x, y });
   if (result.ok) game = result.game;
 }
-
 const stage = document.querySelector('.stage');
 const viewKnob = document.querySelector('[data-knob=view]');
-
-// Classic floats on the page; realistic sits on its own table, walnut or linen to match the theme.
 let style = 'classic', view = 'top';
 const settings = () => ({
   style,
   view: style === 'realistic' ? view : 'top',
   background: style === 'realistic' ? theme() : 'transparent',
 });
-
-const board = await createBoard(stage.querySelector('[data-board]'), {
+const hero = await createBoard(stage.querySelector('[data-board]'), {
   ...settings(), game, coordinates: false, navigation: false, label: 'Go board: click to play',
 });
-
 function update() {
   stage.classList.toggle('flat', style === 'classic');
   viewKnob.hidden = style !== 'realistic';
-  return board.configure(settings());
+  return hero.configure(settings());
 }
 
 /** Wires a row of buttons where exactly one is pressed. */
@@ -144,23 +392,197 @@ function choice(group, onPick) {
 }
 choice(document.querySelector('[data-knob=style]'), value => { style = value; update(); });
 choice(viewKnob, value => { view = value; update(); });
-themeToggle(update);
 
-const copy = document.querySelector('[data-copy]');
-copy.addEventListener('click', async () => {
-  const label = copy.querySelector('small');
-  try {
-    await navigator.clipboard.writeText(copy.dataset.copy);
-    label.textContent = 'Copied';
-  } catch {
-    // No clipboard access (an insecure page, or permission refused): select the command instead.
-    const range = document.createRange();
-    range.selectNodeContents(copy.firstChild);
-    getSelection().removeAllRanges();
-    getSelection().addRange(range);
-    label.textContent = 'Selected';
+for (const copy of document.querySelectorAll('[data-copy]')) {
+  copy.addEventListener('click', async () => {
+    const status = copy.querySelector('[aria-live]');
+    try {
+      await navigator.clipboard.writeText(copy.dataset.copy);
+      copy.classList.add('copied');
+      status.textContent = 'Copied';
+    } catch {
+      // No clipboard access (an insecure page, or permission refused): select the command instead.
+      const range = document.createRange();
+      range.selectNodeContents(copy.querySelector('.cmd'));
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      status.textContent = 'Selected';
+    }
+    setTimeout(() => { copy.classList.remove('copied'); status.textContent = ''; }, 1600);
+  });
+}
+
+/* ---------- The features board ---------- */
+// A made-up 9×9 game that ends settled, for counting and review.
+const SAMPLE = `(;GM[1]FF[4]CA[UTF-8]SZ[9]KM[7]RU[Chinese]GN[A short game]
+C[A 9×9 game, made up for this page. Step through it with the arrows under the board.]
+;B[ee]C[Tengen, the centre of a small board.];W[gg];B[cg];W[gc];B[cc];W[ec]C[White reaches into the top.]
+;B[dc];W[fd];B[ed];W[fe];B[ef];W[gf];B[ff];W[ge];B[fg];W[hg];B[gh]C[Black pushes into the bottom right.]
+;W[hh];B[fh];W[eb];B[cb];W[db];B[hd]C[An invasion at H6.];W[da]C[White doesn't answer. There's no room to live there.]
+;B[dd];W[fc];B[ba];W[ca];B[gi];W[hi]C[The borders are closed. Time to count.])`;
+
+const out = document.querySelector('[data-out]');
+const statusEl = document.querySelector('[data-status]');
+const acceptBtn = document.querySelector('[data-act="accept"]');
+const fx = { style: 'classic', view: 'top' };
+
+const board = await createBoard(document.querySelector('[data-feat-board]'), {
+  game: newGame({ size: 13 }), background: 'transparent', label: 'Features board',
+});
+
+const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const pt = p => p ? `{ x: ${p.x}, y: ${p.y} }` : '';
+/** Shows a call and what came back, in the console under the board. */
+function show(call, result) {
+  const back = result.ok
+    ? `<span class="good">{ ok: true, game }</span>  <i>// move ${result.game.moveNumber}, ${result.game.toPlay} to play</i>`
+    : `<span class="bad">{ ok: false, error: { code: '${result.error.code}' } }</span>\n<i>// ${esc(result.error.message)}</i>`;
+  out.innerHTML = `${call}\n<i>→</i> ${back}`;
+}
+
+function status(g) {
+  const who = g.toPlay === 'black' ? 'Black' : 'White';
+  statusEl.textContent = g.phase === 'playing'
+    ? `${g.mode} · move ${g.moveNumber} · ${who} to play`
+    : `${g.mode} · ${g.phase} · ${g.score?.result ?? ''}`;
+  acceptBtn.hidden = g.phase !== 'scoring';
+  if (g.phase === 'scoring' && g.score) {
+    out.innerHTML = `<i>// Counting. Click a group on the board to mark it dead.</i>\ngame.score <i>→</i> { black: <b>${g.score.black}</b>, white: <b>${g.score.white}</b>, result: <b>'${g.score.result}'</b> }`;
   }
-  setTimeout(() => { label.textContent = 'Copy'; }, 1600);
+}
+// Every value the board has shown, newest last. Undo shows the one before; nothing is changed.
+const history = [board.state];
+board.onChange(g => {
+  if (g !== history.at(-1)) history.push(g);
+  status(g);
+});
+status(board.state);
+
+// Clicks on the board go through apply, so refusals show up in the console too.
+board.onIntent(action => {
+  const result = apply(board.state, action);
+  if (!result.ok || action.type === 'play') show(`apply(game, { type: '${action.type}'${action.point ? `, point: ${pt(action.point)}` : ''} })`, result);
+  return result;
+});
+
+const featStage = document.querySelector('.feat-stage');
+const highlight = document.querySelector('.feat-highlight');
+/** Slides the highlight box to the selected feature. */
+function placeHighlight() {
+  const active = document.querySelector('.feat.active');
+  highlight.style.transform = `translateY(${active.offsetTop}px)`;
+  highlight.style.height = `${active.offsetHeight}px`;
+}
+new ResizeObserver(placeHighlight).observe(document.querySelector('.feat-list'));
+function activate(name) {
+  for (const f of document.querySelectorAll('.feat')) f.classList.toggle('active', f.dataset.feat === name);
+  placeHighlight();
+  // The proofs and the Node example take the board's place; the rest use the board.
+  featStage.classList.toggle('alt', name === 'proof' || name === 'node');
+  for (const view of featStage.querySelectorAll('[data-view]')) view.hidden = view.dataset.view !== name;
+  if (name === 'deps') out.innerHTML = `<b>import</b> { createBoard, newGame } <b>from</b> '@kiranpg/goban';`;
+}
+
+// The Node example's output, from running the very same calls here.
+{
+  let game = newGame({ size: 9 });
+  for (const point of [{ x: 2, y: 2 }, { x: 6, y: 6 }, { x: 2, y: 6 }]) game = play(game, point).game;
+  const again = play(game, { x: 2, y: 2 });
+  document.querySelector('[data-node-out]').textContent = `${again.error.code}\n${saveSgf(game)}`;
+}
+
+function randomMove() {
+  const g = board.state, n = g.size;
+  const points = Array.from({ length: n * n }, (_, i) => ({ x: i % n, y: Math.floor(i / n) })).sort(() => Math.random() - .5);
+  for (const p of points) {
+    const result = play(g, p);
+    if (result.ok) return { p, result };
+  }
+  return { p: null, result: pass(g) };
+}
+
+const ACTS = {
+  random() {
+    const { p, result } = randomMove();
+    show(p ? `play(game, ${pt(p)})` : 'pass(game)', result);
+    if (result.ok) board.show(result.game);
+  },
+  new() {
+    board.show(newGame({ size: 13 }));
+    out.innerHTML = `newGame({ size: <b>13</b> })\n<i>→</i> <span class="good">game</span>  <i>// a fresh value; the old one is untouched</i>`;
+  },
+  undo() {
+    if (history.length < 2) {
+      out.innerHTML = '<i>// Nothing to undo yet. Play a move first.</i>';
+      return;
+    }
+    const newer = history.pop(), older = history.at(-1);
+    board.show(older);
+    out.innerHTML = `board.show(previous)\n<i>→</i> <span class="good">move ${older.moveNumber}</span>  <i>// the newer value (move ${newer.moveNumber}) is still intact; nothing was rewound</i>`;
+  },
+  mutate() {
+    const game = board.state;
+    try {
+      game.moveNumber = 99;
+      out.innerHTML = '<i>// Unexpected: the assignment went through.</i>';
+    } catch (error) {
+      out.innerHTML = `game.moveNumber = <b>99</b>\n<i>→</i> <span class="bad">${esc(`${error.name}: ${error.message}`)}</span>\n<i>// still move ${game.moveNumber}. Make a new value with play(), pass() or apply().</i>`;
+    }
+  },
+  count() {
+    let r = openSgf(SAMPLE, { mode: 'play' });
+    for (let i = 0; r.ok && i < 2; i++) r = pass(r.game);
+    // Goban doesn't guess which stones are dead, so mark Black's invasion at H6 the way a click would.
+    if (r.ok) r = markGroup(r.game, { x: 7, y: 3 }, 'dead');
+    if (!r.ok) return show('openSgf(sample, { mode: \'play\' }) then pass twice', r);
+    board.show(r.game);
+    out.innerHTML = `markGroup(game, H6, <b>'dead'</b>)  <i>// the invading stone is White's now</i>\ngame.score <i>→</i> { black: <b>${r.game.score.black}</b>, white: <b>${r.game.score.white}</b>, result: <b>'${r.game.score.result}'</b> }\n<i>// Click a group on the board to change its status.</i>`;
+  },
+  accept() {
+    const r = apply(board.state, { type: 'acceptScore' });
+    if (r.ok) {
+      board.show(r.game);
+      out.innerHTML = `acceptScore(game)\n<i>→</i> <span class="good">{ ok: true, game }</span>  <i>// game over: ${r.game.score.result}</i>`;
+    } else show('acceptScore(game)', r);
+  },
+  review() {
+    const r = openSgf(SAMPLE);
+    if (r.ok) board.show(r.game);
+    out.innerHTML = `openSgf(text)\n<i>→</i> <span class="good">{ ok: true, game }</span>  <i>// review mode, ${r.ok ? r.game.moves.length - 1 : 0} moves. Step through with the arrows.</i>`;
+  },
+  save() {
+    const text = saveSgf(board.state);
+    out.innerHTML = `saveSgf(game)\n<i>→</i> <b>${esc(text.length > 360 ? `${text.slice(0, 360)}…` : text)}</b>`;
+  },
+};
+
+document.querySelector('.feat-list').addEventListener('click', event => {
+  const feat = event.target.closest('.feat');
+  if (feat) activate(feat.dataset.feat);
+  const button = event.target.closest('[data-act]');
+  if (button) ACTS[button.dataset.act]();
+  // On narrow screens the stage sits above the list, so bring it into view to show what changed.
+  if ((feat || event.target.closest('button')) && narrow.matches && featStage.getBoundingClientRect().bottom < innerHeight * .5) {
+    featStage.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }
+});
+const narrow = matchMedia('(max-width: 1000px)');
+
+const viewSeg = document.querySelector('[data-seg=view]');
+async function look() {
+  viewSeg.hidden = fx.style !== 'realistic';
+  const got = await board.configure({ style: fx.style, view: fx.view });
+  out.innerHTML = `board.configure({ style: <b>'${fx.style}'</b>${fx.style === 'realistic' ? `, view: <b>'${fx.view}'</b>` : ''} })\n<i>→</i> <span class="good">{ style: '${got.style}', view: '${got.view}', … }</span>${got.style !== fx.style ? '  <i>// no WebGL2 here, so it fell back to classic</i>' : '  <i>// the game and focus stay put</i>'}`;
+}
+choice(document.querySelector('[data-seg=style]'), value => { fx.style = value; look(); });
+choice(viewSeg, value => { fx.view = value; look(); });
+
+themeToggle(async () => {
+  update();
+  // The features board is transparent: ask again once the page has faded, so its coordinates
+  // take the new theme's colour.
+  await themeSettled();
+  board.configure({ background: 'transparent' });
 });
 </script>
 </body>

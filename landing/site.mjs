@@ -29,3 +29,20 @@ export function themeToggle(onChange) {
     onChange?.(theme());
   });
 }
+
+/**
+ * Resolves once the page has finished fading to the new theme's colours. A transparent board reads
+ * the page's colour to pick its coordinates' colour, so ask it again only after this.
+ */
+export function themeSettled() {
+  const body = document.body;
+  const fading = getComputedStyle(body).transitionDuration.split(',').some(d => Number.parseFloat(d) > 0);
+  if (!fading) { return Promise.resolve(); }
+  return new Promise(resolve => {
+    const done = () => { clearTimeout(timer); body.removeEventListener('transitionend', onEnd); resolve(); };
+    const onEnd = event => { if (event.target === body && event.propertyName === 'background-color') { done(); } };
+    // In case the fade never runs (the colour didn't change, or the tab is in the background).
+    const timer = setTimeout(done, 1000);
+    body.addEventListener('transitionend', onEnd);
+  });
+}
