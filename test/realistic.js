@@ -51,14 +51,20 @@ const result = await page.evaluate(async () => {
     await board.configure({ style: 'classic' });
     if (host.querySelector('.goban-stats') || !(await board.configure({})).stats) { return 'Classic should keep the setting but show no readout'; }
     await board.configure({ stats: false });
-    // Stats are set through configure only: createBoard has no such option.
+    // createBoard takes stats too, and settings reads it back.
     const spare = document.createElement('div');
     host.after(spare);
-    const ignored = await createBoard(spare, { style: 'realistic', stats: true });
+    const withStats = await createBoard(spare, { style: 'realistic', stats: true });
     const shown = spare.querySelector('.goban-stats');
-    ignored.destroy();
+    const reported = withStats.settings.stats;
+    withStats.destroy();
+    if (!shown || !reported) { spare.remove(); return 'createBoard({ stats: true }) did not show or report stats'; }
+    // An option the board doesn't know throws, naming it, instead of doing nothing.
+    const unknown = await createBoard(spare, { style: 'realistic', stat: true }).then(() => '', error => error.message);
+    const leftBehind = spare.children.length;
     spare.remove();
-    if (shown) { return 'createBoard should not accept stats'; }
+    if (!/Unknown board option stat\b/.test(unknown)) { return `An unknown option gave: "${unknown}"`; }
+    if (leftBehind) { return 'A refused option left DOM behind'; }
   } finally {
     board.destroy();
   }

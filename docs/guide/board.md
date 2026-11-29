@@ -26,6 +26,10 @@ Every option is optional.
 | `coordinates` | `true` | Shows coordinate labels around the board. |
 | `navigation` | `true` | Shows previous and next buttons and the move number under the board. |
 | `label` | `'Go board'` | The board's accessible name, read by screen readers. |
+| `sound` | `false` | Plays a stone sound for every stone placed. The sound loads before the board is ready. |
+| `stats` | `false` | Shows the realistic style's frame rate and sampling progress under the board. |
+
+`createBoard` throws a `TypeError` for an option it doesn't know, so a typo doesn't fail silently.
 
 ## Styles
 
@@ -50,10 +54,7 @@ const settings = await board.configure({ style: 'realistic', view: 'seated' });
 console.log(settings.style); // 'classic' if WebGL2 wasn't available
 ```
 
-`configure` also controls two settings that `createBoard` doesn't take. Both start off:
-
-- `sound`: plays a stone sound for every stone placed. The sound loads the first time you turn it on.
-- `stats`: shows the realistic style's frame rate and sampling progress under the board.
+It takes the same settings as `createBoard`, apart from `game` and `label`. Turning `sound` on loads the sound the first time.
 
 ## Play mode and review mode
 
@@ -83,7 +84,8 @@ On narrow containers the review sidebar moves under the board. The layout follow
 ## Read the board's state
 
 - `board.state` is the game currently shown.
-- `board.style`, `board.view`, and `board.coordinates` are the current settings.
+- `board.settings` holds every current setting: `style`, `view`, `coordinates`, `background`, `navigation`, `sound`, and `stats`. It's a snapshot; change settings with `configure`.
+- `board.style`, `board.view`, and `board.coordinates` are shortcuts for the most used ones.
 
 ## Remove a board
 

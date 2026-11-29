@@ -51,6 +51,16 @@ try {
   await page.waitForTimeout(100);
   await click(0.3, 0.3);
   if (await plays() !== 2) { throw new Error('Sound played after switching it off'); }
+  // createBoard takes sound too: the clip loads before the board resolves.
+  await inPage(`window.board.destroy();
+    const { createBoard, newGame } = await import('../src/index.mjs');
+    window.board = await createBoard(document.querySelector('main'), { game: newGame({ size: 9 }), sound: true });
+    document.documentElement.dataset.sound = String(window.board.settings.sound);
+    document.documentElement.dataset.ready = '2';`);
+  await page.waitForFunction(() => document.documentElement.dataset.ready === '2');
+  if (await soundSetting() !== 'true') { throw new Error('createBoard({ sound: true }) did not report the sound on'); }
+  await click(0.5, 0.5);
+  if (await plays() !== 3) { throw new Error('A board created with sound was silent'); }
 } finally {
   await inPage(`window.board.destroy();`);
 }

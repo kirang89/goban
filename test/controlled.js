@@ -32,6 +32,8 @@ await inPage(`
   // The one-line controlled loop, with the intents recorded.
   window.loop = action => { intents.push(action.type); return g.apply(board.state, action); };
   board.onIntent(loop);
+  window.refusals = [];
+  board.onRefusal((error, event) => refusals.push(error.code + ':' + event.action.type));
 `);
 const surface = page.getByRole('application');
 const box = await surface.boundingBox();
@@ -60,12 +62,15 @@ try {
   await page.getByRole('button', { name: 'Previous move' }).click();
   await surface.click(at(2, 2));
   if (!/live game/.test(await message())) { throw new Error(`Playing at an earlier move in play mode showed: "${await message()}"`); }
+  const refused = await fromPage('refusals.join()');
+  if (refused !== 'occupied:play,not-at-latest-move:play') { throw new Error(`onRefusal heard: "${refused}"`); }
   await page.getByRole('button', { name: 'Next move' }).click();
   if (await message() !== '') { throw new Error('The refusal stayed after the next change'); }
   // A handler that returns nothing: the board shows nothing new until the page does.
   await inPage(`board.onIntent(action => { intents.push('later:' + action.type); });`);
   await surface.click(at(6, 6));
   if (await moveNumber() !== 1) { throw new Error('A handler that returned nothing still changed the game'); }
+  if (await fromPage('refusals.length') !== 2) { throw new Error('onRefusal fired for a handler that returned nothing'); }
   await inPage(`board.show(g.play(board.state, { x: 6, y: 6 }).game);`);
   if (await moveNumber() !== 2) { throw new Error('The page could not show the move itself'); }
   // Uncontrolled again.
