@@ -63,17 +63,16 @@ function loadImage(src) {
 
 /** @type {Promise<typeof import('../plate-assets.mjs').default>|undefined} */
 let artFile;
-function loadArtFile() {
+/**
+ * Starts fetching the artwork module, so the first classic board doesn't wait for it. Its images
+ * are decoded only when a classic board is drawn.
+ */
+export function loadArtFile() {
   return artFile ??= import('../plate-assets.mjs').then(module => module.default).catch(error => {
     artFile = undefined;
     throw error;
   });
 }
-// The artwork is a module of its own, so it stays out of the library's first download, but its
-// fetch starts as soon as the library loads, so the first classic board doesn't wait for it. A
-// failed fetch is retried when a classic board needs the artwork.
-// oxlint-disable-next-line unicorn/prefer-top-level-await -- Awaiting would hold up the library's loading until the artwork arrives.
-loadArtFile().catch(() => {});
 
 /** @type {Promise<[HTMLImageElement, HTMLImageElement[], HTMLImageElement[]]>|undefined} */
 let artwork;

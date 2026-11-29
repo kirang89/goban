@@ -71,13 +71,13 @@ export interface Board {
    * under the board; nothing returned leaves it to the caller to show. One handler; null makes the
    * board uncontrolled again.
    */
+  onIntent(handler: ((action: Action) => Result | void) | null): void;
   /**
    * Called when a person's input is refused: by the game rules on an uncontrolled board, or by the
    * refusal an intent handler returns. The reason still shows under the board; hide .goban-message
    * to show it elsewhere. Returns a function that stops it.
    */
   onRefusal(listener: (error: GoError, event: { readonly action: Action }) => void): () => void;
-  onIntent(handler: ((action: Action) => Result | void) | null): void;
   /**
    * Changes any of the settings in place, keeping the game, hover and focus. Focus in a part that
    * navigation: false hides moves to the board. Resolves to the settings in use: 'realistic' falls

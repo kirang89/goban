@@ -1,4 +1,4 @@
-import { createClassicRenderer } from './renderers/classic.mjs';
+import { createClassicRenderer, loadArtFile } from './renderers/classic.mjs';
 import { columnName, pointName } from './frame.mjs';
 import { pageIsDark } from './page-tone.mjs';
 import { apply, newGame, saveSgf, setMode } from './game.mjs';
@@ -83,6 +83,9 @@ export async function createBoard(container, options = {}) {
   stats = Boolean(stats);
   sound = Boolean(sound);
   checkSettings({ style, view, coordinates, background, stats, navigation, sound });
+  // Any board may draw the classic style (realistic falls back to it), so the artwork's fetch starts
+  // now, alongside the board's setup. Errors surface when a classic board needs the artwork.
+  loadArtFile().catch(() => {});
   const doc = container.ownerDocument;
   installStyles(doc);
   const events = new AbortController();
