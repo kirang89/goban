@@ -38,6 +38,15 @@ Every option is optional.
 
 Where WebGL2 isn't available, a realistic board falls back to classic. `configure` tells you which style is actually in use.
 
+A realistic board fills whatever height its container gives it. The board keeps its framing, centred, and the table reaches every edge. For a full-screen table, give the container a height:
+
+```js
+container.style.height = '100vh';
+const board = await createBoard(container, { style: 'realistic', view: 'seated', navigation: false });
+```
+
+Without a set height, a realistic board takes its usual shape: 4:3 seated, or nearly square from the top. The classic style always takes the shape of its artwork.
+
 ## Backgrounds
 
 `background` sets what's drawn around the board.

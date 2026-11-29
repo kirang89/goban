@@ -244,6 +244,8 @@ export async function createBoard(container, options = {}) {
    *   navigation: boolean, sound: boolean, token: object }}
    */
   const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, background, stats, navigation, sound: false };
+  // The realistic style's table fills whatever height the container gives the board (see styles).
+  root.dataset.style = current.style;
   let switching = Promise.resolve();
   /** @returns {BoardSettings} */
   const settings = () => ({
@@ -319,6 +321,7 @@ export async function createBoard(container, options = {}) {
       }
       current.renderer.destroy();
       Object.assign(current, next, { view: wanted.view, coordinates: wanted.coordinates, background: wanted.background, stats: wanted.stats });
+      root.dataset.style = current.style;
       draw();
       return settings();
     });

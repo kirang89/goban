@@ -153,7 +153,10 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   const doc = container.ownerDocument;
   const win = doc.defaultView;
   const wrap = doc.createElement('div');
-  wrap.style.cssText = `position:relative;width:100%;aspect-ratio:${view === 'top' ? classicAspect : seatedAspect}`;
+  // The board is framed in a box of this shape. Given a height, the wrap fills it and the table
+  // reaches every edge; without one, height falls back to auto and the wrap takes the box's shape.
+  const frameAspect = view === 'top' ? classicAspect : seatedAspect;
+  wrap.style.cssText = `position:relative;width:100%;height:100%;aspect-ratio:${frameAspect}`;
   const canvas = doc.createElement('canvas');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   canvas.textContent = 'A browser with WebGL2 support is required.';
@@ -190,7 +193,12 @@ export async function createRealisticRenderer(container, { coordinates, view, st
   if (!overlayCtx) { throw new Error('Canvas 2D is required.'); }
   const tracer = program(gl, traceShader);
   const display = program(gl, displayShader);
-  const camera = makeCamera(view);
+  // The camera that frames the board in a box of frameAspect, and the one in use, which sees the
+  // same box at the same place and size, centred in the canvas, plus whatever is around it.
+  const framing = makeCamera(view);
+  let camera = framing;
+  // The width of the board's box in canvas pixels, which overlay text and lines are sized by.
+  let frameWidth = 0;
 
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -316,15 +324,22 @@ export async function createRealisticRenderer(container, { coordinates, view, st
 
   /** @returns {boolean} whether the canvas has a size */
   function resize() {
-    const ratio = win?.devicePixelRatio || 1;
-    let w = Math.min(maxBackingWidth, Math.round(wrap.clientWidth * ratio));
-    if (w < 1) { return false; }
-    let h = Math.max(1, Math.round(w / (view === 'top' ? classicAspect : seatedAspect)));
-    const k = Math.min(1, Math.sqrt(maxBackingPixels / (w * h)));
-    w = Math.max(1, Math.round(w * k)); h = Math.max(1, Math.round(h * k));
+    const cw = wrap.clientWidth, ch = wrap.clientHeight;
+    if (cw < 1 || ch < 1) { return false; }
+    // The board's box: the largest frameAspect box that fits, in CSS pixels. The backing store
+    // caps apply to the box, so the board is as sharp as without the table around it; the
+    // whole canvas has a looser cap.
+    const bw = Math.min(cw, ch * frameAspect), bh = bw / frameAspect;
+    const k = Math.min(win?.devicePixelRatio || 1, maxBackingWidth / bw, Math.sqrt(maxBackingPixels / (bw * bh)),
+      Math.sqrt(2 * maxBackingPixels / (cw * ch)));
+    const w = Math.max(1, Math.round(cw * k)), h = Math.max(1, Math.round(ch * k));
     if (w === W && h === H) { return true; }
     W = canvas.width = overlay.width = w;
     H = canvas.height = overlay.height = h;
+    // Widen the framing camera's view by the canvas's size over the box's, keeping its centre.
+    const fw = Math.min(W, H * frameAspect), fh = fw / frameAspect;
+    frameWidth = fw;
+    camera = { ...framing, tan: framing.tan * H / fh, aspect: W / H, shift: [framing.shift[0] * fw / W, framing.shift[1] * fh / H] };
     allocate();
     restart();
     drawOverlay();
@@ -417,7 +432,7 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     if (!frame) { return; }
     const { size } = frame;
     const s = spacing(size), m = (size - 1) / 2;
-    const unit = W / (view === 'top' ? 1432 : 1700);
+    const unit = frameWidth / (view === 'top' ? 1432 : 1700);
     if (coordinates) {
       const palette = palettes[frame.background];
       ctx.save();
