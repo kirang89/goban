@@ -47,7 +47,7 @@ board.onIntent(action => {
 });
 ```
 
-Send moves to a server and show the ones it accepts, the way online servers do. Only moves go to the server; moving through the game stays on each page. Each page keeps the game as the server has it, applies every move the server sends to that, and shows it, which also brings the board back to the latest move:
+Send moves to a server and show the ones it accepts, the way online servers do. Only moves made in play mode go to the server. Moving through the game, and review, stay on each page. Each page keeps the game as the server has it and applies every move the server sends to that. In play mode it shows that game, which also brings the board back to the latest move; in review it leaves the page's own analysis alone:
 
 ```js
 import { apply, newGame } from '@kiranpg/goban';
@@ -57,9 +57,10 @@ let official = newGame({ size: 19 });   // the game as the server has it
 board.show(official);
 
 board.onIntent(action => {
-  if (!MOVES.has(action.type)) return apply(board.state, action);   // navigation, on this page only
+  // Navigation, and everything in review, stay on this page.
+  if (board.state.mode === 'review' || !MOVES.has(action.type)) return apply(board.state, action);
   // A move made while looking at an earlier one goes back to the game instead, as online servers do.
-  if (board.state !== official) return board.show(official);
+  if (board.state.current.id !== official.current.id) return board.show(official);
   socket.send(JSON.stringify(action));
   // Return nothing: the board waits for the server.
 });
@@ -68,11 +69,11 @@ socket.addEventListener('message', event => {
   const result = apply(official, JSON.parse(event.data));
   if (!result.ok) return;
   official = result.game;
-  board.show(official);
+  if (board.state.mode === 'play') board.show(official);
 });
 ```
 
-Moves are plain JSON, so they're what to send. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
+To leave review and go back to the game, show it: `board.show(official)`. Moves are plain JSON, so they're what to send. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
 
 ## Give control back
 

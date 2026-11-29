@@ -54,12 +54,12 @@ A server can hold the authoritative game and check every move with the same rule
 ```js
 import { apply, newGame } from '@kiranpg/goban';
 
-const GAME_ACTIONS = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
+const MOVES = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
 
-// stored: { options, actions }, as JSON: the game's options and every action it accepted.
+// stored: { options, actions }, as JSON: the game's options (play mode, the default) and every move it accepted.
 function handleMove(stored, action) {
   // Only moves change a game; moving through it is each player's own business.
-  if (!GAME_ACTIONS.has(action?.type)) throw new Error(`Not a move: ${action?.type}`);
+  if (!MOVES.has(action?.type)) throw new Error(`Not a move: ${action?.type}`);
   let game = newGame(stored.options);
   for (const earlier of stored.actions) {
     const replayed = apply(game, earlier);

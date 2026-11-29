@@ -49,18 +49,18 @@ Only values made by Goban's own functions count as games. A copy, or an object r
 
 To keep a game going somewhere else, or later, store the moves that change it, as online servers do. Every function that changes a game has an [action](../api/type-aliases/Action.md) form, actions are plain JSON, and [`apply`](../api/functions/apply.md) plays them back.
 
-Store only the actions that change the game, made in play mode: `play`, `pass`, `resign`, `markGroup`, `acceptScore` and `resumePlay`. In play mode they all happen at the latest move, so they replay in order. Moving through the game, switching modes, review's variations, marks and comments belong to whoever is looking, and `goToMove` names a move by an ID that only this value's game knows.
+Store only the moves: the actions that change the game, made in play mode. They're `play`, `pass`, `resign`, `markGroup`, `acceptScore` and `resumePlay`. In play mode they all happen at the latest move, so they replay in order. Start the game in play mode too: a game started in review mode isn't live, so moves made in review at its end become part of it without being stored. Moving through the game, switching modes, review's variations, marks and comments belong to whoever is looking, and `goToMove` names a move by an ID that only this value's game knows.
 
 ```js
 import { apply, newGame } from '@kiranpg/goban';
 
-const GAME_ACTIONS = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
-const options = { size: 19 };
+const MOVES = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
+const options = { size: 19 };     // play mode, the default
 const actions = [];               // store or send these, with the options, as JSON
 
 let game = newGame(options);
 function act(action) {
-  const changesGame = game.mode === 'play' && GAME_ACTIONS.has(action.type);
+  const changesGame = game.mode === 'play' && MOVES.has(action.type);
   const result = apply(game, action);
   if (result.ok) {
     game = result.game;
