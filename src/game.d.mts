@@ -130,8 +130,11 @@ export type GoError =
   /** markGroup on an empty point. */
   | { readonly code: 'not-a-group'; readonly point: Point; readonly message: string }
   | { readonly code: 'not-in-review'; readonly message: string }
-  /** setMode to review on a play-mode game that has no result yet. */
-  | { readonly code: 'game-in-progress'; readonly message: string }
+  /**
+   * In review mode, a change at the latest move of a live game: a game that has been in play mode.
+   * That move is play mode's to change, so moves tried out in review never become part of the game.
+   */
+  | { readonly code: 'live-game'; readonly message: string }
   | { readonly code: 'unknown-move'; readonly move: MoveId; readonly message: string }
   /** `at` is the character position where the file stopped making sense. */
   | { readonly code: 'invalid-sgf'; readonly at: number; readonly message: string }
@@ -199,10 +202,10 @@ export function acceptScore(game: Game): Result;
 export function resumePlay(game: Game): Result;
 
 /**
- * Switches between play and review mode. A play-mode game goes to review only once it has a
- * result (resigned or counted); before that it's refused with 'game-in-progress'. Switching to
- * play also goes to the latest move of the main line, since play mode only plays there; switching
- * to review stays at the current move. The game's own mode returns it unchanged.
+ * Switches between play and review mode. Switching to play also goes to the latest move of the
+ * main line, since play mode only plays there, and makes the game live from then on. Switching to
+ * review stays at the current move. In review, a live game can branch from any earlier move, but
+ * its latest move is refused with 'live-game'. The game's own mode returns it unchanged.
  */
 export function setMode(game: Game, mode: Mode): Result;
 

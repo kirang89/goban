@@ -188,8 +188,7 @@ test('markGroup sets a whole group’s status, and the count follows', () => {
   assert.deepEqual(errorOf(markGroup(scoring, at(0, 0), 'dead')), { code: 'not-a-group', point: at(0, 0), message: 'There are no stones there.' });
   assert.equal(errorOf(markGroup(scoring, at(9, 0), 'dead')).code, 'off-board');
   assert.throws(() => markGroup(scoring, at(1, 1), 'neutral'), TypeError);
-  const reviewing = moves(split(newGame({ size: 9, mode: 'review' })), [[7, 7], [1, 1], null, null]);
-  assert.equal(errorOf(markGroup(must(previousMove(reviewing)), at(1, 1), 'dead')).code, 'not-scoring');
+  assert.equal(errorOf(markGroup(must(previousMove(must(setMode(scoring, 'review')))), at(1, 1), 'dead')).code, 'not-scoring');
 });
 
 test('seki: under Japanese rules the empty areas a seki group touches count for nobody; under Chinese nothing changes', () => {
@@ -448,27 +447,46 @@ test('play mode is a live game: moves only at the latest move; review mode branc
   for (const result of [play(back, at(4, 4)), pass(back), resign(back)]) { assert.equal(errorOf(result).code, 'not-at-latest-move'); }
   // Navigation is still allowed, and the latest move plays on.
   assert.equal(must(play(must(nextMove(back)), at(4, 4))).moveNumber, 3);
-  const reviewing = must(previousMove(moves(review(9), [[2, 2], [6, 6]])));
-  const branched = must(play(reviewing, at(4, 4)));
-  assert.deepEqual([branched.moves.length, branched.current.parentId], [4, reviewing.current.id]);
+  const branched = must(play(must(setMode(back, 'review')), at(4, 4)));
+  assert.deepEqual([branched.moves.length, branched.current.parentId], [4, back.current.id]);
 });
 
-test('a game in play mode goes to review only once it has a result', () => {
+test('back to play mode is back to the live game: the latest move, with review variations kept', () => {
   const live = moves(newGame({ size: 9 }), [[2, 2], [6, 6], [2, 6], [6, 2]]);
-  for (const game of [newGame(), live, must(previousMove(live)), moves(live, [null, null])]) {
-    assert.deepEqual(errorOf(setMode(game, 'review')), { code: 'game-in-progress', message: 'Review mode is for finished games: this one is still being played.' });
-  }
-  // Resigned: review stays at the move shown, and variations stay off the main line.
-  const resigned = must(resign(live));
-  const reviewed = must(previousMove(must(previousMove(must(setMode(must(previousMove(resigned)), 'review'))))));
-  assert.equal(reviewed.moveNumber, 1);
+  const reviewed = must(previousMove(must(previousMove(must(setMode(live, 'review'))))));
+  assert.equal(reviewed.moveNumber, 2);
   const branched = must(play(reviewed, at(4, 4)));
-  // Back to play goes to the latest move of the main line, where the result is.
   const back = must(setMode(branched, 'play'));
-  assert.deepEqual([back.mode, back.current.id, back.phase, back.moves.length], ['play', resigned.current.id, 'over', branched.moves.length]);
-  // A review game, such as an opened file, goes to play and on from its latest move.
-  const file = must(setMode(must(previousMove(moves(review(9), [[2, 2], [6, 6]]))), 'play'));
-  assert.equal(must(play(file, at(4, 4))).moveNumber, 3);
+  assert.deepEqual([back.mode, back.current.id, back.moves.length], ['play', live.current.id, branched.moves.length]);
+  assert.equal(must(play(back, at(0, 0))).moveNumber, 5);
+  // Going to review stays where the game is.
+  assert.equal(must(setMode(reviewed, 'review')), reviewed);
+  assert.equal(must(setMode(must(previousMove(live)), 'review')).moveNumber, 3);
+});
+
+test('review never changes a live game: its latest move is play mode\u2019s', () => {
+  const live = moves(newGame({ size: 9 }), [[2, 2], [6, 6]]);
+  const reviewing = must(setMode(live, 'review'));
+  for (const result of [play(reviewing, at(4, 4)), pass(reviewing), resign(reviewing)]) {
+    assert.deepEqual(errorOf(result), { code: 'live-game', message: 'This is a live game: it goes on from its latest move in play mode.' });
+  }
+  // Analysis mid-game: a variation from an earlier move, and on from there.
+  const tried = must(play(must(play(must(previousMove(reviewing)), at(4, 4))), at(5, 5)));
+  assert.equal(must(setMode(tried, 'play')).current.id, live.current.id);
+  // A result can't be taken back in review: the move after it would join the game.
+  const resigned = must(setMode(must(resign(live)), 'review'));
+  assert.equal(errorOf(resumePlay(resigned)).code, 'live-game');
+  // Nor can a count be changed or accepted.
+  const scoring = must(setMode(moves(split(newGame({ size: 9 })), [[7, 7], [1, 1], null, null]), 'review'));
+  for (const result of [acceptScore(scoring), resumePlay(scoring), markGroup(scoring, at(1, 1), 'dead')]) { assert.equal(errorOf(result).code, 'live-game'); }
+  // A review game isn't live until it's played: then the same holds.
+  const file = moves(review(9), [[2, 2], [6, 6]]);
+  const extended = must(play(file, at(4, 4)));
+  const played = must(setMode(must(setMode(extended, 'play')), 'review'));
+  assert.equal(errorOf(play(played, at(0, 0))).code, 'live-game');
+  // A file opened in play mode is live too.
+  const opened = must(setMode(must(openSgf('(;GM[1]SZ[9];B[cc];W[gg])', { mode: 'play' })), 'review'));
+  assert.equal(errorOf(pass(opened)).code, 'live-game');
 });
 
 test('move IDs are never reused: another move from an earlier value gets a new ID', () => {

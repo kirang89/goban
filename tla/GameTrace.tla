@@ -49,21 +49,20 @@ EndedJson(v) ==
 \* Why each action of Game would be refused in value v, as the codes of src/game.mjs, in the order
 \* the code checks them: every guard of the action that fails, so the first is the one the code
 \* reports. Empty means the action is allowed. These are the guards of Play, Pass, Resign,
-\* AcceptScore, ResumePlay and SetMode (to the other mode), one for one; the bound on nodes (MaxNodes) isn't a rule, so it isn't
+\* AcceptScore and ResumePlay (with LiveEnd), one for one; the bound on nodes (MaxNodes) isn't a rule, so it isn't
 \* here. For Play this is everything about the position (the latest move, the phase); which
 \* points refused is separate (PointsRefusedJson), and comes after.
 NotLiveR(v) == IF Live(v) THEN <<>> ELSE <<"not-at-latest-move">>
 NotLatestR(v) == IF AtLatest(v) THEN <<>> ELSE <<"not-at-latest-move">>
+LiveEndR(v) == IF LiveEnd(v) THEN <<"live-game">> ELSE <<>>
 PlayingR(eng, v) ==
     IF PhaseIn(eng, v) = "over" THEN <<"game-over">>
     ELSE IF PhaseIn(eng, v) = "scoring" THEN <<"scoring">>
     ELSE <<>>
-ResignR(eng, v) == NotLatestR(v) \o (IF PhaseIn(eng, v) = "over" THEN <<"game-over">> ELSE <<>>)
-AcceptScoreR(eng, v) == NotLatestR(v) \o (IF PhaseIn(eng, v) # "scoring" THEN <<"not-scoring">> ELSE <<>>)
+ResignR(eng, v) == NotLatestR(v) \o LiveEndR(v) \o (IF PhaseIn(eng, v) = "over" THEN <<"game-over">> ELSE <<>>)
+AcceptScoreR(eng, v) == NotLatestR(v) \o LiveEndR(v) \o (IF PhaseIn(eng, v) # "scoring" THEN <<"not-scoring">> ELSE <<>>)
 ResumePlayR(eng, v) ==
-    NotLiveR(v) \o (IF PhaseIn(eng, v) \in {"over", "scoring"} THEN <<>> ELSE <<"not-scoring">>)
-\* SetMode to the other mode: only a play-mode game without a result is refused.
-SetModeR(v) == IF v.mode = "play" /\ v.ended = {} THEN <<"game-in-progress">> ELSE <<>>
+    NotLiveR(v) \o LiveEndR(v) \o (IF PhaseIn(eng, v) \in {"over", "scoring"} THEN <<>> ELSE <<"not-scoring">>)
 
 \* A point can only be refused if it has a stone, or its neighbours are all stones (suicide), or the
 \* engine has a ko board and an opponent stone touches it with no other liberty than the point (a
@@ -87,13 +86,12 @@ StringsJson(s) == Arr([i \in 1 .. Len(s) |-> Q(s[i])])
 \* points refused for their own reasons, as in an Engine trace; the others, their reasons.
 RefusedActionsJson(eng, v) ==
     LET n == eng[v.record[v.cursor].eng]
-    IN  Obj(<<<<"play", Obj(<<<<"blocked", StringsJson(NotLiveR(v) \o PlayingR(eng, v))>>,
+    IN  Obj(<<<<"play", Obj(<<<<"blocked", StringsJson(NotLiveR(v) \o LiveEndR(v) \o PlayingR(eng, v))>>,
                               <<"points", PointsRefusedJson(n.board, n.ko, n.toPlay)>>>>)>>,
-              <<"pass", StringsJson(NotLiveR(v) \o PlayingR(eng, v))>>,
+              <<"pass", StringsJson(NotLiveR(v) \o LiveEndR(v) \o PlayingR(eng, v))>>,
               <<"resign", StringsJson(ResignR(eng, v))>>,
               <<"acceptScore", StringsJson(AcceptScoreR(eng, v))>>,
-              <<"resumePlay", StringsJson(ResumePlayR(eng, v))>>,
-              <<"setMode", StringsJson(SetModeR(v))>>>>)
+              <<"resumePlay", StringsJson(ResumePlayR(eng, v))>>>>)
 
 ValueJson(eng, v) ==
     Obj(<<<<"mode", Q(v.mode)>>,

@@ -46,5 +46,6 @@ run game-resumed-pass-scores    Game        ScoringFollowsBothPasses
 run game-play-anywhere          Game        LiveGamesExtendMainLine
 run game-wrong-parent           Game        IdsNameOneMove
 run game-result-anywhere        GameResults ResultAtEndOfMainLine
+run game-review-extends-live    Game        ReviewKeepsLiveGame
 
 exit "$failed"

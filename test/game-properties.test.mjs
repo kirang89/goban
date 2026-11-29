@@ -17,6 +17,9 @@ function latest(game) {
   return id;
 }
 
+/** A game's result, as its SGF records it. */
+const resultOf = game => /RE\[([^\]]*)\]/.exec(saveSgf(game))?.[1] ?? null;
+
 function randomAction(random, game, seenIds) {
   const point = () => ({ x: random(game.size + 2) - 1, y: random(game.size + 2) - 1 });
   const stone = () => game.stones.length && random(2) ? (({ x, y }) => ({ x, y }))(game.stones[random(game.stones.length)]) : point();
@@ -60,7 +63,9 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
       }
     };
     record(game);
-    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0 };
+    /** Values that have been in play mode, and so are live games. */
+    const live = new WeakSet([game]);
+    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0, liveReview: 0, liveGameRefused: 0 };
     for (let step = 0; step < 1500; step++) {
       // Sometimes go back to an earlier value, as undo would, and go on from there.
       if (random(25) === 0) {
@@ -81,6 +86,10 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
           counts.reviewRefused++;
         }
         if (result.error.code === 'not-at-latest-move') { counts.liveRefused++; }
+        if (result.error.code === 'live-game') {
+          assert.ok(game.mode === 'review' && live.has(game) && game.current.id === latest(game), 'live-game refused outside the end of a live game in review');
+          counts.liveGameRefused++;
+        }
         continue;
       }
       counts.ok++;
@@ -97,6 +106,13 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         for (const [id, json] of old) { assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json); }
         for (const m of next.moves) { if (!old.has(m.id)) { assert.equal(m.parentId, latest(game)); } }
       }
+      if (action.type === 'openSgf' ? next.mode === 'play' : live.has(game) || next.mode === 'play') { live.add(next); }
+      // Review never changes a live game: its main line and its result stay as play mode left them.
+      if (game.mode === 'review' && live.has(game) && action.type !== 'openSgf') {
+        counts.liveReview++;
+        assert.equal(latest(next), latest(game), `${action.type} in review changed a live game's main line`);
+        assert.equal(resultOf(next), resultOf(game), `${action.type} in review changed a live game's result`);
+      }
       // Switching to play goes to the latest move; switching to review stays put.
       if (action.type === 'setMode' && next.mode !== game.mode) {
         assert.equal(next.current.id, next.mode === 'play' ? latest(next) : game.current.id, `setMode ${next.mode} went to the wrong move`);
@@ -110,6 +126,6 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
       assert.equal(saveSgf(value.game), value.sgf);
     }
     // The sequence exercised what it checks.
-    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
+    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo', 'liveReview', 'liveGameRefused']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
   });
 }

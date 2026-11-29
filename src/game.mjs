@@ -46,10 +46,13 @@ const LETTERS = 'abcdefghijklmnopqrs';
  *   statuses: ReadonlyMap<number, ReadonlyMap<string, 'dead'|'seki'>>,
  *   ended: Ended|null,
  *   resumed: ReadonlySet<number>,
+ *   live: boolean,
  * }} Inside
  *   `map`: each record node's engine node. `serial`: which new or opened game the engine belongs to,
  *   for move IDs. `statuses`: scoring statuses by node, by stone ("x,y"); a missing stone is alive.
  *   `resumed`: moves where scoring was declined, so play goes on after the two passes.
+ *   `live`: the game has been in play mode. A live game's latest move belongs to play mode, so
+ *   review can't go on from it or change its result.
  */
 
 /** @type {WeakMap<object, Inside>} */
@@ -70,7 +73,7 @@ const MESSAGES = {
   'not-at-latest-move': 'This is a live game: moves are played at the latest move.',
   'not-a-group': 'There are no stones there.',
   'not-in-review': 'Marks and comments are for review mode.',
-  'game-in-progress': 'Review mode is for finished games: this one is still being played.',
+  'live-game': 'This is a live game: it goes on from its latest move in play mode.',
   'unknown-move': 'That move isn’t in this game.',
 };
 
@@ -261,6 +264,7 @@ function fresh(record, mode) {
     statuses: new Map(),
     ended: null,
     resumed: new Set(),
+    live: mode === 'play',
   };
   Object.assign(data, resultFromFile(data));
   // A live game goes on from its latest move; a review starts at the beginning.
@@ -471,9 +475,20 @@ export function saveSgf(game) {
 
 // --- Moves --------------------------------------------------------------------------------------
 
-/** Play mode is a live game: changes happen only at the latest move of the main line. @param {Inside} data */
+/**
+ * Play mode is a live game: changes happen only at the latest move of the main line. Review of a
+ * live game is the other way round: anything but that move, so moves tried out never become part
+ * of the game.
+ * @param {Inside} data
+ */
 function notLive(data) {
-  return data.mode === 'play' && data.cursor !== latestOf(data.record) ? refuse('not-at-latest-move') : undefined;
+  if (data.mode === 'play') { return data.cursor === latestOf(data.record) ? undefined : refuse('not-at-latest-move'); }
+  return liveEnd(data);
+}
+
+/** In review, a live game's latest move is play mode's to change. @param {Inside} data */
+function liveEnd(data) {
+  return data.live && data.cursor === latestOf(data.record) ? refuse('live-game') : undefined;
 }
 
 /**
@@ -482,7 +497,7 @@ function notLive(data) {
  * @param {Inside} data
  */
 function notLatest(data) {
-  if (data.cursor === latestOf(data.record)) { return undefined; }
+  if (data.cursor === latestOf(data.record)) { return data.mode === 'review' ? liveEnd(data) : undefined; }
   return data.mode === 'play' ? refuse('not-at-latest-move') : refuse('not-at-latest-move', {}, 'A game ends at the latest move of its main line.');
 }
 
@@ -691,10 +706,9 @@ export function setMode(game, mode) {
   const data = open(game);
   checkMode(mode);
   if (mode === data.mode) { return ok(game); }
-  // A move tried in review at the latest move would join the main line, and so the game. Until
-  // review can keep a live game apart, a game is reviewed once it has a result.
-  if (mode === 'review' && !data.ended) { return refuse('game-in-progress'); }
-  return next(data, mode === 'play' ? { mode, cursor: latestOf(data.record) } : { mode });
+  // Back to play is back to the live game: its latest move, so play goes on at once. Variations
+  // made in review stay in the tree. From then on the game is live.
+  return next(data, mode === 'play' ? { mode, cursor: latestOf(data.record), live: true } : { mode });
 }
 
 // --- Actions as data ----------------------------------------------------------------------------
