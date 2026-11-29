@@ -80,7 +80,7 @@ for (const action of actions) {
 
 Replayed, the game has the same main line, position, phase and result. Review's variations, marks and comments aren't in it, and move IDs are new, so don't store them.
 
-SGF is for finished records. [`saveSgf`](../api/functions/saveSgf.md) writes a game out for other Go programs, and [`openSgf`](../api/functions/openSgf.md) opens a file to review, never to play on.
+SGF is for finished records. [`saveSgf`](../api/functions/saveSgf.md) writes a game out for other Go programs, and [`openSgf`](../api/functions/openSgf.md) opens a file to review, never to carry on in play mode.
 
 ## Refusals
 
@@ -99,7 +99,7 @@ A refusal is something a correct caller can run into, such as playing on an occu
 | `not-a-group` | `markGroup` was given an empty point. |
 | `not-in-review` | Marks, labels, and comments need review mode. |
 | `live-game` | In review mode, a change at the latest move of a game that has been in play mode. Switch to play mode to go on from there. |
-| `finished-record` | `setMode` to play on a game opened from a file. An opened file is a finished record to review. |
+| `finished-record` | A game opened from a file is a finished record: switching it to play mode, or changing its result, is refused. |
 | `unknown-move` | `goToMove` was given an ID that isn't in this game. |
 | `invalid-sgf` | The text isn't an SGF record. `at` is where it stopped making sense. |
 | `unplayable-sgf` | The file holds a move the rules don't allow. `move` says which. |

@@ -1,6 +1,6 @@
-// The patterns the guides teach for carrying a game on, run as written: storing and replaying moves
-// (docs/guide/games.md), a server that keeps them (without-a-board.md), and pages that send moves
-// to it from a controlled board (controlled.md).
+// The patterns the guides teach for carrying a game on: storing and replaying moves (docs/guide/games.md,
+// wrapped in helpers here), a server that keeps them (without-a-board.md, as written), and pages
+// that send moves to it from a controlled board (controlled.md, as written).
 // oxlint-disable curly -- The guides' code is copied as written, and they leave out braces.
 import assert from 'node:assert/strict';
 import test from 'node:test';

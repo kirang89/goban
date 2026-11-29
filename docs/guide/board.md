@@ -71,7 +71,7 @@ A game that has been in play mode is **live**. You can review a live game at any
 
 Switching back to play mode goes to the latest move of the main line, and play carries on from there.
 
-Games made in review mode with `newGame({ mode: 'review' })` aren't live until they're switched to play mode. A game opened from a file is a finished record: it stays in review mode, and switching it to play is refused with `finished-record`.
+Games made in review mode with `newGame({ mode: 'review' })` aren't live until they're switched to play mode. A game opened from a file is a finished record: it stays in review mode and keeps its result. Switching it to play, resigning, accepting a count, and taking the result back are refused with `finished-record`.
 
 To switch, show a game in the other mode:
 
