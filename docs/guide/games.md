@@ -47,28 +47,38 @@ Only values made by Goban's own functions count as games. A copy, or an object r
 
 ## Store and send a game
 
-To keep a game going somewhere else, or later, store its actions. Every game function has an [action](../api/type-aliases/Action.md) form, actions are plain JSON, and [`apply`](../api/functions/apply.md) plays them back:
+To keep a game going somewhere else, or later, store the moves that change it, as online servers do. Every function that changes a game has an [action](../api/type-aliases/Action.md) form, actions are plain JSON, and [`apply`](../api/functions/apply.md) plays them back.
+
+Store only the actions that change the game, made in play mode: `play`, `pass`, `resign`, `markGroup`, `acceptScore` and `resumePlay`. In play mode they all happen at the latest move, so they replay in order. Moving through the game, switching modes, review's variations, marks and comments belong to whoever is looking, and `goToMove` names a move by an ID that only this value's game knows.
 
 ```js
 import { apply, newGame } from '@kiranpg/goban';
 
+const GAME_ACTIONS = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
 const options = { size: 19 };
 const actions = [];               // store or send these, with the options, as JSON
 
 let game = newGame(options);
 function act(action) {
+  const changesGame = game.mode === 'play' && GAME_ACTIONS.has(action.type);
   const result = apply(game, action);
   if (result.ok) {
     game = result.game;
-    actions.push(action);
+    if (changesGame) actions.push(action);
   }
   return result;
 }
 
 // Later, or on another machine: the same game, ready to go on.
 let again = newGame(options);
-for (const action of actions) again = apply(again, action).game;
+for (const action of actions) {
+  const result = apply(again, action);
+  if (!result.ok) throw new Error(`Stored game doesn't replay: ${result.error.message}`);
+  again = result.game;
+}
 ```
+
+Replayed, the game has the same main line, position, phase and result. Review's variations, marks and comments aren't in it, and move IDs are new, so don't store them.
 
 SGF is for finished records. [`saveSgf`](../api/functions/saveSgf.md) writes a game out for other Go programs, and [`openSgf`](../api/functions/openSgf.md) opens a file to review, never to play on.
 
