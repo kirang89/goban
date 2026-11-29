@@ -65,7 +65,6 @@ uniform sampler2D uTable;      // the table around the board, rendered once
 uniform float uTableHalf;      // half the pre-rendered table square, in centimetres
 uniform vec4 uDecalMap;        // u = x * a + b, v = z * c + d
 uniform vec2 uRes;
-uniform int uFrame;
 uniform vec3 uCamPos;
 uniform mat3 uCamRot;
 uniform float uTanHalf;
@@ -96,8 +95,10 @@ vec3 L_N, L_U, L_V;
 // Nothing here is random. Each pixel's k-th sample (see sampleIndex) takes its sub-pixel
 // offset and lens point from evenly spread sequences shared by every pixel, so the first
 // samples give a clean, slightly aliased picture that only sharpens; there's no grain to
-// average away.
-int sampleIndex() { return uFrame / max(uStride, 1); }
+// average away. k counts this pixel's own samples, so a restarted area starts its sequences
+// from the beginning, like the first frame, and settles the same way.
+int pixelSample;
+int sampleIndex() { return pixelSample; }
 vec2 r2(int k, vec2 a) { return fract(0.5 + a * float(k)); }
 
 ${woodSource}
@@ -181,8 +182,10 @@ float traceStones(vec3 ro, vec3 rd, out vec3 n, out Stone hs) {
     for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
       Stone s;
       if (!getStone(base + ivec2(dx, dy), s)) continue;
-      // The preview stone is half there: every other sample passes through it.
-      if (s.ghost && (sampleIndex() & 1) == 1) continue;
+      // The preview stone is half there: in a checkerboard of pixels that swaps every sample,
+      // rays pass through it. The first sample already shows it half there, not solid or gone.
+      ivec2 fc = ivec2(gl_FragCoord.xy);
+      if (s.ghost && ((sampleIndex() + fc.x + fc.y) & 1) == 1) continue;
       vec3 nn; float t = lens(ro, rd, s, nn);
       if (t < best) { best = t; n = nn; hs = s; found = i; }
     }
@@ -539,6 +542,31 @@ vec3 radiance(vec3 ro, vec3 rd, float foot, out float covered) {
   return col;
 }
 
+const int FRESH_SAMPLES = 4;
+
+/** One sample of this pixel: the k-th sub-pixel offset and lens point. */
+vec3 traceSample(int k, out float covered) {
+  vec2 px = gl_FragCoord.xy + r2(k, vec2(0.7548776662, 0.5698402910)) - 0.5;
+  vec2 ndc = (px / uRes) * 2.0 - 1.0 - uShift;
+  ndc.x *= uRes.x / uRes.y;
+  vec3 dir = normalize(uCamRot * vec3(ndc * uTanHalf, -1.0));
+  vec3 ro = uCamPos;
+  if (uAperture > 0.0) {
+    vec3 fwd = uCamRot * vec3(0, 0, -1);
+    vec3 fp = ro + dir * (uFocus / dot(dir, fwd));
+    // Starts at the lens centre, so a restarted area's first samples line up with the
+    // settled picture around it.
+    vec2 lens = fract(vec2(0.6180339887, 0.4142135624) * float(k));
+    float r = sqrt(lens.x) * uAperture, a = 6.2831853 * lens.y;
+    ro += uCamRot * vec3(cos(a) * r, sin(a) * r, 0.0);
+    dir = normalize(fp - ro);
+  }
+  vec3 c = radiance(ro, dir, 2.0 * uTanHalf / uRes.y, covered);
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  if (lum > 24.0) c *= 24.0 / lum;
+  return c;
+}
+
 void main() {
   L_N = normalize(-L_POS);
   L_U = normalize(cross(L_N, vec3(0, 1, 0))) * L_HALF.x;
@@ -563,27 +591,21 @@ void main() {
     return;
   }
 
-  int k = sampleIndex();
-  vec2 px = gl_FragCoord.xy + r2(k, vec2(0.7548776662, 0.5698402910)) - 0.5;
-  vec2 ndc = (px / uRes) * 2.0 - 1.0 - uShift;
-  ndc.x *= uRes.x / uRes.y;
-  vec3 dir = normalize(uCamRot * vec3(ndc * uTanHalf, -1.0));
-  vec3 ro = uCamPos;
-  if (uAperture > 0.0) {
-    vec3 fwd = uCamRot * vec3(0, 0, -1);
-    vec3 fp = ro + dir * (uFocus / dot(dir, fwd));
-    vec2 lens = r2(k, vec2(0.6180339887, 0.4142135624));
-    float r = sqrt(lens.x) * uAperture, a = 6.2831853 * lens.y;
-    ro += uCamRot * vec3(cos(a) * r, sin(a) * r, 0.0);
-    dir = normalize(fp - ro);
+  // A patch restarted around the pointer takes several samples at once, so it shows up already
+  // smoothed, with the preview stone half there and the depth of field blurred, matching the
+  // settled picture around it. A full restart takes one, to keep that frame quick.
+  int count = fresh && !uResetAll ? FRESH_SAMPLES : 1;
+  vec3 sum = vec3(0); float cover = 0.0;
+  for (int i = 0; i < FRESH_SAMPLES; i++) {
+    if (i >= count) break;
+    pixelSample = int(prev.a) + i;
+    float covered;
+    sum += traceSample(sampleIndex(), covered);
+    cover += covered;
   }
-  float covered;
-  vec3 c = radiance(ro, dir, 2.0 * uTanHalf / uRes.y, covered);
-  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  if (lum > 24.0) c *= 24.0 / lum;
-  float n = prev.a + 1.0;
-  outAccum = vec4(mix(prev.rgb, c, 1.0 / n), n);
-  outCoverage = vec4(mix(prevCover, covered, 1.0 / n), 0.0, 0.0, 1.0);
+  float n = prev.a + float(count);
+  outAccum = vec4(mix(prev.rgb, sum / float(count), float(count) / n), n);
+  outCoverage = vec4(mix(prevCover, cover / float(count), float(count) / n), 0.0, 0.0, 1.0);
 }
 `;
 
