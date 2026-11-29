@@ -17,10 +17,9 @@ await createBoard(document.createElement('div'), { mode: 'review' });
 await createBoard(document.createElement('div'), { background: '#222' });
 // @ts-expect-error The board drives itself: there is no click callback.
 await createBoard(document.createElement('div'), { onIntersection() {} });
-// @ts-expect-error Stats are set through configure only.
-await createBoard(document.createElement('div'), { stats: true });
-// @ts-expect-error Sound is set through configure only.
-await createBoard(document.createElement('div'), { sound: true });
+await createBoard(document.createElement('div'), { stats: true, sound: true });
+// @ts-expect-error Sound is on or off.
+await createBoard(document.createElement('div'), { sound: 'loud' });
 // @ts-expect-error A game is a value made by newGame or openSgf, not a size.
 await createBoard(document.createElement('div'), { game: 9 });
 
@@ -34,6 +33,11 @@ const stop: () => void = board.onChange((state: Game, event) => {
   const action: Action | undefined = event.action;
 });
 stop();
+const stopRefusals: () => void = board.onRefusal((error: GoError, event) => {
+  const code: GoError['code'] = error.code;
+  const action: Action = event.action;
+});
+stopRefusals();
 // Controlled: one line.
 board.onIntent(action => apply(board.state, action));
 board.onIntent(action => { if (action.type === 'play') { board.show(newGame()); } });
@@ -52,8 +56,12 @@ const parts: { navigation: boolean; sound: boolean } = await board.configure({ n
 board.configure({ mode: 'review' });
 // @ts-expect-error Sound is on or off.
 board.configure({ sound: 'loud' });
-// @ts-expect-error There is no stats property on the board; configure reports it.
+// @ts-expect-error There is no stats property on the board; settings has it.
 board.stats;
+const readBack: Readonly<BoardSettings> = board.settings;
+const soundOn: boolean = readBack.sound;
+// @ts-expect-error Settings are read here and changed through configure.
+board.settings.sound = true;
 // @ts-expect-error Frames are gone: the board decides what to draw.
 board.render({ size: 19 });
 board.destroy();

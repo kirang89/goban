@@ -8,7 +8,7 @@ import { button, fieldLabel, icon, segmented } from './ui/controls.mjs';
 import { markMoveTree, renderMoveTree } from './ui/move-tree.mjs';
 import { nextLabel } from './ui/next-label.mjs';
 
-/** @import { Action, Background, Board, BoardOptions, BoardSettings, Color, Game, GroupStatus, MoveSummary, Point, Result, Shape, Style, View } from './index.mjs' */
+/** @import { Action, Background, Board, BoardOptions, BoardSettings, Color, Game, GoError, GroupStatus, MoveSummary, Point, Result, Shape, Style, View } from './index.mjs' */
 /** @import { Cursor, Renderer, ResolvedFrame } from './renderers/types.d.mts' */
 
 /** @type {Partial<Record<string, [number, number]>>} */
@@ -38,6 +38,8 @@ const ARROWS = {
 
 /** While scoring, a click on a group moves it to the next status. @type {Record<GroupStatus, GroupStatus>} */
 const CYCLE = { alive: 'dead', dead: 'seki', seki: 'alive' };
+/** What createBoard accepts. */
+const OPTIONS = ['game', 'label', 'style', 'view', 'coordinates', 'background', 'navigation', 'sound', 'stats'];
 
 /** A result in words: "B+3.5" reads "Black wins by 3.5". @param {string} result */
 function describe(result) {
@@ -69,14 +71,17 @@ export async function createBoard(container, options = {}) {
   if ('size' in options || 'mode' in options) {
     throw new TypeError('Size and mode come from the game: createBoard(container, { game: newGame({ size, mode }) }).');
   }
+  const unknown = Object.keys(options).filter(key => !OPTIONS.includes(key));
+  if (unknown.length) {
+    throw new TypeError(`Unknown board option${unknown.length > 1 ? 's' : ''} ${unknown.join(', ')}. Board options are ${OPTIONS.join(', ')}.`);
+  }
   const { label = 'Go board', style = 'classic', view = 'top', background = 'dark' } = options;
-  let { game = newGame(), coordinates = true, navigation = true } = options;
+  let { game = newGame(), coordinates = true, navigation = true, stats = false, sound = false } = options;
   checkGame(game);
   coordinates = Boolean(coordinates);
   navigation = Boolean(navigation);
-  // Stats and sound are only switched on through configure.
-  const stats = false;
-  const sound = false;
+  stats = Boolean(stats);
+  sound = Boolean(sound);
   checkSettings({ style, view, coordinates, background, stats, navigation, sound });
   const doc = container.ownerDocument;
   installStyles(doc);
@@ -84,6 +89,9 @@ export async function createBoard(container, options = {}) {
   /** @typedef {(state: Game, event: { source: 'user'|'api', action?: Action }) => void} Listener */
   /** @type {Set<Listener>} */
   const listeners = new Set();
+  /** @typedef {(error: GoError, event: { action: Action }) => void} RefusalListener */
+  /** @type {Set<RefusalListener>} */
+  const refusalListeners = new Set();
   /** @type {((action: Action) => Result|void)|null} The caller decides intents when set: a controlled board. */
   let handler = null;
 
@@ -232,7 +240,7 @@ export async function createBoard(container, options = {}) {
    * @type {{ renderer: Renderer, style: Style, view: View, coordinates: boolean, background: Background, stats: boolean,
    *   navigation: boolean, sound: boolean, token: object }}
    */
-  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, background, stats, navigation, sound };
+  const current = { ...(await mount({ style, view, coordinates, stats })), view, coordinates, background, stats, navigation, sound: false };
   let switching = Promise.resolve();
   /** @returns {BoardSettings} */
   const settings = () => ({
@@ -480,8 +488,19 @@ export async function createBoard(container, options = {}) {
       result = apply(game, action);
     }
     if (result.ok) { display(result.game, 'user', action); }
-    else { message.textContent = result.error.message; }
+    else { refuse(result.error, action); }
     return result;
+  }
+
+  /** Says why under the board, and tells onRefusal listeners. @param {GoError} error @param {Action} action */
+  function refuse(error, action) {
+    message.textContent = error.message;
+    const event = Object.freeze({ action });
+    // oxlint-disable-next-line unicorn/no-useless-spread -- Copy first: a listener may subscribe or unsubscribe while the others run.
+    for (const listener of [...refusalListeners]) {
+      // oxlint-disable-next-line no-console -- One listener failing mustn't stop the others; its error goes to the console.
+      try { listener(error, event); } catch (error_) { console.error('Goban onRefusal listener failed:', error_); }
+    }
   }
 
   /** What a click or Enter does at a point: group statuses while scoring, otherwise the tool's job. @param {Point} point */
@@ -562,6 +581,18 @@ export async function createBoard(container, options = {}) {
   container.append(root);
   showParts();
   draw();
+  if (sound) {
+    try { await setSound(true); } catch (error) { destroy(); throw error; }
+  }
+  function destroy() {
+    events.abort();
+    listeners.clear();
+    refusalListeners.clear();
+    handler = null;
+    placement?.pause();
+    current.renderer.destroy();
+    root.remove();
+  }
   return {
     get state() { return game; },
     show(value) {
@@ -573,6 +604,11 @@ export async function createBoard(container, options = {}) {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
+    onRefusal(listener) {
+      if (typeof listener !== 'function') { throw new TypeError('onRefusal needs a function.'); }
+      refusalListeners.add(listener);
+      return () => { refusalListeners.delete(listener); };
+    },
     onIntent(value) {
       if (value !== null && typeof value !== 'function') { throw new TypeError('onIntent needs a function, or null to stop.'); }
       handler = value;
@@ -581,14 +617,8 @@ export async function createBoard(container, options = {}) {
     get style() { return current.style; },
     get view() { return current.view; },
     get coordinates() { return current.coordinates; },
-    destroy() {
-      events.abort();
-      listeners.clear();
-      handler = null;
-      placement?.pause();
-      current.renderer.destroy();
-      root.remove();
-    },
+    get settings() { return Object.freeze(settings()); },
+    destroy,
   };
 }
 

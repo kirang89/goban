@@ -24,6 +24,18 @@ What the handler returns decides what the board does:
 
 The example above behaves exactly like an uncontrolled board. Its point is that you can change it.
 
+## Refusals
+
+Controlled or not, the board shows a refused move's message under the board. To hear about refusals too, for example to show them in your own UI, use `onRefusal`. It gets the refusal's `code` and `message`, and the action that was refused:
+
+```js
+const stop = board.onRefusal((error, { action }) => {
+  toast(error.message);
+});
+```
+
+It fires for refusals the game rules make on an uncontrolled board, and for refusals your intent handler returns. It doesn't fire when the handler returns nothing. To show the message only in your own UI, hide the built-in one with CSS: `.goban-message { display: none; }`.
+
 ## Examples
 
 Ignore clicks when it isn't this person's turn:

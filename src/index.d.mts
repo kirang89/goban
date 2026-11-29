@@ -1,4 +1,4 @@
-import type { Action, Game, Result } from './game.mjs';
+import type { Action, Game, GoError, Result } from './game.mjs';
 
 // The game core: values and pure functions. See game.d.mts.
 export * from './game.mjs';
@@ -24,6 +24,10 @@ export interface BoardOptions {
   background?: Background;
   /** Previous and next buttons and the move number under the board. Defaults to true. */
   navigation?: boolean;
+  /** A stone sound for every stone placed. Defaults to false; the sound loads before the board resolves when true. */
+  sound?: boolean;
+  /** The realistic style's frame rate and sampling progress under the board. Defaults to false. */
+  stats?: boolean;
 }
 
 /**
@@ -40,13 +44,13 @@ export interface BoardSettings {
   /** Previous and next buttons and the move number under the board. */
   navigation: boolean;
   /**
-   * A stone sound for every stone placed. Set through configure only; boards start with it off, and
-   * the sound loads the first time it's turned on.
+   * A stone sound for every stone placed. Off unless turned on in createBoard or configure; the
+   * sound loads the first time it's turned on.
    */
   sound: boolean;
   /**
    * Shows the realistic style's frame rate and sampling progress in a caption under the board.
-   * Set through configure only; boards start with it off. The classic style shows nothing.
+   * Off unless turned on in createBoard or configure. The classic style shows nothing.
    */
   stats: boolean;
 }
@@ -67,6 +71,12 @@ export interface Board {
    * under the board; nothing returned leaves it to the caller to show. One handler; null makes the
    * board uncontrolled again.
    */
+  /**
+   * Called when a person's input is refused: by the game rules on an uncontrolled board, or by the
+   * refusal an intent handler returns. The reason still shows under the board; hide .goban-message
+   * to show it elsewhere. Returns a function that stops it.
+   */
+  onRefusal(listener: (error: GoError, event: { readonly action: Action }) => void): () => void;
   onIntent(handler: ((action: Action) => Result | void) | null): void;
   /**
    * Changes any of the settings in place, keeping the game, hover and focus. Focus in a part that
@@ -77,8 +87,10 @@ export interface Board {
   readonly style: Style;
   readonly view: View;
   readonly coordinates: boolean;
+  /** Every setting in use, as configure resolves to them. A snapshot: configure changes them. */
+  readonly settings: Readonly<BoardSettings>;
   destroy(): void;
 }
 
-/** Mounts a board that shows a game and lets people play on it, or review it in review mode. */
+/** Mounts a board that shows a game and lets people play on it, or review it in review mode. Throws a TypeError for an option it doesn't know. */
 export function createBoard(container: HTMLElement, options?: BoardOptions): Promise<Board>;
