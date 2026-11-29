@@ -62,6 +62,8 @@ What the board shows around itself follows the [mode](../api/type-aliases/Mode.m
 - **Play mode** is a live game: the board, with navigation underneath. Moves are played at the latest move only.
 - **Review mode** adds a sidebar with mark tools, the move tree, a comment box, and Open and Save SGF buttons. Playing at an earlier move starts a variation.
 
+Switching back to play mode goes to the latest move of the main line, so the game carries on from where it stands. Variations made in review stay in the move tree.
+
 To switch, show a game in the other mode:
 
 ```js

@@ -689,7 +689,10 @@ export function resumePlay(game) {
 export function setMode(game, mode) {
   const data = open(game);
   checkMode(mode);
-  return mode === data.mode ? ok(game) : next(data, { mode });
+  if (mode === data.mode) { return ok(game); }
+  // Back to play is back to the live game: its latest move, so play goes on at once. Variations
+  // made in review stay in the tree.
+  return next(data, mode === 'play' ? { mode, cursor: latestOf(data.record) } : { mode });
 }
 
 // --- Actions as data ----------------------------------------------------------------------------

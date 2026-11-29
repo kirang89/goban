@@ -164,9 +164,10 @@ GoToMove(h, i) ==
     /\ Set(h, [val[h] EXCEPT !.cursor = i])
     /\ UNCHANGED engine
 
+\* Back to play goes to the latest move: the live game goes on from there.
 SetMode(h, m) ==
     /\ m # val[h].mode
-    /\ Set(h, [val[h] EXCEPT !.mode = m])
+    /\ Set(h, [val[h] EXCEPT !.mode = m, !.cursor = IF m = "play" THEN Latest(val[h]) ELSE @])
     /\ UNCHANGED engine
 
 \* g goes on from the value h holds; g's own value is dropped.
