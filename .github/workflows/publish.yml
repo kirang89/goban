@@ -26,4 +26,5 @@ jobs:
       - run: npm ci
       - run: npm run lint
       # prepublishOnly runs the tests, which need Lean; the Verify workflow runs them on main instead.
-      - run: npm publish --provenance --ignore-scripts
+      # Staging needs no 2FA; the version goes live once a maintainer approves it on npmjs.com.
+      - run: npm stage publish --provenance --ignore-scripts
