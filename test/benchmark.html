@@ -30,7 +30,7 @@ window.benchmark = async () => {
     const points = color => list.filter(s => s.color === color).map(s => `[${letters[s.x]}${letters[s.y]}]`).join('');
     return `(;GM[1]FF[4]SZ[19]AB${points('black') || '[]'}AW${points('white') || '[]'})`;
   };
-  const show = frame => board.show(openSgf(toSgf(frame), { mode: 'play' }).game);
+  const show = frame => board.show(openSgf(toSgf(frame)).game);
   const rect = canvas.getBoundingClientRect();
   const moves = Array.from({length:60}, (_, i) => new PointerEvent('pointermove', {
     clientX:rect.left + rect.width*(0.41 + (i % 5)*0.0373),

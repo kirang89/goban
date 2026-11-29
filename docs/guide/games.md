@@ -43,14 +43,34 @@ The most useful fields of a [`Game`](../api/interfaces/Game.md):
 
 ## Only real games are accepted
 
-Only values made by Goban's own functions count as games. A copy, or an object rebuilt from JSON, throws a `TypeError` when you pass it to a game function. To store a game or send it somewhere, save it as SGF and open it again:
+Only values made by Goban's own functions count as games. A copy, or an object rebuilt from JSON, throws a `TypeError` when you pass it to a game function.
+
+## Store and send a game
+
+To keep a game going somewhere else, or later, store its actions. Every game function has an [action](../api/type-aliases/Action.md) form, actions are plain JSON, and [`apply`](../api/functions/apply.md) plays them back:
 
 ```js
-import { openSgf, saveSgf } from '@kiranpg/goban';
+import { apply, newGame } from '@kiranpg/goban';
 
-const text = saveSgf(game);       // store or send this
-const result = openSgf(text, { mode: 'play' });
+const options = { size: 19 };
+const actions = [];               // store or send these, with the options, as JSON
+
+let game = newGame(options);
+function act(action) {
+  const result = apply(game, action);
+  if (result.ok) {
+    game = result.game;
+    actions.push(action);
+  }
+  return result;
+}
+
+// Later, or on another machine: the same game, ready to go on.
+let again = newGame(options);
+for (const action of actions) again = apply(again, action).game;
 ```
+
+SGF is for finished records. [`saveSgf`](../api/functions/saveSgf.md) writes a game out for other Go programs, and [`openSgf`](../api/functions/openSgf.md) opens a file to review, never to play on.
 
 ## Refusals
 
@@ -68,7 +88,8 @@ A refusal is something a correct caller can run into, such as playing on an occu
 | `not-at-latest-move` | In play mode, moves are played only at the latest move of the main line. Ending a game works only there, in either mode. |
 | `not-a-group` | `markGroup` was given an empty point. |
 | `not-in-review` | Marks, labels, and comments need review mode. |
-| `live-game` | In review mode, a change at the latest move of a game that has been in play mode, or resuming play on its main line. Switch to play mode to go on from there. |
+| `live-game` | In review mode, a change at the latest move of a game that has been in play mode. Switch to play mode to go on from there. |
+| `finished-record` | `setMode` to play on a game opened from a file. An opened file is a finished record to review. |
 | `unknown-move` | `goToMove` was given an ID that isn't in this game. |
 | `invalid-sgf` | The text isn't an SGF record. `at` is where it stopped making sense. |
 | `unplayable-sgf` | The file holds a move the rules don't allow. `move` says which. |

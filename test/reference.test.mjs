@@ -83,8 +83,9 @@ for (const size of [9, 13, 19]) {
 function compareScore(size, moves, { rules, komi = rules === 'chinese' ? 7.5 : 6.5, statuses = [], handicap = 0 }) {
   // PL[B]: Black moves first, as in the Lean model, even with a handicap.
   const header = `(;FF[4]GM[1]SZ[${size}]KM[${komi}]RU[${rules === 'chinese' ? 'Chinese' : 'Japanese'}]${handicap ? `HA[${handicap}]PL[B]` : ''})`;
-  // Play mode, so two passes in the middle of the moves are resumed from, as the Lean model plays on.
-  let game = openSgf(header, { mode: 'play' }).game;
+  // A review game, which plays on from wherever it is, as the Lean model does; two passes in the
+  // middle of the moves are resumed from.
+  let game = openSgf(header).game;
   const accepted = [];
   for (const move of moves) {
     if (game.phase === 'scoring') { game = resumePlay(game).game; }

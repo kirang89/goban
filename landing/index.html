@@ -351,7 +351,7 @@ console.log(saveSgf(game));     <i>// store it, send it, open it later</i></pre>
 </footer>
 
 <script type="module">
-import { createBoard, newGame, play, pass, apply, openSgf, saveSgf, markGroup } from '@kiranpg/goban';
+import { createBoard, newGame, play, pass, apply, openSgf, saveSgf, markGroup, goToMove } from '@kiranpg/goban';
 import { theme, themeSettled, themeToggle } from './site.mjs';
 
 /* ---------- The splash board (as on the current landing page) ---------- */
@@ -530,11 +530,13 @@ const ACTS = {
     }
   },
   count() {
-    let r = openSgf(SAMPLE, { mode: 'play' });
+    // An opened file is a finished record in review mode: go to its end, then pass twice there.
+    let r = openSgf(SAMPLE);
+    if (r.ok) r = goToMove(r.game, r.game.moves.at(-1).id);
     for (let i = 0; r.ok && i < 2; i++) r = pass(r.game);
     // Goban doesn't guess which stones are dead, so mark Black's invasion at H6 the way a click would.
     if (r.ok) r = markGroup(r.game, { x: 7, y: 3 }, 'dead');
-    if (!r.ok) return show('openSgf(sample, { mode: \'play\' }) then pass twice', r);
+    if (!r.ok) return show('openSgf(sample), its last move, then pass twice', r);
     board.show(r.game);
     out.innerHTML = `markGroup(game, H6, <b>'dead'</b>)  <i>// the invading stone is White's now</i>\ngame.score <i>→</i> { black: <b>${r.game.score.black}</b>, white: <b>${r.game.score.white}</b>, result: <b>'${r.game.score.result}'</b> }\n<i>// Click a group on the board to change its status.</i>`;
   },

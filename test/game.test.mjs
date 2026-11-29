@@ -274,7 +274,7 @@ test('a result saved and opened again is at the same move', () => {
     must(resign(moves(review(9), [[2, 2], [6, 6]]))),
     must(acceptScore(moves(split(review(9)), [null, null]))),
   ]) {
-    const opened = must(openSgf(saveSgf(ended), { mode: 'play' }));
+    const opened = toEnd(must(openSgf(saveSgf(ended))));
     assert.equal(opened.current.children.length, 0);
     assert.equal(opened.moveNumber, ended.moveNumber);
     assert.deepEqual([opened.phase, opened.score.result], ['over', ended.score.result]);
@@ -419,19 +419,22 @@ test('no function changes the game it is given', () => {
   assert.equal(game.mode, 'play');
 });
 
-test('a new game starts in play mode and an opened file in review mode', () => {
+test('a new game starts in play mode, and an opened file is a finished record in review mode', () => {
   assert.equal(newGame().mode, 'play');
   assert.equal(newGame({ mode: 'review' }).mode, 'review');
   const opened = must(openSgf('(;GM[1]SZ[9];B[ee];W[cc])'));
   assert.deepEqual([opened.mode, opened.moveNumber], ['review', 0]);
-  // A file opened in play mode goes on from its latest move.
-  const live = must(openSgf('(;GM[1]SZ[9];B[ee];W[cc])', { mode: 'play' }));
-  assert.deepEqual([live.mode, live.moveNumber], ['play', 2]);
-  assert.equal(must(play(live, at(0, 0))).moveNumber, 3);
+  // Never played on: play mode is refused, with or without a result, and openSgf has no mode.
+  for (const text of ['(;GM[1]SZ[9];B[ee];W[cc])', '(;GM[1]SZ[9]RE[B+R];B[ee])', '(;GM[1]SZ[9];B[aa];W[];B[];W[])']) {
+    const game = must(openSgf(text));
+    assert.deepEqual(errorOf(setMode(toEnd(game), 'play')), { code: 'finished-record', message: 'This game was opened from a file: it\u2019s a finished record to review, not a game to play on.' });
+  }
+  assert.throws(() => openSgf('(;GM[1]SZ[9])', { mode: 'play' }), TypeError);
+  // Review works as for any review game: variations, from the end too, and on from them.
+  assert.equal(must(play(toEnd(opened), at(0, 0))).moveNumber, 3);
   assert.throws(() => newGame({ mode: 'edit' }), TypeError);
   assert.throws(() => setMode(opened, 'edit'), TypeError);
   assert.equal(must(setMode(opened, 'review')), opened);
-  assert.equal(must(setMode(opened, 'play')).mode, 'play');
 });
 
 test('review-only functions are refused in play mode', () => {
@@ -484,27 +487,20 @@ test('review never changes a live game: its latest move is play mode\u2019s', ()
   const extended = must(play(file, at(4, 4)));
   const played = must(setMode(must(setMode(extended, 'play')), 'review'));
   assert.equal(errorOf(play(played, at(0, 0))).code, 'live-game');
-  // A file opened in play mode is live too.
-  const opened = must(setMode(must(openSgf('(;GM[1]SZ[9];B[cc];W[gg])', { mode: 'play' })), 'review'));
-  assert.equal(errorOf(pass(opened)).code, 'live-game');
-});
-
-test('review can\u2019t decline scoring on a live game\u2019s main line: it would change the latest move\u2019s phase', () => {
-  // Saved and opened again, a resumed game's passes lose their resumption: three passes at the end,
-  // and declining scoring at the second would make the third one playing.
-  const resumed = moves(must(resumePlay(moves(newGame({ size: 9 }), [[2, 2], null, null]))), [null, null]);
-  for (const text of [saveSgf(resumed), '(;GM[1]SZ[9];B[aa];W[];B[];W[])']) {
-    const opened = must(openSgf(text, { mode: 'play' }));
-    assert.equal(opened.phase, 'scoring');
-    const back = must(previousMove(must(setMode(opened, 'review'))));
-    assert.deepEqual([back.phase, errorOf(resumePlay(back)).code], ['scoring', 'live-game']);
-    assert.equal(must(setMode(back, 'play')).phase, 'scoring');
-  }
   // Off the main line, review can still decline scoring in its own variations.
-  const live = moves(newGame({ size: 9 }), [[2, 2], [6, 6], [2, 6]]);
-  const variation = moves(must(previousMove(must(setMode(live, 'review')))), [[4, 4], null, null]);
+  const variation = moves(must(previousMove(must(setMode(moves(live, [[2, 6]]), 'review')))), [[4, 4], null, null]);
   assert.equal(variation.phase, 'scoring');
   assert.equal(must(resumePlay(variation)).phase, 'playing');
+});
+
+test('a game saved and opened again is a finished record: what review does to it can\u2019t reach play', () => {
+  // Saved, a resumed game's passes lose their resumption: the file ends in three passes. Opened,
+  // review may decline scoring anywhere, since the record never goes back to play mode.
+  const resumed = moves(must(resumePlay(moves(newGame({ size: 9 }), [[2, 2], null, null]))), [null, null]);
+  const opened = toEnd(must(openSgf(saveSgf(resumed))));
+  assert.equal(opened.phase, 'scoring');
+  const declined = must(resumePlay(must(previousMove(opened))));
+  assert.equal(errorOf(setMode(declined, 'play')).code, 'finished-record');
 });
 
 test('move IDs are never reused: another move from an earlier value gets a new ID', () => {
@@ -623,7 +619,7 @@ test('programmer errors throw: forged values, wrong argument types, and bad newG
   assert.throws(() => goToMove(game, 1), TypeError);
   assert.throws(() => setComment(game, null), TypeError);
   assert.throws(() => openSgf(42), TypeError);
-  assert.throws(() => openSgf('(;GM[1])', { mode: 'edit' }), TypeError);
+  assert.throws(() => openSgf('(;GM[1])', { mode: 'review' }), TypeError);
   for (const options of [null, 'big', { size: 15 }, { size: '19' }, { rules: 'ing' }, { komi: 6.3 }, { komi: '6.5' }, { komi: 1000 }, { mode: 'edit' }]) {
     assert.throws(() => newGame(options), error => error instanceof TypeError || error instanceof RangeError, JSON.stringify(options));
   }

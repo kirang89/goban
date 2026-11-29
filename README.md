@@ -71,7 +71,7 @@ const stop = board.onChange((game, { source }) => console.log(source, game.moveN
 // Handle a person's actions yourself (a "controlled" board). The board shows what you return.
 board.onIntent(action => apply(board.state, action));
 
-// Open an SGF file, in review mode by default, and save the game back to SGF text.
+// Open an SGF file, as a finished record in review mode, and save a game to SGF text.
 const opened = openSgf(text);
 if (opened.ok) board.show(opened.game);
 const sgf = saveSgf(board.state);

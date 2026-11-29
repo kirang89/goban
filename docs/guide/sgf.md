@@ -16,11 +16,7 @@ if (result.ok) board.show(result.game);
 else console.log(result.error.code, result.error.message);
 ```
 
-Files open in **review mode** at the start of the game. To continue a game instead, open it in **play mode**, which goes to the latest move of the main line:
-
-```js
-openSgf(text, { mode: 'play' });
-```
+A file opens as a **finished record**, in review mode at the start of the game, the way online servers treat a game loaded from SGF. You can step through it, try variations, mark it and comment on it, but not play on: switching it to play mode is refused with `finished-record`. To carry a game on later, keep its actions instead; see [Store and send a game](./games.md#store-and-send-a-game).
 
 ### Other encodings
 

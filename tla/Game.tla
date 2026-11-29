@@ -93,15 +93,6 @@ AtLatest(v) == v.cursor = Latest(v)
 \* review never become part of the game.
 LiveEnd(v) == v.mode = "review" /\ v.live /\ v.cursor = Latest(v)
 
-\* The main line: the start, and each move's first continuation.
-RECURSIVE MainFrom(_, _)
-MainFrom(v, i) == IF Children(v, i) = {} THEN {i} ELSE {i} \cup MainFrom(v, Min(Children(v, i)))
-MainLine(v) == MainFrom(v, 1)
-
-\* resumePlay's guard in review: declining scoring on the main line changes the phase of the moves
-\* after it, the latest one included, so a live game's main line is left alone.
-LiveMain(v) == v.mode = "review" /\ v.live /\ v.cursor \in MainLine(v)
-
 -----------------------------------------------------------------------------
 
 Init ==
@@ -174,7 +165,7 @@ AcceptScore(h) ==
 ResumePlay(h) ==
     LET v == val[h]
     IN  /\ Live(v)
-        /\ ~LiveMain(v)
+        /\ ~LiveEnd(v)
         /\ \/ Phase(v) = "over" /\ Set(h, [v EXCEPT !.ended = {}])
            \/ Phase(v) = "scoring" /\ Set(h, [v EXCEPT !.resumed = @ \cup {v.cursor}])
         /\ UNCHANGED engine
