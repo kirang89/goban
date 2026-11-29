@@ -34,7 +34,7 @@ Copy the `src/` folder from the [repository](https://github.com/kirang89/goban) 
 
 ## Draw a board
 
-Give `createBoard` an element to draw into. The board fills the element's width, and its height follows from that.
+Give `createBoard` an element to draw into. The board fills the element's width, and its height follows from that. A realistic board also fills the element's height when the element has one, with its table reaching every edge (see [Styles](board.md#styles)).
 
 ```html
 <div id="board" style="max-width: 640px"></div>
