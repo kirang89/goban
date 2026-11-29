@@ -3,7 +3,7 @@
 // Long seeded sequences of actions go through apply, including going back to earlier values (undo).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apply, newGame, openSgf, saveSgf } from '../src/game.mjs';
+import { apply, goToMove, newGame, openSgf, saveSgf } from '../src/game.mjs';
 
 const REVIEW_ONLY = new Set(['markPoint', 'labelPoint', 'clearMark', 'setComment']);
 const NAVIGATION = new Set(['goToMove', 'nextMove', 'previousMove', 'setMode']);
@@ -15,6 +15,16 @@ function latest(game) {
   let id = game.moves[0].id;
   while (first.has(id)) { id = first.get(id); }
   return id;
+}
+
+/** The moves of the main line: from the start, each move's first continuation. */
+function mainLine(game) {
+  const first = new Map();
+  for (const m of game.moves) { if (m.parentId !== null && !first.has(m.parentId)) { first.set(m.parentId, m.id); } }
+  const ids = new Set([game.moves[0].id]);
+  let id = game.moves[0].id;
+  while (first.has(id)) { id = first.get(id); ids.add(id); }
+  return ids;
 }
 
 /** A game's result, as its SGF records it. */
@@ -65,12 +75,20 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
     record(game);
     /** Values that have been in play mode, and so are live games. */
     const live = new WeakSet([game]);
-    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0, liveReview: 0, liveGameRefused: 0 };
+    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0, liveReview: 0, liveGameRefused: 0, reopened: 0 };
     for (let step = 0; step < 1500; step++) {
       // Sometimes go back to an earlier value, as undo would, and go on from there.
       if (random(25) === 0) {
         game = values[random(values.length)].game;
         counts.undo++;
+      }
+      // Sometimes save the game and open it again in play mode: a file loses what isn't in SGF.
+      if (random(60) === 0) {
+        game = openSgf(saveSgf(game), { mode: 'play' }).game;
+        live.add(game);
+        record(game);
+        values.push({ game, json: JSON.stringify(game), sgf: saveSgf(game) });
+        counts.reopened++;
       }
       const action = randomAction(random, game, [...named.keys()]);
       const before = { json: JSON.stringify(game), sgf: saveSgf(game) };
@@ -87,7 +105,9 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         }
         if (result.error.code === 'not-at-latest-move') { counts.liveRefused++; }
         if (result.error.code === 'live-game') {
-          assert.ok(game.mode === 'review' && live.has(game) && game.current.id === latest(game), 'live-game refused outside the end of a live game in review');
+          // At the latest move, or resumePlay anywhere on the main line.
+          const where = action.type === 'resumePlay' ? mainLine(game).has(game.current.id) : game.current.id === latest(game);
+          assert.ok(game.mode === 'review' && live.has(game) && where, `live-game refused ${action.type} outside a live game's end in review`);
           counts.liveGameRefused++;
         }
         continue;
@@ -112,6 +132,8 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         counts.liveReview++;
         assert.equal(latest(next), latest(game), `${action.type} in review changed a live game's main line`);
         assert.equal(resultOf(next), resultOf(game), `${action.type} in review changed a live game's result`);
+        const end = value => (({ phase, score }) => JSON.stringify([phase, score]))(goToMove(value, latest(value)).game);
+        assert.equal(end(next), end(game), `${action.type} in review changed a live game's phase or count`);
       }
       // Switching to play goes to the latest move; switching to review stays put.
       if (action.type === 'setMode' && next.mode !== game.mode) {
@@ -126,6 +148,6 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
       assert.equal(saveSgf(value.game), value.sgf);
     }
     // The sequence exercised what it checks.
-    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo', 'liveReview', 'liveGameRefused']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
+    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo', 'liveReview', 'liveGameRefused', 'reopened']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
   });
 }

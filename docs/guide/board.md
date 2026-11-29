@@ -63,7 +63,11 @@ What the board shows around itself follows the [mode](../api/type-aliases/Mode.m
 - **Play mode** is a live game: the board, with navigation underneath. Moves are played at the latest move only.
 - **Review mode** adds a sidebar with mark tools, the move tree, a comment box, and Open and Save SGF buttons. Playing at an earlier move starts a variation.
 
-A game that has been in play mode is **live**. You can review a live game at any time, including in the middle of it, and try moves from any earlier move. They become variations. The live game's latest move belongs to play mode, though. In review, playing or passing there, resigning, and changing or taking back the result are refused with `live-game`, so moves tried out never become part of the game. Switching back to play mode goes to the latest move of the main line, and play carries on from there.
+A game that has been in play mode is **live**. You can review a live game at any time, including in the middle of it, and try moves from any earlier move. They become variations. The live game's latest move belongs to play mode, though. In review, these are refused with `live-game`, so moves tried out never become part of the game:
+
+- playing or passing at the latest move, which also means you can't try a move from the current position itself (go back one move and try from there);
+- resigning, accepting the count, or marking groups at the latest move;
+- resuming play anywhere on the main line, which would change the game's phase. Switching back to play mode goes to the latest move of the main line, and play carries on from there.
 
 Games made in review mode, such as files opened for review, aren't live until they're switched to play mode.
 

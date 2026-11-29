@@ -49,12 +49,13 @@ EndedJson(v) ==
 \* Why each action of Game would be refused in value v, as the codes of src/game.mjs, in the order
 \* the code checks them: every guard of the action that fails, so the first is the one the code
 \* reports. Empty means the action is allowed. These are the guards of Play, Pass, Resign,
-\* AcceptScore and ResumePlay (with LiveEnd), one for one; the bound on nodes (MaxNodes) isn't a rule, so it isn't
+\* AcceptScore and ResumePlay (with LiveEnd and LiveMain), one for one; the bound on nodes (MaxNodes) isn't a rule, so it isn't
 \* here. For Play this is everything about the position (the latest move, the phase); which
 \* points refused is separate (PointsRefusedJson), and comes after.
 NotLiveR(v) == IF Live(v) THEN <<>> ELSE <<"not-at-latest-move">>
 NotLatestR(v) == IF AtLatest(v) THEN <<>> ELSE <<"not-at-latest-move">>
 LiveEndR(v) == IF LiveEnd(v) THEN <<"live-game">> ELSE <<>>
+LiveMainR(v) == IF LiveMain(v) THEN <<"live-game">> ELSE <<>>
 PlayingR(eng, v) ==
     IF PhaseIn(eng, v) = "over" THEN <<"game-over">>
     ELSE IF PhaseIn(eng, v) = "scoring" THEN <<"scoring">>
@@ -62,7 +63,7 @@ PlayingR(eng, v) ==
 ResignR(eng, v) == NotLatestR(v) \o LiveEndR(v) \o (IF PhaseIn(eng, v) = "over" THEN <<"game-over">> ELSE <<>>)
 AcceptScoreR(eng, v) == NotLatestR(v) \o LiveEndR(v) \o (IF PhaseIn(eng, v) # "scoring" THEN <<"not-scoring">> ELSE <<>>)
 ResumePlayR(eng, v) ==
-    NotLiveR(v) \o LiveEndR(v) \o (IF PhaseIn(eng, v) \in {"over", "scoring"} THEN <<>> ELSE <<"not-scoring">>)
+    NotLiveR(v) \o LiveMainR(v) \o (IF PhaseIn(eng, v) \in {"over", "scoring"} THEN <<>> ELSE <<"not-scoring">>)
 
 \* A point can only be refused if it has a stone, or its neighbours are all stones (suicide), or the
 \* engine has a ko board and an opponent stone touches it with no other liberty than the point (a

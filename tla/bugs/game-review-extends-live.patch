@@ -7,5 +7,5 @@
 -LiveEnd(v) == v.mode = "review" /\ v.live /\ v.cursor = Latest(v)
 +LiveEnd(v) == FALSE
  
- -----------------------------------------------------------------------------
- 
+ \* The main line: the start, and each move's first continuation.
+ RECURSIVE MainFrom(_, _)

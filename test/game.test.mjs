@@ -489,6 +489,24 @@ test('review never changes a live game: its latest move is play mode\u2019s', ()
   assert.equal(errorOf(pass(opened)).code, 'live-game');
 });
 
+test('review can\u2019t decline scoring on a live game\u2019s main line: it would change the latest move\u2019s phase', () => {
+  // Saved and opened again, a resumed game's passes lose their resumption: three passes at the end,
+  // and declining scoring at the second would make the third one playing.
+  const resumed = moves(must(resumePlay(moves(newGame({ size: 9 }), [[2, 2], null, null]))), [null, null]);
+  for (const text of [saveSgf(resumed), '(;GM[1]SZ[9];B[aa];W[];B[];W[])']) {
+    const opened = must(openSgf(text, { mode: 'play' }));
+    assert.equal(opened.phase, 'scoring');
+    const back = must(previousMove(must(setMode(opened, 'review'))));
+    assert.deepEqual([back.phase, errorOf(resumePlay(back)).code], ['scoring', 'live-game']);
+    assert.equal(must(setMode(back, 'play')).phase, 'scoring');
+  }
+  // Off the main line, review can still decline scoring in its own variations.
+  const live = moves(newGame({ size: 9 }), [[2, 2], [6, 6], [2, 6]]);
+  const variation = moves(must(previousMove(must(setMode(live, 'review')))), [[4, 4], null, null]);
+  assert.equal(variation.phase, 'scoring');
+  assert.equal(must(resumePlay(variation)).phase, 'playing');
+});
+
 test('move IDs are never reused: another move from an earlier value gets a new ID', () => {
   const start = newGame({ size: 9 });
   const a = must(play(start, at(2, 2)));
