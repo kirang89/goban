@@ -63,8 +63,6 @@ What the board shows around itself follows the [mode](../api/type-aliases/Mode.m
 - **Play mode** is a live game: the board, with navigation underneath. Moves are played at the latest move only.
 - **Review mode** adds a sidebar with mark tools, the move tree, a comment box, and Open and Save SGF buttons. Playing at an earlier move starts a variation.
 
-Switching back to play mode goes to the latest move of the main line, so the game carries on from where it stands. Variations made in review stay in the move tree.
-
 To switch, show a game in the other mode:
 
 ```js
@@ -73,6 +71,10 @@ import { setMode } from '@kiranpg/goban';
 const result = setMode(board.state, 'review');
 if (result.ok) board.show(result.game);
 ```
+
+A game in play mode goes to review only once it has a result, from a resignation or an accepted count. Until then `setMode` refuses with `game-in-progress`, so moves tried out can't become part of the game. To review from the start, make the game in review mode: `newGame({ mode: 'review' })`, or open a file.
+
+Switching to play mode goes to the latest move of the main line, so play goes on from there. Variations made in review stay in the move tree.
 
 On narrow containers the review sidebar moves under the board. The layout follows the container's width, not the window's.
 

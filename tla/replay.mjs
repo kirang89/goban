@@ -246,7 +246,7 @@ function compareValue(state, value, game, idOf, engineOf) {
   return null;
 }
 
-const ACTIONS = new Set(['Play', 'Pass', 'Resign', 'AcceptScore', 'ResumePlay']);
+const ACTIONS = new Set(['Play', 'Pass', 'Resign', 'AcceptScore', 'ResumePlay', 'SetMode']);
 
 /**
  * Why the model refuses an action in a value, as a list of codes in the code's order of checks
@@ -258,6 +258,7 @@ function modelRefusals(refused, action, args) {
   if (action === 'Resign') { return refused.resign; }
   if (action === 'AcceptScore') { return refused.acceptScore; }
   if (action === 'ResumePlay') { return refused.resumePlay; }
+  if (action === 'SetMode') { return refused.setMode; }
   const point = refused.play.points.find((/** @type {Refused} */ r) => r.x === args.x && r.y === args.y);
   return [...refused.play.blocked, ...(point ? [point.reason] : [])];
 }
@@ -278,6 +279,7 @@ function compareRefusals(game, refused, size) {
     ['resign', () => resign(game), refused.resign],
     ['acceptScore', () => acceptScore(game), refused.acceptScore],
     ['resumePlay', () => resumePlay(game), refused.resumePlay],
+    ['setMode to the other mode', () => setMode(game, game.mode === 'play' ? 'review' : 'play'), refused.setMode],
     ['play off the board', () => play(game, { x: size, y: 0 }), ['off-board']],
     ['goToMove of an unknown move', () => goToMove(game, 'no-such-move'), ['unknown-move']],
   ];

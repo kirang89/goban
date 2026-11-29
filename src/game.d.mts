@@ -130,6 +130,8 @@ export type GoError =
   /** markGroup on an empty point. */
   | { readonly code: 'not-a-group'; readonly point: Point; readonly message: string }
   | { readonly code: 'not-in-review'; readonly message: string }
+  /** setMode to review on a play-mode game that has no result yet. */
+  | { readonly code: 'game-in-progress'; readonly message: string }
   | { readonly code: 'unknown-move'; readonly move: MoveId; readonly message: string }
   /** `at` is the character position where the file stopped making sense. */
   | { readonly code: 'invalid-sgf'; readonly at: number; readonly message: string }
@@ -197,9 +199,10 @@ export function acceptScore(game: Game): Result;
 export function resumePlay(game: Game): Result;
 
 /**
- * Switches between play and review mode. Switching to play also goes to the latest move of the
- * main line, since play mode only plays there; switching to review stays at the current move.
- * The game's own mode returns it unchanged.
+ * Switches between play and review mode. A play-mode game goes to review only once it has a
+ * result (resigned or counted); before that it's refused with 'game-in-progress'. Switching to
+ * play also goes to the latest move of the main line, since play mode only plays there; switching
+ * to review stays at the current move. The game's own mode returns it unchanged.
  */
 export function setMode(game: Game, mode: Mode): Result;
 

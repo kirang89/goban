@@ -68,6 +68,7 @@ A refusal is something a correct caller can run into, such as playing on an occu
 | `not-at-latest-move` | In play mode, moves are played only at the latest move of the main line. Ending a game works only there, in either mode. |
 | `not-a-group` | `markGroup` was given an empty point. |
 | `not-in-review` | Marks, labels, and comments need review mode. |
+| `game-in-progress` | `setMode` to review on a game in play mode that has no result yet. |
 | `unknown-move` | `goToMove` was given an ID that isn't in this game. |
 | `invalid-sgf` | The text isn't an SGF record. `at` is where it stopped making sense. |
 | `unplayable-sgf` | The file holds a move the rules don't allow. `move` says which. |

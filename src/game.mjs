@@ -70,6 +70,7 @@ const MESSAGES = {
   'not-at-latest-move': 'This is a live game: moves are played at the latest move.',
   'not-a-group': 'There are no stones there.',
   'not-in-review': 'Marks and comments are for review mode.',
+  'game-in-progress': 'Review mode is for finished games: this one is still being played.',
   'unknown-move': 'That move isn’t in this game.',
 };
 
@@ -690,8 +691,9 @@ export function setMode(game, mode) {
   const data = open(game);
   checkMode(mode);
   if (mode === data.mode) { return ok(game); }
-  // Back to play is back to the live game: its latest move, so play goes on at once. Variations
-  // made in review stay in the tree.
+  // A move tried in review at the latest move would join the main line, and so the game. Until
+  // review can keep a live game apart, a game is reviewed once it has a result.
+  if (mode === 'review' && !data.ended) { return refuse('game-in-progress'); }
   return next(data, mode === 'play' ? { mode, cursor: latestOf(data.record) } : { mode });
 }
 

@@ -164,9 +164,11 @@ GoToMove(h, i) ==
     /\ Set(h, [val[h] EXCEPT !.cursor = i])
     /\ UNCHANGED engine
 
-\* Back to play goes to the latest move: the live game goes on from there.
+\* Back to play goes to the latest move: the live game goes on from there. A game in play mode
+\* goes to review only once it has a result (game-in-progress in src/game.mjs).
 SetMode(h, m) ==
     /\ m # val[h].mode
+    /\ m = "review" => val[h].ended # {}
     /\ Set(h, [val[h] EXCEPT !.mode = m, !.cursor = IF m = "play" THEN Latest(val[h]) ELSE @])
     /\ UNCHANGED engine
 
