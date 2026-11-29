@@ -42,6 +42,18 @@ const css = `
   .goban[data-mode="review"] .goban-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
 }
 .goban-main { display: grid; gap: 10px; min-width: 0; }
+/*
+ * The realistic style fills whatever height the container gives the board: the board keeps its
+ * framing and the table reaches every edge. Without a set height, the percentages fall back to auto
+ * and the board takes its usual shape. The classic style lays out as always.
+ */
+.goban[data-style="realistic"], .goban[data-style="realistic"] .goban-layout { height: 100%; }
+.goban[data-style="realistic"] .goban-layout { grid-template-rows: minmax(0, 1fr); }
+/* The board's box takes the given height with its aspect ratio, which would otherwise set a minimum
+   width wider than a narrow container: the column and the group keep to the container's width. */
+.goban[data-style="realistic"] .goban-main { height: 100%; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); }
+.goban[data-style="realistic"] .goban-main > [role="group"],
+.goban[data-style="realistic"] .goban-main > [role="group"] > [role="application"] { height: 100%; min-height: 0; min-width: 0; }
 .goban-side { display: grid; gap: 18px; min-width: 0; }
 .goban-section { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--border); }
 .goban-section:first-child { padding-top: 0; border-top: 0; }

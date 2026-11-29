@@ -4,7 +4,10 @@ import type { Action, Game, GoError, Result } from './game.mjs';
 export * from './game.mjs';
 
 export type Background = 'dark' | 'light' | 'transparent';
-/** 'classic' draws photographed artwork with Canvas 2D. 'realistic' path-traces the board with WebGL2. */
+/**
+ * 'classic' draws photographed artwork with Canvas 2D. 'realistic' path-traces the board with WebGL2,
+ * and fills whatever height its container gives it, with the table reaching every edge.
+ */
 export type Style = 'classic' | 'realistic';
 /** Where the realistic style's camera sits. The classic style is always drawn from the top. */
 export type View = 'top' | 'seated';
