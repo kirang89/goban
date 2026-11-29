@@ -49,7 +49,7 @@ A game is an immutable value, and callers keep whichever values they like. Every
 The model has two callers (`Holders`), each holding a value. `Fork(h, g)` is caller `g` picking up `h`'s value, which is how "keep an earlier value and go on from it" happens.
 
 - **Modelled:** `play`, `pass`, `resign`, `goToMove` (which covers `nextMove` and `previousMove`), `acceptScore`, `resumePlay` and `setMode`. `Phase` is `phaseOf` line for line. A value's `live` flag is set when it's made in play mode or switched to it, and never cleared.
-- **Left out:** marks, comments and `markGroup`, which don't change the tree or the phase. Also SGF files (setup stones, `PL`, a file's `RE`), and the serial that keeps IDs from different new games apart.
+- **Left out:** marks, comments and `markGroup`, which don't change the tree or the phase. Also SGF files (setup stones, `PL`, a file's `RE`), and the serial that keeps IDs from different new games apart. Opened files are finished records that stay in review mode (`finished-record`), so they never become live and can't reach play mode's rules.
 
 | Check | Meaning |
 |---|---|
@@ -163,8 +163,7 @@ How the reasons line up (code, then the guard in `Game.tla`):
 |---|---|---|
 | `not-at-latest-move` | `Live` (play mode, not at the latest move) | `play`, `pass`, `resumePlay` |
 | `not-at-latest-move` | `AtLatest` (any mode) | `resign`, `acceptScore` |
-| `live-game` | `LiveEnd` (review mode, a live value, at the latest move) | `play`, `pass`, `resign`, `acceptScore` (and `markGroup`, which the model leaves out) |
-| `live-game` | `LiveMain` (review mode, a live value, on the main line) | `resumePlay` |
+| `live-game` | `LiveEnd` (review mode, a live value, at the latest move) | `play`, `pass`, `resign`, `acceptScore`, `resumePlay` (and `markGroup`, which the model leaves out) |
 | `game-over` | phase is `over` | `play`, `pass`, `resign` |
 | `scoring` | phase is `scoring` | `play`, `pass` |
 | `not-scoring` | phase is not `scoring` | `acceptScore` |

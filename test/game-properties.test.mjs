@@ -17,16 +17,6 @@ function latest(game) {
   return id;
 }
 
-/** The moves of the main line: from the start, each move's first continuation. */
-function mainLine(game) {
-  const first = new Map();
-  for (const m of game.moves) { if (m.parentId !== null && !first.has(m.parentId)) { first.set(m.parentId, m.id); } }
-  const ids = new Set([game.moves[0].id]);
-  let id = game.moves[0].id;
-  while (first.has(id)) { id = first.get(id); ids.add(id); }
-  return ids;
-}
-
 /** A game's result, as its SGF records it. */
 const resultOf = game => /RE\[([^\]]*)\]/.exec(saveSgf(game))?.[1] ?? null;
 
@@ -60,7 +50,9 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
       return Math.floor(state / 2 ** 32 * n);
     };
     const size = [9, 13, 19][seed % 3];
-    let game = seed % 2 ? newGame({ size }) : openSgf(`(;FF[4]GM[1]SZ[${size}];B[cc];W[dd](;B[ee])(;B[ff]))`, { mode: 'play' }).game;
+    // A game in play mode; even seeds start two moves in.
+    let game = newGame({ size });
+    if (seed % 2 === 0) { game = apply(apply(game, { type: 'play', point: { x: 2, y: 2 } }).game, { type: 'play', point: { x: 3, y: 3 } }).game; }
     /** Every value made, with its JSON when it was made. */
     const values = [{ game, json: JSON.stringify(game), sgf: saveSgf(game) }];
     /** What each move ID named when first seen: its parent and move. */
@@ -75,17 +67,19 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
     record(game);
     /** Values that have been in play mode, and so are live games. */
     const live = new WeakSet([game]);
-    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0, liveReview: 0, liveGameRefused: 0, reopened: 0 };
+    /** Values opened from a file: finished records, never played on. */
+    const finished = new WeakSet();
+    const counts = { ok: 0, refused: 0, invalid: 0, playModeChanges: 0, reviewRefused: 0, liveRefused: 0, undo: 0, liveReview: 0, liveGameRefused: 0, reopened: 0, finishedRefused: 0 };
     for (let step = 0; step < 1500; step++) {
       // Sometimes go back to an earlier value, as undo would, and go on from there.
       if (random(25) === 0) {
         game = values[random(values.length)].game;
         counts.undo++;
       }
-      // Sometimes save the game and open it again in play mode: a file loses what isn't in SGF.
+      // Sometimes save the game and open it again: a finished record, whatever the game was.
       if (random(60) === 0) {
-        game = openSgf(saveSgf(game), { mode: 'play' }).game;
-        live.add(game);
+        game = openSgf(saveSgf(game)).game;
+        finished.add(game);
         record(game);
         values.push({ game, json: JSON.stringify(game), sgf: saveSgf(game) });
         counts.reopened++;
@@ -105,11 +99,12 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         }
         if (result.error.code === 'not-at-latest-move') { counts.liveRefused++; }
         if (result.error.code === 'live-game') {
-          // At the latest move, or resumePlay anywhere on the main line.
-          const where = action.type === 'resumePlay' ? mainLine(game).has(game.current.id) : game.current.id === latest(game);
-          assert.ok(game.mode === 'review' && live.has(game) && where, `live-game refused ${action.type} outside a live game's end in review`);
+          assert.ok(game.mode === 'review' && live.has(game) && game.current.id === latest(game), `live-game refused ${action.type} outside a live game's end in review`);
           counts.liveGameRefused++;
         }
+        // Only a record opened from a file refuses play mode, and it always does.
+        assert.equal(result.error.code === 'finished-record', finished.has(game) && action?.type === 'setMode' && action.mode === 'play', `${action?.type}: ${result.error.code}`);
+        if (result.error.code === 'finished-record') { counts.finishedRefused++; }
         continue;
       }
       counts.ok++;
@@ -126,7 +121,12 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         for (const [id, json] of old) { assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json); }
         for (const m of next.moves) { if (!old.has(m.id)) { assert.equal(m.parentId, latest(game)); } }
       }
-      if (action.type === 'openSgf' ? next.mode === 'play' : live.has(game) || next.mode === 'play') { live.add(next); }
+      if (action.type === 'openSgf') { finished.add(next); }
+      else {
+        if (finished.has(game)) { finished.add(next); }
+        if (live.has(game) || next.mode === 'play') { live.add(next); }
+      }
+      assert.ok(!(finished.has(next) && next.mode === 'play'), 'a record opened from a file reached play mode');
       // Review never changes a live game: its main line and its result stay as play mode left them.
       if (game.mode === 'review' && live.has(game) && action.type !== 'openSgf') {
         counts.liveReview++;
@@ -148,6 +148,6 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
       assert.equal(saveSgf(value.game), value.sgf);
     }
     // The sequence exercised what it checks.
-    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo', 'liveReview', 'liveGameRefused', 'reopened']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
+    for (const key of ['ok', 'refused', 'invalid', 'playModeChanges', 'reviewRefused', 'liveRefused', 'undo', 'liveReview', 'liveGameRefused', 'reopened', 'finishedRefused']) { assert.ok(counts[key] > 0, `no ${key} in ${JSON.stringify(counts)}`); }
   });
 }

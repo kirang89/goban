@@ -52,18 +52,19 @@ function randomMove(game) {
 A server can hold the authoritative game and check every move with the same rules the board uses:
 
 ```js
-import { apply, openSgf, saveSgf } from '@kiranpg/goban';
+import { apply, newGame } from '@kiranpg/goban';
 
-function handleMove(storedSgf, action) {
-  const opened = openSgf(storedSgf, { mode: 'play' });
-  if (!opened.ok) return opened;
+// stored: { options, actions }, as JSON: the game's options and every action it accepted.
+function handleMove(stored, action) {
+  let game = newGame(stored.options);
+  for (const earlier of stored.actions) game = apply(game, earlier).game;
 
-  const result = apply(opened.game, action);
-  if (result.ok) save(saveSgf(result.game));
+  const result = apply(game, action);
+  if (result.ok) save({ ...stored, actions: [...stored.actions, action] });
   return result;
 }
 ```
 
-Store games as SGF, not JSON. Game functions only accept values they made themselves, so an object rebuilt from JSON isn't a game. See [Games as values](./games.md#only-real-games-are-accepted).
+Store a game as its actions, not as the game's JSON: game functions only accept values they made themselves, so an object rebuilt from JSON isn't a game. A server that handles many moves can also keep the current value in memory and only replay after a restart. SGF files open as finished records, so they're for saving games for other Go programs, not for carrying one on. See [Store and send a game](./games.md#store-and-send-a-game).
 
 Pair this with a [controlled board](./controlled.md) on the page: the board sends actions, the server checks them, and the page shows what comes back.

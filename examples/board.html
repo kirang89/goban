@@ -21,13 +21,14 @@
     import { createBoard, newGame, openSgf } from '../src/index.mjs';
     import { mountControls } from './controls.mjs';
 
-    // ?mode=review starts in review mode; ?sgf=name.sgf opens one of the example files.
+    // ?mode=review starts in review mode; ?sgf=name.sgf opens one of the example files, which is
+    // always a finished record in review mode.
     const query = new URLSearchParams(location.search);
     const mode = query.get('mode') === 'review' ? 'review' : 'play';
     let game = newGame({ mode });
     const file = query.get('sgf');
     if (file && /^[\w-]+\.sgf$/.test(file)) {
-      const opened = openSgf(await (await fetch(`./sgf/${file}`)).text(), { mode });
+      const opened = openSgf(await (await fetch(`./sgf/${file}`)).text());
       if (opened.ok) game = opened.game;
     }
     const board = await createBoard(document.querySelector('#board'), { game });

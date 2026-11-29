@@ -131,11 +131,12 @@ export type GoError =
   | { readonly code: 'not-a-group'; readonly point: Point; readonly message: string }
   | { readonly code: 'not-in-review'; readonly message: string }
   /**
-   * In review mode, a change at the latest move of a live game (a game that has been in play mode),
-   * or resumePlay anywhere on its main line. Those are play mode's to change, so moves tried out in
-   * review never become part of the game.
+   * In review mode, a change at the latest move of a live game: a game that has been in play mode.
+   * That move is play mode's to change, so moves tried out in review never become part of the game.
    */
   | { readonly code: 'live-game'; readonly message: string }
+  /** setMode to play on a game opened from a file: an opened file is a finished record. */
+  | { readonly code: 'finished-record'; readonly message: string }
   | { readonly code: 'unknown-move'; readonly move: MoveId; readonly message: string }
   /** `at` is the character position where the file stopped making sense. */
   | { readonly code: 'invalid-sgf'; readonly at: number; readonly message: string }
@@ -169,8 +170,12 @@ export type Action =
 
 /** A new game, in play mode by default. Throws on bad options. Komi defaults to the rules' komi. */
 export function newGame(options?: { size?: Size; rules?: Rules; komi?: number; mode?: Mode }): Game;
-/** Opens an SGF file, in review mode by default, at its start; in play mode, at the latest move of its main line. */
-export function openSgf(text: string | Uint8Array, options?: { mode?: Mode }): Result;
+/**
+ * Opens an SGF file as a finished record, in review mode at its start. Like a game loaded on an
+ * online server, it can be reviewed, branched and annotated, but not played on: setMode to play is
+ * refused with 'finished-record'. To carry a game on, keep its value, or its actions (see apply).
+ */
+export function openSgf(text: string | Uint8Array): Result;
 /** The game's SGF text. An untouched UTF-8 file comes back as it was read; anything else is written out again, declaring UTF-8. */
 export function saveSgf(game: Game): string;
 
@@ -201,7 +206,7 @@ export function markGroup(game: Game, point: Point, status: GroupStatus): Result
 export function acceptScore(game: Game): Result;
 /**
  * Takes back an accepted score or resignation, or leaves scoring to play on after both passes. In
- * review, not on a live game's main line ('live-game'): that would change the live game's phase.
+ * review, not at a live game's latest move ('live-game').
  */
 export function resumePlay(game: Game): Result;
 
@@ -209,7 +214,8 @@ export function resumePlay(game: Game): Result;
  * Switches between play and review mode. Switching to play also goes to the latest move of the
  * main line, since play mode only plays there, and makes the game live from then on. Switching to
  * review stays at the current move. In review, a live game can branch from any earlier move, but
- * its latest move is refused with 'live-game'. The game's own mode returns it unchanged.
+ * its latest move is refused with 'live-game'. A game opened from a file stays in review: switching
+ * it to play is refused with 'finished-record'. The game's own mode returns it unchanged.
  */
 export function setMode(game: Game, mode: Mode): Result;
 

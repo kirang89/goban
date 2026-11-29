@@ -102,6 +102,8 @@ apply(game, { type: 'markGroup', point: { x: 0, y: 0 }, status: 'dead' });
 apply(game, { type: 'openSgf', text: '(;GM[1])' });
 // @ts-expect-error Undo isn't a game function: keep the earlier value instead.
 apply(game, { type: 'undo' });
-const opened: Result = openSgf(new Uint8Array(), { mode: 'play' });
+const opened: Result = openSgf(new Uint8Array());
+// @ts-expect-error An opened file is a finished record: openSgf has no mode.
+openSgf('', { mode: 'play' });
 const text: string = saveSgf(game);
 setMode(game, 'play');

@@ -47,12 +47,14 @@ const LETTERS = 'abcdefghijklmnopqrs';
  *   ended: Ended|null,
  *   resumed: ReadonlySet<number>,
  *   live: boolean,
+ *   finished: boolean,
  * }} Inside
  *   `map`: each record node's engine node. `serial`: which new or opened game the engine belongs to,
  *   for move IDs. `statuses`: scoring statuses by node, by stone ("x,y"); a missing stone is alive.
  *   `resumed`: moves where scoring was declined, so play goes on after the two passes.
  *   `live`: the game has been in play mode. A live game's latest move belongs to play mode, so
- *   review can't go on from it or change its result.
+ *   review can't go on from it or change its result. `finished`: opened from a file, so a record to
+ *   review, never a game to play on.
  */
 
 /** @type {WeakMap<object, Inside>} */
@@ -74,6 +76,7 @@ const MESSAGES = {
   'not-a-group': 'There are no stones there.',
   'not-in-review': 'Marks and comments are for review mode.',
   'live-game': 'This is a live game: it goes on from its latest move in play mode.',
+  'finished-record': 'This game was opened from a file: it\u2019s a finished record to review, not a game to play on.',
   'unknown-move': 'That move isn’t in this game.',
 };
 
@@ -140,14 +143,6 @@ function latestOf(record) {
   let id = 0;
   while (children[id].length) { id = children[id][0]; }
   return id;
-}
-
-/** Whether a move is on the main line: the start, and each move's first continuation. @param {SgfDocument} record @param {number} node */
-function onMainLine(record, node) {
-  const children = childrenOf(record);
-  let id = 0;
-  while (id !== node && children[id].length) { id = children[id][0]; }
-  return id === node;
 }
 
 /** @type {WeakMap<SgfNode, { marks: readonly Mark[], comment: string|null }>} */
@@ -253,8 +248,8 @@ function movesOf(data) {
 }
 
 /** Starts a value for a new or opened record: one engine, rules from the record, the file's result. */
-/** @param {SgfDocument} record @param {Mode} mode @returns {Game} */
-function fresh(record, mode) {
+/** @param {SgfDocument} record @param {Mode} mode @param {boolean} finished @returns {Game} */
+function fresh(record, mode, finished) {
   const rules = rulesFrom(rootValue(record, 'RU'));
   const km = Number.parseFloat(rootValue(record, 'KM') ?? '');
   const ha = Number.parseInt(rootValue(record, 'HA') ?? '', 10);
@@ -273,10 +268,9 @@ function fresh(record, mode) {
     ended: null,
     resumed: new Set(),
     live: mode === 'play',
+    finished,
   };
   Object.assign(data, resultFromFile(data));
-  // A live game goes on from its latest move; a review starts at the beginning.
-  if (mode === 'play') { data.cursor = latestOf(record); }
   return make(data);
 }
 
@@ -449,19 +443,24 @@ export function newGame(options = {}) {
   if (!RULES.has(rules)) { throw new TypeError(`Rules must be 'japanese' or 'chinese'; got ${show(rules)}.`); }
   if (typeof komi !== 'number') { throw new TypeError(`Komi is a number; got ${show(komi)}.`); }
   if (!validKomi(komi)) { throw new RangeError(`Komi must be a whole or half number up to 100; got ${komi}.`); }
-  return fresh(emptyRecord(size, rules, komi), checkMode(mode));
+  return fresh(emptyRecord(size, rules, komi), checkMode(mode), false);
 }
 
-/** @param {string|Uint8Array} text @param {{ mode?: Mode }} [options] @returns {Result} */
-export function openSgf(text, options = {}) {
+/**
+ * Opens a file as a finished record: in review mode, and never played on, as online servers treat
+ * a game loaded from SGF.
+ * @param {string|Uint8Array} text @returns {Result}
+ */
+export function openSgf(text) {
   // oxlint-disable-next-line @nkzw/no-instanceof -- Bytes are a Uint8Array; there's no other check for one.
   if (typeof text !== 'string' && !(text instanceof Uint8Array)) { throw new ArgumentTypeError(`SGF is text or bytes; got ${show(text)}.`); }
-  if (options === null || typeof options !== 'object') { throw new ArgumentTypeError(`openSgf options are an object; got ${show(options)}.`); }
-  const mode = checkMode(options.mode ?? 'review');
+  if (arguments.length > 1 && arguments[1] !== undefined) {
+    throw new ArgumentTypeError('openSgf takes only the text: an opened file is a finished record, shown in review mode, and can\u2019t be played on.');
+  }
   let record;
   try {
     record = parseSgf(text);
-    return ok(fresh(record, mode));
+    return ok(fresh(record, 'review', true));
   } catch (error) {
     if (error instanceof SgfReplayError) {
       const node = error.nodeId ?? Number(/node (\d+)/.exec(error.message)?.[1] ?? 1) - 1;
@@ -694,9 +693,7 @@ export function acceptScore(game) {
 /** @param {Game} game @returns {Result} */
 export function resumePlay(game) {
   const data = open(game);
-  // Declining scoring on the main line changes the phase of the moves after it, the latest one
-  // included, so in review a live game's main line is left alone.
-  const refused = notLive(data) ?? (data.mode === 'review' && data.live && onMainLine(data.record, data.cursor) ? refuse('live-game') : undefined);
+  const refused = notLive(data);
   if (refused) { return refused; }
   const phase = phaseOf(data);
   const { ended } = data;
@@ -716,6 +713,7 @@ export function setMode(game, mode) {
   const data = open(game);
   checkMode(mode);
   if (mode === data.mode) { return ok(game); }
+  if (data.finished) { return refuse('finished-record'); }
   // Back to play is back to the live game: its latest move, so play goes on at once. Variations
   // made in review stay in the tree. From then on the game is live.
   return next(data, mode === 'play' ? { mode, cursor: latestOf(data.record), live: true } : { mode });

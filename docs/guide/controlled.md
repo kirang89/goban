@@ -47,10 +47,10 @@ board.onIntent(action => {
 });
 ```
 
-Send moves to a server and show what it sends back:
+Send moves to a server and show the ones it accepts. The server sends every accepted action to each player, and each page applies it:
 
 ```js
-import { openSgf } from '@kiranpg/goban';
+import { apply } from '@kiranpg/goban';
 
 board.onIntent(action => {
   socket.send(JSON.stringify(action));
@@ -58,10 +58,12 @@ board.onIntent(action => {
 });
 
 socket.addEventListener('message', event => {
-  const result = openSgf(event.data, { mode: 'play' });
+  const result = apply(board.state, JSON.parse(event.data));
   if (result.ok) board.show(result.game);
 });
 ```
+
+Actions are plain JSON, so they're what to send. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
 
 ## Give control back
 
