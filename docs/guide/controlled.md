@@ -79,7 +79,9 @@ This is a sketch of the page's side. A real game server also has to:
 
 - take one move at a time from each player, and check that each move was made on the latest position, for example with a move count sent along with it, so a double click or a second tab can't play twice;
 - tell a player when it refuses a move, since the page shows nothing until a move comes back;
-- give a page that joins late the moves so far, without sending any of them twice. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
+- give a page that joins late the moves so far, without sending any of them twice.
+
+SGF files open as finished records, not games to carry on; see [Store and send a game](./games.md#store-and-send-a-game).
 
 ## Give control back
 

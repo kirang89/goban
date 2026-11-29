@@ -106,8 +106,8 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         if (result.error.code === 'finished-record') {
           const changes = (action?.type === 'setMode' && action.mode === 'play') || ['resign', 'acceptScore', 'resumePlay'].includes(action?.type);
           assert.ok(finished.has(game) && changes, `${action?.type}: finished-record`);
+          counts.finishedRefused++;
         }
-        if (result.error.code === 'finished-record') { counts.finishedRefused++; }
         continue;
       }
       counts.ok++;

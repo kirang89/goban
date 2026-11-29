@@ -168,7 +168,7 @@ export type Action =
   | { type: 'acceptScore' }
   | { type: 'resumePlay' }
   | { type: 'setMode'; mode: Mode }
-  /** Opens a file as a new game in review mode; the game given to apply isn't used. */
+  /** Opens a file as a finished record in review mode; the game given to apply isn't used. */
   | { type: 'openSgf'; text: string | Uint8Array };
 
 /** A new game, in play mode by default. Throws on bad options. Komi defaults to the rules' komi. */
@@ -177,8 +177,8 @@ export function newGame(options?: { size?: Size; rules?: Rules; komi?: number; m
  * Opens an SGF file as a finished record, in review mode at its start. Like a game loaded on an
  * online server, it can be reviewed, branched and annotated, and moves can be tried in review,
  * but it stays in review and keeps the file's result: setMode to play, resign, acceptScore, and
- * taking the result back are refused with 'finished-record'. To carry a game on, keep its value, or its moves made in play mode,
- * replayed with apply (see the guide's Store and send a game).
+ * taking the result back are refused with 'finished-record'. To carry a game on, keep its value,
+ * or its moves made in play mode, replayed with apply (see the guide's Store and send a game).
  */
 export function openSgf(text: string | Uint8Array): Result;
 /** The game's SGF text. An untouched UTF-8 file comes back as it was read; anything else is written out again, declaring UTF-8. */
@@ -187,7 +187,10 @@ export function saveSgf(game: Game): string;
 /** The player to move plays at the point. In review mode, playing at an earlier move starts a variation. */
 export function play(game: Game, point: Point): Result;
 export function pass(game: Game): Result;
-/** The player to move resigns. Only at the latest move of the main line, in either mode; in review, not in a live game ('live-game'). */
+/**
+ * The player to move resigns. Only at the latest move of the main line, in either mode; in review,
+ * not in a live game ('live-game'), and never in a finished record ('finished-record').
+ */
 export function resign(game: Game): Result;
 
 export function goToMove(game: Game, move: MoveId): Result;
@@ -207,11 +210,16 @@ export function setComment(game: Game, text: string): Result;
 
 /** While scoring: sets the status of the whole group at the point. In review, not at a live game's latest move ('live-game'). */
 export function markGroup(game: Game, point: Point, status: GroupStatus): Result;
-/** While scoring: ends the game with the current count and records it in the SGF. Only at the latest move of the main line, in either mode; in review, not in a live game ('live-game'). */
+/**
+ * While scoring: ends the game with the current count and records it in the SGF. Only at the latest
+ * move of the main line, in either mode; in review, not in a live game ('live-game'), and never in a
+ * finished record ('finished-record').
+ */
 export function acceptScore(game: Game): Result;
 /**
  * Takes back an accepted score or resignation, or leaves scoring to play on after both passes. In
- * review, not at a live game's latest move ('live-game').
+ * review, not at a live game's latest move ('live-game'). A finished record's result can't be taken
+ * back ('finished-record').
  */
 export function resumePlay(game: Game): Result;
 
