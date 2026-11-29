@@ -131,8 +131,9 @@ export type GoError =
   | { readonly code: 'not-a-group'; readonly point: Point; readonly message: string }
   | { readonly code: 'not-in-review'; readonly message: string }
   /**
-   * In review mode, a change at the latest move of a live game: a game that has been in play mode.
-   * That move is play mode's to change, so moves tried out in review never become part of the game.
+   * In review mode, a change at the latest move of a live game (a game that has been in play mode),
+   * or resumePlay anywhere on its main line. Those are play mode's to change, so moves tried out in
+   * review never become part of the game.
    */
   | { readonly code: 'live-game'; readonly message: string }
   | { readonly code: 'unknown-move'; readonly move: MoveId; readonly message: string }
@@ -176,7 +177,7 @@ export function saveSgf(game: Game): string;
 /** The player to move plays at the point. In review mode, playing at an earlier move starts a variation. */
 export function play(game: Game, point: Point): Result;
 export function pass(game: Game): Result;
-/** The player to move resigns. Only at the latest move of the main line, in either mode. */
+/** The player to move resigns. Only at the latest move of the main line, in either mode; in review, not in a live game ('live-game'). */
 export function resign(game: Game): Result;
 
 export function goToMove(game: Game, move: MoveId): Result;
@@ -194,11 +195,14 @@ export function clearMark(game: Game, point: Point): Result;
 /** Review only. A comment on the move being viewed. */
 export function setComment(game: Game, text: string): Result;
 
-/** While scoring: sets the status of the whole group at the point. */
+/** While scoring: sets the status of the whole group at the point. In review, not at a live game's latest move ('live-game'). */
 export function markGroup(game: Game, point: Point, status: GroupStatus): Result;
-/** While scoring: ends the game with the current count and records it in the SGF. Only at the latest move of the main line, in either mode. */
+/** While scoring: ends the game with the current count and records it in the SGF. Only at the latest move of the main line, in either mode; in review, not in a live game ('live-game'). */
 export function acceptScore(game: Game): Result;
-/** Takes back an accepted score or resignation, or leaves scoring to play on after both passes. */
+/**
+ * Takes back an accepted score or resignation, or leaves scoring to play on after both passes. In
+ * review, not on a live game's main line ('live-game'): that would change the live game's phase.
+ */
 export function resumePlay(game: Game): Result;
 
 /**

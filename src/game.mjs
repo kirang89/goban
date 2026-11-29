@@ -142,6 +142,14 @@ function latestOf(record) {
   return id;
 }
 
+/** Whether a move is on the main line: the start, and each move's first continuation. @param {SgfDocument} record @param {number} node */
+function onMainLine(record, node) {
+  const children = childrenOf(record);
+  let id = 0;
+  while (id !== node && children[id].length) { id = children[id][0]; }
+  return id === node;
+}
+
 /** @type {WeakMap<SgfNode, { marks: readonly Mark[], comment: string|null }>} */
 const notes = new WeakMap();
 
@@ -488,7 +496,7 @@ function notLive(data) {
 
 /** In review, a live game's latest move is play mode's to change. @param {Inside} data */
 function liveEnd(data) {
-  return data.live && data.cursor === latestOf(data.record) ? refuse('live-game') : undefined;
+  return data.mode === 'review' && data.live && data.cursor === latestOf(data.record) ? refuse('live-game') : undefined;
 }
 
 /**
@@ -497,7 +505,7 @@ function liveEnd(data) {
  * @param {Inside} data
  */
 function notLatest(data) {
-  if (data.cursor === latestOf(data.record)) { return data.mode === 'review' ? liveEnd(data) : undefined; }
+  if (data.cursor === latestOf(data.record)) { return liveEnd(data); }
   return data.mode === 'play' ? refuse('not-at-latest-move') : refuse('not-at-latest-move', {}, 'A game ends at the latest move of its main line.');
 }
 
@@ -686,8 +694,10 @@ export function acceptScore(game) {
 /** @param {Game} game @returns {Result} */
 export function resumePlay(game) {
   const data = open(game);
-  const live = notLive(data);
-  if (live) { return live; }
+  // Declining scoring on the main line changes the phase of the moves after it, the latest one
+  // included, so in review a live game's main line is left alone.
+  const refused = notLive(data) ?? (data.mode === 'review' && data.live && onMainLine(data.record, data.cursor) ? refuse('live-game') : undefined);
+  if (refused) { return refused; }
   const phase = phaseOf(data);
   const { ended } = data;
   if (phase === 'over' && ended) {

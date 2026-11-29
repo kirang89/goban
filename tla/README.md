@@ -62,7 +62,7 @@ The model has two callers (`Holders`), each holding a value. `Fork(h, g)` is cal
 | `EngineOnlyGrows` (step) | An ID, once given, always names the same engine node |
 | `ValuesKeepMoves` (step) | Every function returns a value whose record extends the one it was given, so every ID a caller holds stays valid in later values |
 | `LiveGamesExtendMainLine` (step) | In play mode the record changes only by a move added after the latest move of the main line, which then becomes the latest move |
-| `ReviewKeepsLiveGame` (step) | In review mode, a live game (one that has been in play mode) keeps its main line's latest move and its result: moves tried out never become part of the game |
+| `ReviewKeepsLiveGame` (step) | In review mode, a live game (one that has been in play mode) keeps its main line's latest move, its result, and the phase at its latest move: moves tried out never become part of the game |
 | `ResultAtEndOfMainLine` | A game's result is at the latest move of its main line, where opening a file puts it too |
 | `LiveGameStopsAtResult` | In play mode, at the latest move of a game with a result, the game is over |
 
@@ -163,7 +163,8 @@ How the reasons line up (code, then the guard in `Game.tla`):
 |---|---|---|
 | `not-at-latest-move` | `Live` (play mode, not at the latest move) | `play`, `pass`, `resumePlay` |
 | `not-at-latest-move` | `AtLatest` (any mode) | `resign`, `acceptScore` |
-| `live-game` | `LiveEnd` (review mode, a live value, at the latest move) | `play`, `pass`, `resign`, `acceptScore`, `resumePlay` |
+| `live-game` | `LiveEnd` (review mode, a live value, at the latest move) | `play`, `pass`, `resign`, `acceptScore` (and `markGroup`, which the model leaves out) |
+| `live-game` | `LiveMain` (review mode, a live value, on the main line) | `resumePlay` |
 | `game-over` | phase is `over` | `play`, `pass`, `resign` |
 | `scoring` | phase is `scoring` | `play`, `pass` |
 | `not-scoring` | phase is not `scoring` | `acceptScore` |
