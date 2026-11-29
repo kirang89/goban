@@ -532,7 +532,11 @@ const ACTS = {
   count() {
     // An opened file is a finished record in review mode: go to the end of its main line, then pass twice there.
     let r = openSgf(SAMPLE);
-    for (let next = r.ok && nextMove(r.game); next?.ok && next.game !== r.game; next = nextMove(r.game)) r = next;
+    while (r.ok) {
+      const next = nextMove(r.game);
+      if (next.game === r.game) break;
+      r = next;
+    }
     for (let i = 0; r.ok && i < 2; i++) r = pass(r.game);
     // Goban doesn't guess which stones are dead, so mark Black's invasion at H6 the way a click would.
     if (r.ok) r = markGroup(r.game, { x: 7, y: 3 }, 'dead');

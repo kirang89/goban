@@ -1,10 +1,12 @@
-// The patterns the guides teach for carrying a game on (docs/guide/games.md, without-a-board.md
-// and controlled.md), run as written: store only play mode's moves, replay them, and serve them.
+// The patterns the guides teach for carrying a game on, run as written: storing and replaying moves
+// (docs/guide/games.md), a server that keeps them (without-a-board.md), and pages that send moves
+// to it from a controlled board (controlled.md).
+// oxlint-disable curly -- The guides' code is copied as written, and they leave out braces.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { apply, newGame } from '../src/game.mjs';
+import { apply, newGame, setMode } from '../src/game.mjs';
 
-const GAME_ACTIONS = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
+const MOVES = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
 const at = (x, y) => ({ x, y });
 
 /** games.md: keep a game and the moves that changed it. */
@@ -12,7 +14,7 @@ function recorder(options) {
   const actions = [];
   let game = newGame(options);
   const act = action => {
-    const changesGame = game.mode === 'play' && GAME_ACTIONS.has(action.type);
+    const changesGame = game.mode === 'play' && MOVES.has(action.type);
     const result = apply(game, action);
     if (result.ok) {
       game = result.game;
@@ -68,19 +70,25 @@ test('a stored game replays with its moves, through navigation, review and scori
     assert.deepEqual(again[key], kept.game[key], key);
   }
   assert.deepEqual(mainLine(again), mainLine(kept.game));
-  assert.equal(again.moves.length, mainLine(again).length + 1, 'review\u2019s variation came along');
+  assert.equal(again.moves.length, mainLine(again).length + 1, 'review’s variation came along');
 });
 
 test('a server keeps a game as its moves, and refuses anything but moves', () => {
-  // without-a-board.md: handleMove, with save() as a variable.
+  // without-a-board.md: handleMove as written, with save() keeping what it's given.
   let saved = { options: { size: 9 }, actions: [] };
-  const handleMove = (stored, action) => {
-    if (!GAME_ACTIONS.has(action?.type)) { throw new Error(`Not a move: ${action?.type}`); }
-    const game = replay(stored.options, stored.actions);
+  const save = value => { saved = value; };
+  function handleMove(stored, action) {
+    if (!MOVES.has(action?.type)) throw new Error(`Not a move: ${action?.type}`);
+    let game = newGame(stored.options);
+    for (const earlier of stored.actions) {
+      const replayed = apply(game, earlier);
+      if (!replayed.ok) throw new Error(`Stored game doesn't replay: ${replayed.error.message}`);
+      game = replayed.game;
+    }
     const result = apply(game, action);
-    if (result.ok) { saved = { ...stored, actions: [...stored.actions, action] }; }
+    if (result.ok) save({ ...stored, actions: [...stored.actions, action] });
     return result;
-  };
+  }
   assert.ok(handleMove(saved, { type: 'play', point: at(2, 2) }).ok);
   assert.ok(handleMove(saved, { type: 'play', point: at(6, 6) }).ok);
   assert.throws(() => handleMove(saved, { type: 'previousMove' }), /Not a move/);
@@ -90,25 +98,71 @@ test('a server keeps a game as its moves, and refuses anything but moves', () =>
   assert.equal(replay(saved.options, saved.actions).moveNumber, 3);
 });
 
-test('pages that apply the server’s moves to their own copy stay together, whatever each one browses', () => {
-  // controlled.md: each page keeps the official game and what it shows.
-  const pages = [0, 1].map(() => {
-    const official = newGame({ size: 9 });
-    return { official, shown: official };
-  });
-  const broadcast = action => {
-    const sent = JSON.stringify(action);
-    for (const p of pages) {
-      const result = apply(p.official, JSON.parse(sent));
-      if (!result.ok) { continue; }
-      p.official = result.game;
-      p.shown = p.official;
-    }
+/**
+ * controlled.md: a page with a controlled board, its handler and its socket listener as written.
+ * The board is a stand-in: it shows a game, and shows the ok result an intent handler returns.
+ */
+function page(network) {
+  const board = { state: null, show(game) { this.state = game; } };
+  const socket = { send: data => network.send(data) };
+  let official = newGame({ size: 19 });
+  board.show(official);
+  const onIntent = action => {
+    if (board.state.mode === 'review' || !MOVES.has(action.type)) return apply(board.state, action);
+    if (board.state.current.id !== official.current.id) return board.show(official);
+    socket.send(JSON.stringify(action));
   };
-  broadcast({ type: 'play', point: at(2, 2) });
-  // One page looks back; that stays on that page.
-  pages[0].shown = apply(pages[0].shown, { type: 'previousMove' }).game;
-  assert.equal(pages[0].shown.moveNumber, 0);
-  broadcast({ type: 'play', point: at(6, 6) });
-  for (const p of pages) { assert.deepEqual([p.shown.moveNumber, p.shown.stones], [2, pages[1].official.stones]); }
+  const onMessage = data => {
+    const result = apply(official, JSON.parse(data));
+    if (!result.ok) return;
+    official = result.game;
+    if (board.state.mode === 'play') board.show(official);
+  };
+  // What the board does with a person's action: ask the handler, and show an ok result.
+  const intend = action => {
+    const result = onIntent(action);
+    if (result?.ok) { board.show(result.game); }
+    return result;
+  };
+  return { board, intend, onMessage, get official() { return official; } };
+}
+
+test('pages send moves to the server and keep navigation and review to themselves', () => {
+  const sent = [];
+  const pages = [];
+  // A server that accepts every move it's sent, and sends it to every page.
+  const network = { send: data => { sent.push(data); for (const p of pages) { p.onMessage(data); } } };
+  pages.push(page(network), page(network));
+  const [a, b] = pages;
+  a.intend({ type: 'play', point: at(3, 3) });
+  b.intend({ type: 'play', point: at(15, 15) });
+  assert.equal(sent.length, 2);
+  for (const p of pages) { assert.equal(p.board.state, p.official); }
+
+  // Back and forward again: at the latest move, so the next move is sent.
+  a.intend({ type: 'previousMove' });
+  assert.equal(a.board.state.moveNumber, 1);
+  assert.equal(b.board.state.moveNumber, 2, 'navigation stayed on its page');
+  a.intend({ type: 'nextMove' });
+  a.intend({ type: 'play', point: at(3, 15) });
+  assert.equal(sent.length, 3);
+
+  // A move made while looking at an earlier one goes back to the game instead of being sent.
+  b.intend({ type: 'previousMove' });
+  b.intend({ type: 'play', point: at(10, 10) });
+  assert.deepEqual([sent.length, b.board.state], [3, b.official]);
+
+  // Review stays on its page: a variation, while the server's moves arrive and wait.
+  a.board.show(setMode(a.board.state, 'review').game);
+  a.intend({ type: 'previousMove' });
+  assert.ok(a.intend({ type: 'play', point: at(9, 9) }).ok);
+  b.intend({ type: 'play', point: at(15, 3) });
+  assert.equal(sent.length, 4);
+  assert.deepEqual([a.board.state.mode, a.board.state.moveNumber, a.official.moveNumber], ['review', 3, 4]);
+
+  // Back to the game: show it, and play on.
+  a.board.show(a.official);
+  a.intend({ type: 'play', point: at(9, 3) });
+  assert.equal(sent.length, 5);
+  for (const p of pages) { assert.deepEqual([p.board.state.mode, p.official.moveNumber, p.board.state], ['play', 5, p.official]); }
 });
