@@ -1,4 +1,4 @@
-import art from '../plate-assets.mjs';
+import { axisX, origin, spriteSize } from '../plate-layout.mjs';
 import { columnName } from '../frame.mjs';
 import { watchSize } from './watch-size.mjs';
 
@@ -11,8 +11,8 @@ const slab = { x: 240, y: 104, width: 1320, height: 1336 };
 const margin = 56;
 const width = slab.width + 2 * margin;
 const height = slab.height + 2 * margin;
-const centerX = art.origin[0] - slab.x + margin;
-const centerY = art.origin[1] - slab.y + margin;
+const centerX = origin[0] - slab.x + margin;
+const centerY = origin[1] - slab.y + margin;
 const dark = { fill: '#222322', ink: '#e1ded6', shadow: '#0009', textShadow: '#000c' };
 const light = { fill: '#f7f6f2', ink: '#46423b', shadow: '#30200e44', textShadow: '#30200e44' };
 /** @type {Record<ResolvedBackground, Palette>} */
@@ -23,7 +23,7 @@ export const palettes = {
   'transparent-on-light': { ...light, fill: null, ink: '#000' },
 };
 
-const pitch = art.axisX[0];
+const pitch = axisX[0];
 /** Width over height of the classic board, coordinates margin included. */
 export const aspectRatio = width / height;
 /** Fractions of the frame between the grid's outer lines and the frame's edges, for matching framing. */
@@ -33,7 +33,7 @@ export const gridInset = {
 };
 const maxBackingWidth = 2048;
 
-const loadStones = (/** @type {typeof art.stones} */ sources) => Promise.all([
+const loadStones = (/** @type {{ B: string[], W: string[] }} */ sources) => Promise.all([
   Promise.all(sources.B.map(loadImage)),
   Promise.all(sources.W.map(loadImage)),
 ]);
@@ -61,15 +61,30 @@ function loadImage(src) {
   return image.decode().then(() => image);
 }
 
+/** @type {Promise<typeof import('../plate-assets.mjs').default>|undefined} */
+let artFile;
+function loadArtFile() {
+  return artFile ??= import('../plate-assets.mjs').then(module => module.default).catch(error => {
+    artFile = undefined;
+    throw error;
+  });
+}
+// The artwork is a module of its own, so it stays out of the library's first download, but its
+// fetch starts as soon as the library loads, so the first classic board doesn't wait for it. A
+// failed fetch is retried when a classic board needs the artwork.
+// oxlint-disable-next-line unicorn/prefer-top-level-await -- Awaiting would hold up the library's loading until the artwork arrives.
+loadArtFile().catch(() => {});
+
 /** @type {Promise<[HTMLImageElement, HTMLImageElement[], HTMLImageElement[]]>|undefined} */
 let artwork;
 /** @returns {Promise<[HTMLImageElement, HTMLImageElement[], HTMLImageElement[]]>} */
 function loadArtwork() {
-  artwork ??= Promise.all([
+  // Decoded on first use, so apps that only draw realistic boards don't spend memory on the images.
+  artwork ??= loadArtFile().then(art => Promise.all([
     loadImage(art.board),
     Promise.all(art.stones.B.map(loadImage)),
     Promise.all(art.stones.W.map(loadImage)),
-  ]).catch(error => {
+  ])).catch(error => {
     artwork = undefined;
     throw error;
   });
@@ -91,7 +106,7 @@ const classicLayout = { project, spacing };
 /** @param {Size} size @param {Point} point @returns {{x: number, y: number, edge: number, seed: number}} */
 function stonePlacement(size, point) {
   const [x, y] = project(size, point);
-  return { x, y, edge: art.spriteSize * spacing(size) / pitch, seed: point.x * 13 + point.y * 29 };
+  return { x, y, edge: spriteSize * spacing(size) / pitch, seed: point.x * 13 + point.y * 29 };
 }
 
 /** @param {ResolvedFrame} frame @param {Point} point */
