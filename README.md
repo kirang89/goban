@@ -2,6 +2,8 @@
 
 Goban is a Go board for web pages that lets people play games, review them, and read and write SGF files. It has no dependencies and no build step. The game logic is a set of pure functions over immutable values, so agents and servers can use it without a board.
 
+**[Website](https://goban.kirang.in/) · [Docs](https://goban.kirang.in/docs/guide/getting-started) · [Demo](https://goban.kirang.in/demo)**
+
 ![The same 19×19 game drawn from above in both styles: classic on the left, realistic on the right](.github/readme-boards.jpg)
 
 *The classic style (left) and the realistic style (right).*
@@ -34,7 +36,7 @@ npm install @kiranpg/goban
 import { createBoard, newGame } from '@kiranpg/goban';
 ```
 
-The package ships the plain `src/` modules, so it works with any bundler, in Node, or from a CDN such as `https://esm.sh/@kiranpg/goban`.
+The package ships the plain `src/` modules, so it works with any bundler, in Node, or from a CDN that serves files as they are, such as `https://cdn.jsdelivr.net/npm/@kiranpg/goban@0.1/src/index.mjs`.
 
 ### Install from source
 
@@ -78,7 +80,7 @@ const sgf = saveSgf(board.state);
 await board.configure({ style: 'realistic', view: 'seated', background: 'light' });
 ```
 
-Points are zero-based `{ x, y }` from the top-left. The full API, including every refusal code and game field, is typed in [`src/index.d.mts`](src/index.d.mts) and [`src/game.d.mts`](src/game.d.mts). The [examples](examples/) show a complete page with controls.
+See the [docs](https://goban.kirang.in/docs/guide/getting-started) for guides and the full API reference.
 
 ## Architecture
 
@@ -141,6 +143,8 @@ A click becomes an action. The board applies it to the current game value, or pa
    ```
 
    `npm install` installs oxlint and turns on a pre-commit hook that runs `just lint` on all the JS and TS. `just hooks` turns it on again if you have reset your git config.
+
+   To work on the website, run `just docs` for the docs with live reload, or `just site` to build and preview the whole site (landing page, demo, docs, and examples) as GitHub Pages will serve it. Pushes to `main` deploy it.
 
 3. **Open a pull request:** branch from `main`, keep each pull request to one change, and say what changed and why.
 4. **Label it** with exactly one of: `feature`, `fix`, `refactor`, `build`, `documentation`.

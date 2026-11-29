@@ -20,7 +20,7 @@ await inPage(`
   document.documentElement.dataset.ready = '1';`);
 await page.waitForFunction(() => document.documentElement.dataset.ready === '1');
 const plays = () => page.evaluate(() => Number(document.documentElement.dataset.plays ?? 0));
-const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/stone-placement.wav')));
+const loaded = () => page.evaluate(() => performance.getEntriesByType('resource').some(e => e.name.endsWith('/stone-sound.mjs')));
 const setSound = on => inPage(`window.board.configure({ sound: ${on} }).then(s => { document.documentElement.dataset.sound = String(s.sound); });`);
 const soundSetting = () => page.evaluate(() => document.documentElement.dataset.sound);
 const surface = page.getByRole('application');

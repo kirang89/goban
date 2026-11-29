@@ -1,0 +1,40 @@
+/* The landing page's palette (landing/site.css), so the docs look like the same site: warm paper
+   and a deep green in light mode, near-black and a warm gold in dark mode. The light/dark choice
+   itself is shared too: both keep it under VitePress's own storage key. */
+:root {
+  --vp-c-brand-1: #2f4a3a;
+  --vp-c-brand-2: #3f5f4c;
+  --vp-c-brand-3: #2f4a3a;
+  --vp-c-brand-soft: rgb(47 74 58 / .12);
+  --vp-c-bg: #f5ecdc;
+  --vp-c-bg-alt: #efe4cf;
+  --vp-c-bg-elv: #faf4e8;
+  --vp-c-bg-soft: #ece0c9;
+  --vp-c-text-1: #1d1f1a;
+  --vp-c-text-2: #55554c;
+  --vp-c-text-3: #6c6a60;
+  --vp-c-divider: #dccfb6;
+  --vp-c-border: #d3c4a7;
+  --vp-c-gutter: #e6d9c1;
+  --vp-code-block-bg: #ede2cd;
+}
+.dark {
+  --vp-c-brand-1: #e3bf86;
+  --vp-c-brand-2: #d2ad73;
+  --vp-c-brand-3: #b8925a;
+  --vp-c-brand-soft: rgb(227 191 134 / .14);
+  --vp-c-bg: #1c1814;
+  --vp-c-bg-alt: #241f1a;
+  --vp-c-bg-elv: #28221c;
+  --vp-c-bg-soft: #2b251e;
+  --vp-c-text-1: #f1ede4;
+  --vp-c-text-2: #a8a397;
+  --vp-c-text-3: #8c887d;
+  --vp-c-divider: #433a2f;
+  --vp-c-border: #4f4537;
+  --vp-c-gutter: #14110e;
+  --vp-code-block-bg: #241f1a;
+}
+
+/* Keep names and codes in tables (such as invalid-sgf) on one line instead of breaking at the hyphen. */
+.vp-doc td code { white-space: nowrap; }
