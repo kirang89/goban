@@ -524,7 +524,6 @@ export async function createRealisticRenderer(container, { coordinates, view, st
     gl.uniform1i(U.uAccum, 0); gl.uniform1i(U.uCoverage, 1); gl.uniform1i(U.uStones, 2); gl.uniform1i(U.uDecal, 3);
     gl.uniform4f(U.uDecalMap, 1 / (2 * HX), 0.5, 1 / (2 * HZ), 0.5);
     gl.uniform2f(U.uRes, W, H);
-    gl.uniform1i(U.uFrame, pass);
     gl.uniform3fv(U.uCamPos, camera.pos);
     gl.uniformMatrix3fv(U.uCamRot, false, [...camera.r, ...camera.u, -camera.f[0], -camera.f[1], -camera.f[2]]);
     gl.uniform1f(U.uTanHalf, camera.tan);
