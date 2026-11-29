@@ -28,5 +28,4 @@ test('the replay notices when the code and the model disagree on a refusal', () 
   assert.equal(changed(() => {}), null);
   assert.equal(changed(refused => { refused.pass = ['no-such-reason']; })?.what.includes('refusal of pass'), true);
   assert.equal(changed(refused => { refused.play.blocked = ['no-such-reason']; })?.what.includes('refusal of play 0,0'), true);
-  assert.equal(changed(refused => { refused.setMode = ['no-such-reason']; })?.what.includes('refusal of setMode'), true);
 });

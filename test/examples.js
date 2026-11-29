@@ -38,20 +38,11 @@ await board.press('ArrowUp');
 await board.press('Enter');
 if (!/live game/.test(await note())) { throw new Error('Play mode accepted a move at an earlier move'); }
 
-// A game still being played can't go to review: the page says why, and the Mode choice stays on Play.
-const modeChoice = panel.getByRole('radiogroup', { name: 'Mode' });
-await modeChoice.getByRole('radio', { name: 'Review' }).click();
-if (!/finished games/.test(await panel.locator('.demo-refusal').textContent())) { throw new Error('Review of a game in progress was not refused'); }
-if (!await modeChoice.getByRole('radio', { name: 'Play' }).isChecked() || await reviewSide.isVisible()) { throw new Error('A refused switch to review left the page in review'); }
-
-// Once the game has a result, review mode from the page shows the tree, marks and comments,
-// without recreating the board, and a move at an earlier move starts a variation.
-await next.click();
-await panel.getByRole('button', { name: 'Resign' }).click();
-await modeChoice.getByRole('radio', { name: 'Review' }).check();
+// Review mode from the page shows the tree, marks and comments, without recreating the board, and
+// a move at an earlier move starts a variation.
+await panel.getByRole('radiogroup', { name: 'Mode' }).getByRole('radio', { name: 'Review' }).check();
 await reviewSide.waitFor();
-if (!/^Move 2/.test(await position())) { throw new Error('Switching mode moved away from the move shown'); }
-await previous.click();
+if (await position() !== 'Move 1 · Black K10') { throw new Error('Switching mode moved away from the move shown'); }
 await board.evaluate(element => element.focus());
 await board.press('ArrowUp');
 await board.press('Enter');

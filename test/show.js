@@ -45,10 +45,9 @@ await inPage(`
   // setMode and show switch the interface live, keeping the renderer.
   const canvas = host.querySelector('canvas');
   check(!sidebar(), 'Play mode showed the sidebar');
-  // A game in play mode goes to review once it has a result.
-  board.show(g.setMode(g.resign(board.state).game, 'review').game);
+  board.show(g.setMode(board.state, 'review').game);
   check(sidebar() && host.querySelector('canvas') === canvas, 'setMode to review did not show the sidebar on the same board');
-  check(events.length === 2 && events[1].state.mode === 'review' && events[1].state.phase === 'over', 'The mode change did not reach onChange');
+  check(events.length === 2 && events[1].state.mode === 'review', 'The mode change did not reach onChange');
   host.querySelector('textarea').focus();
   board.show(g.setMode(board.state, 'play').game);
   check(!sidebar() && document.activeElement?.getAttribute('role') === 'application', 'setMode to play kept the sidebar or left focus in it');

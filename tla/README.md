@@ -48,7 +48,7 @@ A game is an immutable value, and callers keep whichever values they like. Every
 
 The model has two callers (`Holders`), each holding a value. `Fork(h, g)` is caller `g` picking up `h`'s value, which is how "keep an earlier value and go on from it" happens.
 
-- **Modelled:** `play`, `pass`, `resign`, `goToMove` (which covers `nextMove` and `previousMove`), `acceptScore`, `resumePlay` and `setMode`. `Phase` is `phaseOf` line for line.
+- **Modelled:** `play`, `pass`, `resign`, `goToMove` (which covers `nextMove` and `previousMove`), `acceptScore`, `resumePlay` and `setMode`. `Phase` is `phaseOf` line for line. A value's `live` flag is set when it's made in play mode or switched to it, and never cleared.
 - **Left out:** marks, comments and `markGroup`, which don't change the tree or the phase. Also SGF files (setup stones, `PL`, a file's `RE`), and the serial that keeps IDs from different new games apart.
 
 | Check | Meaning |
@@ -62,10 +62,11 @@ The model has two callers (`Holders`), each holding a value. `Fork(h, g)` is cal
 | `EngineOnlyGrows` (step) | An ID, once given, always names the same engine node |
 | `ValuesKeepMoves` (step) | Every function returns a value whose record extends the one it was given, so every ID a caller holds stays valid in later values |
 | `LiveGamesExtendMainLine` (step) | In play mode the record changes only by a move added after the latest move of the main line, which then becomes the latest move |
+| `ReviewKeepsLiveGame` (step) | In review mode, a live game (one that has been in play mode) keeps its main line's latest move and its result: moves tried out never become part of the game |
 | `ResultAtEndOfMainLine` | A game's result is at the latest move of its main line, where opening a file puts it too |
 | `LiveGameStopsAtResult` | In play mode, at the latest move of a game with a result, the game is over |
 
-`Game.cfg` uses a 2×2 board, two callers and up to four engine nodes, which is enough for two passes, scoring, and resuming or accepting. TLC checks about 3 million distinct states in 2 minutes on 10 cores (13.4 million before the fix, when a result could be recorded at any move). The two callers are interchangeable (`CallerSymmetry`), so TLC skips mirror-image states. Before the fix, a run with five engine nodes and no symmetry reached 95 million states without finishing in 35 minutes.
+`Game.cfg` uses a 2×2 board, two callers and up to four engine nodes, which is enough for two passes, scoring, and resuming or accepting. TLC checks about 6.7 million distinct states in a few minutes on 10 cores (13.4 million before the result fix, when a result could be recorded at any move, and 3 million before values had a `live` flag). The two callers are interchangeable (`CallerSymmetry`), so TLC skips mirror-image states. Before the fix, a run with five engine nodes and no symmetry reached 95 million states without finishing in 35 minutes.
 
 The same planted-bug check as for the rules:
 
@@ -76,6 +77,7 @@ The same planted-bug check as for the rules:
 | `phaseOf` forgets that a resumed pass doesn't start scoring | `ScoringFollowsBothPasses` |
 | Play mode doesn't check for the latest move | `LiveGamesExtendMainLine` |
 | A new move is attached to the wrong parent in the record | `IdsNameOneMove` |
+| Review can change a live game's latest move (`LiveEnd` never holds) | `ReviewKeepsLiveGame` |
 
 ## Planted bugs
 
@@ -116,7 +118,7 @@ Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it li
   - `latest`: the record index of the latest move of the main line.
   - `ended`: `null`, or `{at, counted}`, with `at` a record index. `counted` is `true` for an accepted score and `false` for a resignation.
   - `resumed`: the record indices where scoring was declined.
-  - `refused`: what this caller may not do now, from the guards of `Game.tla`. For each action, a list of the codes of `src/game.mjs` for every guard that fails, in the order the code checks them, so the first is the one the code gives. An empty list means allowed. `pass`, `resign`, `acceptScore`, `resumePlay` and `setMode` (to the other mode) are lists. `play` is `{blocked, points}`: `blocked` are the reasons that apply to every point, and `points` lists the points refused for their own reason, as `refused` in an `Engine` state (`occupied`, `suicide`, `ko`), which come after `blocked`. A point missing from `points` is playable if `blocked` is empty.
+  - `refused`: what this caller may not do now, from the guards of `Game.tla`. For each action, a list of the codes of `src/game.mjs` for every guard that fails, in the order the code checks them, so the first is the one the code gives. An empty list means allowed. `pass`, `resign`, `acceptScore` and `resumePlay` are lists. `play` is `{blocked, points}`: `blocked` are the reasons that apply to every point, and `points` lists the points refused for their own reason, as `refused` in an `Engine` state (`occupied`, `suicide`, `ko`), which come after `blocked`. A point missing from `points` is playable if `blocked` is empty.
 
 The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear.
 
@@ -153,7 +155,7 @@ For `Game` it keeps one value of `src/game.mjs` per caller. `Init` makes one `ne
 
 Not compared, because the model has no counterpart: prisoners, scores, who won, marks and comments.
 
-After each step it also tries the actions the model refuses, and the ones it allows, on each caller's value (values are immutable, so trying one changes nothing). For `pass`, `resign`, `acceptScore`, `resumePlay`, `setMode` to the other mode and a `play` at each of the 81 points, the code must accept exactly when the model's list in `refused` is empty, and otherwise refuse with the first code in the list. It also checks that the action a step took was allowed by the previous state's `refused`, which ties the lists to the real guards of `Game.tla`. A play off the board must give `off-board` and `goToMove` of an unknown ID `unknown-move`, which the model doesn't have. `goToMove` of a known move is always allowed.
+After each step it also tries the actions the model refuses, and the ones it allows, on each caller's value (values are immutable, so trying one changes nothing). For `pass`, `resign`, `acceptScore`, `resumePlay` and a `play` at each of the 81 points, the code must accept exactly when the model's list in `refused` is empty, and otherwise refuse with the first code in the list. It also checks that the action a step took was allowed by the previous state's `refused`, which ties the lists to the real guards of `Game.tla`. A play off the board must give `off-board` and `goToMove` of an unknown ID `unknown-move`, which the model doesn't have. `setMode` and `goToMove` of a known move are always allowed.
 
 How the reasons line up (code, then the guard in `Game.tla`):
 
@@ -161,11 +163,11 @@ How the reasons line up (code, then the guard in `Game.tla`):
 |---|---|---|
 | `not-at-latest-move` | `Live` (play mode, not at the latest move) | `play`, `pass`, `resumePlay` |
 | `not-at-latest-move` | `AtLatest` (any mode) | `resign`, `acceptScore` |
+| `live-game` | `LiveEnd` (review mode, a live value, at the latest move) | `play`, `pass`, `resign`, `acceptScore`, `resumePlay` |
 | `game-over` | phase is `over` | `play`, `pass`, `resign` |
 | `scoring` | phase is `scoring` | `play`, `pass` |
 | `not-scoring` | phase is not `scoring` | `acceptScore` |
 | `not-scoring` | phase is neither `over` nor `scoring` | `resumePlay` |
-| `game-in-progress` | play mode with no result (`ended` is empty) | `setMode` to review |
 | `occupied`, `suicide`, `ko` | `Refusal` in `GoRules.tla` | `play`, after the others |
 
 The model's guards are conjunctions, so they have no order; the lists are in the code's order (the latest-move check, then the phase, then the engine's reason). Two guards only fail together in a few places: `play` and `pass` in play mode away from the latest move, at a move where scoring would start (`not-at-latest-move` before `scoring`; 88 times in the 1,000 runs), and `resumePlay` or `acceptScore` away from the latest move (`not-at-latest-move` before `not-scoring`). `resign`'s two guards never fail together, since a game is over only at its latest move, so their order can't matter. The replay would report a code that comes second as a mismatch. `MaxNodes`, a bound of the search, isn't a rule, so it isn't a reason. The code and the model agree on all of this; there are no check-order differences.

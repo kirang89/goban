@@ -45,14 +45,16 @@ Min(S) == CHOOSE m \in S : \A n \in S : m <= n
 (***************************************************************************)
 (* A value. `record` is its tree: entry i has its parent's index (0 for    *)
 (* the start) and its engine node. `ended` is {} or {[node, counted]}.     *)
-(* `resumed` holds the moves where scoring was declined.                   *)
+(* `resumed` holds the moves where scoring was declined. `live`: the value  *)
+(* has been in play mode.                                                  *)
 (***************************************************************************)
 Start(mode) ==
     [record  |-> <<[parent |-> 0, eng |-> 1]>>,
      cursor  |-> 1,
      mode    |-> mode,
      ended   |-> {},
-     resumed |-> {}]
+     resumed |-> {},
+     live    |-> mode = "play"]
 
 Eng(v, i) == engine[v.record[i].eng]
 MoveIn(eng, v, i) == eng[v.record[i].eng].move
@@ -86,6 +88,10 @@ Live(v) == v.mode = "review" \/ v.cursor = Latest(v)
 \* notLatest: a game ends only at the latest move of its main line, in either mode, which is
 \* where a file's single result (RE) belongs.
 AtLatest(v) == v.cursor = Latest(v)
+
+\* liveEnd: in review, a live game's latest move is play mode's to change, so moves tried out in
+\* review never become part of the game.
+LiveEnd(v) == v.mode = "review" /\ v.live /\ v.cursor = Latest(v)
 
 -----------------------------------------------------------------------------
 
@@ -126,6 +132,7 @@ Play(h, p) ==
     LET v == val[h]
         n == Eng(v, v.cursor)
     IN  /\ Live(v)
+        /\ ~LiveEnd(v)
         /\ Phase(v) = "playing"
         /\ Refusal(n.board, n.ko, p, n.toPlay) = "ok"
         /\ Move(h, PlayMove(p, n.toPlay), After(n.board, p, n.toPlay), {n.board})
@@ -134,12 +141,14 @@ Pass(h) ==
     LET v == val[h]
         n == Eng(v, v.cursor)
     IN  /\ Live(v)
+        /\ ~LiveEnd(v)
         /\ Phase(v) = "playing"
         /\ Move(h, PassMove(n.toPlay), n.board, {})
 
 Resign(h) ==
     LET v == val[h]
     IN  /\ AtLatest(v)
+        /\ ~LiveEnd(v)
         /\ Phase(v) # "over"
         /\ Set(h, [v EXCEPT !.ended = {[node |-> v.cursor, counted |-> FALSE]}])
         /\ UNCHANGED engine
@@ -147,6 +156,7 @@ Resign(h) ==
 AcceptScore(h) ==
     LET v == val[h]
     IN  /\ AtLatest(v)
+        /\ ~LiveEnd(v)
         /\ Phase(v) = "scoring"
         /\ Set(h, [v EXCEPT !.ended = {[node |-> v.cursor, counted |-> TRUE]}])
         /\ UNCHANGED engine
@@ -155,6 +165,7 @@ AcceptScore(h) ==
 ResumePlay(h) ==
     LET v == val[h]
     IN  /\ Live(v)
+        /\ ~LiveEnd(v)
         /\ \/ Phase(v) = "over" /\ Set(h, [v EXCEPT !.ended = {}])
            \/ Phase(v) = "scoring" /\ Set(h, [v EXCEPT !.resumed = @ \cup {v.cursor}])
         /\ UNCHANGED engine
@@ -164,12 +175,11 @@ GoToMove(h, i) ==
     /\ Set(h, [val[h] EXCEPT !.cursor = i])
     /\ UNCHANGED engine
 
-\* Back to play goes to the latest move: the live game goes on from there. A game in play mode
-\* goes to review only once it has a result (game-in-progress in src/game.mjs).
+\* Back to play goes to the latest move: the live game goes on from there, and the value is live.
 SetMode(h, m) ==
     /\ m # val[h].mode
-    /\ m = "review" => val[h].ended # {}
-    /\ Set(h, [val[h] EXCEPT !.mode = m, !.cursor = IF m = "play" THEN Latest(val[h]) ELSE @])
+    /\ Set(h, [val[h] EXCEPT !.mode = m, !.cursor = IF m = "play" THEN Latest(val[h]) ELSE @,
+                              !.live = @ \/ m = "play"])
     /\ UNCHANGED engine
 
 \* g goes on from the value h holds; g's own value is dropped.
@@ -204,6 +214,7 @@ TypeOK ==
         /\ val[h].cursor \in 1 .. Len(val[h].record)
         /\ val[h].resumed \subseteq 1 .. Len(val[h].record)
         /\ Cardinality(val[h].ended) <= 1
+        /\ val[h].live \in BOOLEAN
 
 \* The engine is a tree: each node follows an earlier one, by the player to move there, and a
 \* node's continuations are different moves.
@@ -282,6 +293,13 @@ LiveGamesExtendMainLine ==
             /\ Len(val'[h].record) = Len(val[h].record) + 1
             /\ val'[h].record[Len(val'[h].record)].parent = Latest(val[h])
             /\ Latest(val'[h]) = Len(val'[h].record)]_vars
+
+\* Review never changes a live game: its main line and its result stay as play mode left them.
+ReviewKeepsLiveGame ==
+    [][\A h \in Holders :
+        (val[h].mode = "review" /\ val[h].live /\ ~ForkedTo(h)) =>
+            /\ Latest(val'[h]) = Latest(val[h])
+            /\ val'[h].ended = val[h].ended]_vars
 
 -----------------------------------------------------------------------------
 (* What TLC prints for each state of a trace (ALIAS in the .cfg files) *)

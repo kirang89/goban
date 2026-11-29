@@ -1,0 +1,11 @@
+--- a/Game.tla
++++ b/Game.tla
+@@ -91,7 +91,7 @@
+ 
+ \* liveEnd: in review, a live game's latest move is play mode's to change, so moves tried out in
+ \* review never become part of the game.
+-LiveEnd(v) == v.mode = "review" /\ v.live /\ v.cursor = Latest(v)
++LiveEnd(v) == FALSE
+ 
+ -----------------------------------------------------------------------------
+ 
