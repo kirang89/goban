@@ -47,23 +47,32 @@ board.onIntent(action => {
 });
 ```
 
-Send moves to a server and show the ones it accepts. The server sends every accepted action to each player, and each page applies it:
+Send moves to a server and show the ones it accepts, the way online servers do. Only moves go to the server; moving through the game stays on each page. Each page keeps the game as the server has it, applies every move the server sends to that, and shows it, which also brings the board back to the latest move:
 
 ```js
-import { apply } from '@kiranpg/goban';
+import { apply, newGame } from '@kiranpg/goban';
+
+const MOVES = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
+let official = newGame({ size: 19 });   // the game as the server has it
+board.show(official);
 
 board.onIntent(action => {
+  if (!MOVES.has(action.type)) return apply(board.state, action);   // navigation, on this page only
+  // A move made while looking at an earlier one goes back to the game instead, as online servers do.
+  if (board.state !== official) return board.show(official);
   socket.send(JSON.stringify(action));
   // Return nothing: the board waits for the server.
 });
 
 socket.addEventListener('message', event => {
-  const result = apply(board.state, JSON.parse(event.data));
-  if (result.ok) board.show(result.game);
+  const result = apply(official, JSON.parse(event.data));
+  if (!result.ok) return;
+  official = result.game;
+  board.show(official);
 });
 ```
 
-Actions are plain JSON, so they're what to send. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
+Moves are plain JSON, so they're what to send. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
 
 ## Give control back
 

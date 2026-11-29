@@ -54,10 +54,18 @@ A server can hold the authoritative game and check every move with the same rule
 ```js
 import { apply, newGame } from '@kiranpg/goban';
 
+const GAME_ACTIONS = new Set(['play', 'pass', 'resign', 'markGroup', 'acceptScore', 'resumePlay']);
+
 // stored: { options, actions }, as JSON: the game's options and every action it accepted.
 function handleMove(stored, action) {
+  // Only moves change a game; moving through it is each player's own business.
+  if (!GAME_ACTIONS.has(action?.type)) throw new Error(`Not a move: ${action?.type}`);
   let game = newGame(stored.options);
-  for (const earlier of stored.actions) game = apply(game, earlier).game;
+  for (const earlier of stored.actions) {
+    const replayed = apply(game, earlier);
+    if (!replayed.ok) throw new Error(`Stored game doesn't replay: ${replayed.error.message}`);
+    game = replayed.game;
+  }
 
   const result = apply(game, action);
   if (result.ok) save({ ...stored, actions: [...stored.actions, action] });
@@ -65,6 +73,6 @@ function handleMove(stored, action) {
 }
 ```
 
-Store a game as its actions, not as the game's JSON: game functions only accept values they made themselves, so an object rebuilt from JSON isn't a game. A server that handles many moves can also keep the current value in memory and only replay after a restart. SGF files open as finished records, so they're for saving games for other Go programs, not for carrying one on. See [Store and send a game](./games.md#store-and-send-a-game).
+Store a game as its moves, not as the game's JSON: game functions only accept values they made themselves, so an object rebuilt from JSON isn't a game. A server that handles many moves can also keep the current value in memory and only replay after a restart. SGF files open as finished records, so they're for saving games for other Go programs, not for carrying one on. See [Store and send a game](./games.md#store-and-send-a-game).
 
-Pair this with a [controlled board](./controlled.md) on the page: the board sends actions, the server checks them, and the page shows what comes back.
+Pair this with a [controlled board](./controlled.md) on the page: the board sends moves, the server checks them, and each page shows the moves the server accepts.

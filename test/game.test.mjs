@@ -430,6 +430,9 @@ test('a new game starts in play mode, and an opened file is a finished record in
     assert.deepEqual(errorOf(setMode(toEnd(game), 'play')), { code: 'finished-record', message: 'This game was opened from a file: it\u2019s a finished record to review, not a game to play on.' });
   }
   assert.throws(() => openSgf('(;GM[1]SZ[9])', { mode: 'play' }), TypeError);
+  // The openSgf action is the same: a finished record, whatever else it carries.
+  const viaApply = must(apply(newGame(), { type: 'openSgf', text: '(;GM[1]SZ[9];B[ee])', mode: 'play' }));
+  assert.deepEqual([viaApply.mode, errorOf(setMode(viaApply, 'play')).code], ['review', 'finished-record']);
   // Review works as for any review game: variations, from the end too, and on from them.
   assert.equal(must(play(toEnd(opened), at(0, 0))).moveNumber, 3);
   assert.throws(() => newGame({ mode: 'edit' }), TypeError);

@@ -299,7 +299,7 @@
 
 <b>const</b> again = play(game, { x: 2, y: 2 });
 console.log(again.error.code);  <i>// why the move was refused</i>
-console.log(saveSgf(game));     <i>// store it, send it, open it later</i></pre></figure>
+console.log(saveSgf(game));     <i>// the record, for any Go program</i></pre></figure>
         <figure><figcaption><b>Output</b><span>$ node server.mjs</span></figcaption>
 <pre data-node-out></pre></figure>
       </div>
@@ -351,7 +351,7 @@ console.log(saveSgf(game));     <i>// store it, send it, open it later</i></pre>
 </footer>
 
 <script type="module">
-import { createBoard, newGame, play, pass, apply, openSgf, saveSgf, markGroup, goToMove } from '@kiranpg/goban';
+import { createBoard, newGame, play, pass, apply, openSgf, saveSgf, markGroup, nextMove } from '@kiranpg/goban';
 import { theme, themeSettled, themeToggle } from './site.mjs';
 
 /* ---------- The splash board (as on the current landing page) ---------- */
@@ -530,9 +530,9 @@ const ACTS = {
     }
   },
   count() {
-    // An opened file is a finished record in review mode: go to its end, then pass twice there.
+    // An opened file is a finished record in review mode: go to the end of its main line, then pass twice there.
     let r = openSgf(SAMPLE);
-    if (r.ok) r = goToMove(r.game, r.game.moves.at(-1).id);
+    for (let next = r.ok && nextMove(r.game); next?.ok && next.game !== r.game; next = nextMove(r.game)) r = next;
     for (let i = 0; r.ok && i < 2; i++) r = pass(r.game);
     // Goban doesn't guess which stones are dead, so mark Black's invasion at H6 the way a click would.
     if (r.ok) r = markGroup(r.game, { x: 7, y: 3 }, 'dead');

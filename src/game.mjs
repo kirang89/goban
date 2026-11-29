@@ -454,7 +454,7 @@ export function newGame(options = {}) {
 export function openSgf(text) {
   // oxlint-disable-next-line @nkzw/no-instanceof -- Bytes are a Uint8Array; there's no other check for one.
   if (typeof text !== 'string' && !(text instanceof Uint8Array)) { throw new ArgumentTypeError(`SGF is text or bytes; got ${show(text)}.`); }
-  if (arguments.length > 1 && arguments[1] !== undefined) {
+  if (arguments[1] !== undefined) {
     throw new ArgumentTypeError('openSgf takes only the text: an opened file is a finished record, shown in review mode, and can\u2019t be played on.');
   }
   let record;
