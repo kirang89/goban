@@ -54,7 +54,7 @@ const LETTERS = 'abcdefghijklmnopqrs';
  *   `resumed`: moves where scoring was declined, so play goes on after the two passes.
  *   `live`: the game has been in play mode. A live game's latest move belongs to play mode, so
  *   review can't go on from it or change its result. `finished`: opened from a file, so a record to
- *   review, never a game to play on.
+ *   review, never in play mode, and its result stays the file's.
  */
 
 /** @type {WeakMap<object, Inside>} */
@@ -447,8 +447,8 @@ export function newGame(options = {}) {
 }
 
 /**
- * Opens a file as a finished record: in review mode, and never played on, as online servers treat
- * a game loaded from SGF.
+ * Opens a file as a finished record: in review mode for good, with the file's result, as online
+ * servers treat a game loaded from SGF.
  * @param {string|Uint8Array} text @returns {Result}
  */
 export function openSgf(text) {
@@ -701,8 +701,8 @@ export function resumePlay(game) {
   const phase = phaseOf(data);
   const { ended } = data;
   if (phase === 'over' && ended) {
-    const finished = finishedResult(data);
-    if (finished) { return finished; }
+    const locked = finishedResult(data);
+    if (locked) { return locked; }
     // Take the result back; a scored game returns to scoring, a resignation to play.
     let record = withProperties(data.record, 0, { RE: null });
     if (ended.counted) { record = withProperties(record, ended.node, { TB: null, TW: null }); }

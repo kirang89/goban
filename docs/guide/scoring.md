@@ -68,4 +68,4 @@ const result = resign(game);  // result.game.score.result === 'W+R' if Black res
 - From a resignation, it takes the resignation back.
 - While scoring, it returns to `'playing'`, to play on after both passes.
 
-Ending a game, with `acceptScore` or `resign`, works only at the latest move of the main line, in either mode.
+Ending a game, with `acceptScore` or `resign`, works only at the latest move of the main line, in either mode. A game opened from a file is a finished record: it keeps its result, so `resign`, `acceptScore` and taking the result back with `resumePlay` are refused with `finished-record`.
