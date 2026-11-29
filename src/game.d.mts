@@ -196,6 +196,11 @@ export function acceptScore(game: Game): Result;
 /** Takes back an accepted score or resignation, or leaves scoring to play on after both passes. */
 export function resumePlay(game: Game): Result;
 
+/**
+ * Switches between play and review mode. Switching to play also goes to the latest move of the
+ * main line, since play mode only plays there; switching to review stays at the current move.
+ * The game's own mode returns it unchanged.
+ */
 export function setMode(game: Game, mode: Mode): Result;
 
 /** Calls the function an action names. A malformed action is refused with 'invalid-action'. */

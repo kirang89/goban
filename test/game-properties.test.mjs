@@ -97,6 +97,10 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
         for (const [id, json] of old) { assert.equal(JSON.stringify(next.moves.find(m => m.id === id)), json); }
         for (const m of next.moves) { if (!old.has(m.id)) { assert.equal(m.parentId, latest(game)); } }
       }
+      // Switching to play goes to the latest move; switching to review stays put.
+      if (action.type === 'setMode' && next.mode !== game.mode) {
+        assert.equal(next.current.id, next.mode === 'play' ? latest(next) : game.current.id, `setMode ${next.mode} went to the wrong move`);
+      }
       game = next;
       values.push({ game, json: JSON.stringify(game), sgf: saveSgf(game) });
     }

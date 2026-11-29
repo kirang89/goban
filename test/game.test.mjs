@@ -451,6 +451,19 @@ test('play mode is a live game: moves only at the latest move; review mode branc
   assert.deepEqual([branched.moves.length, branched.current.parentId], [4, back.current.id]);
 });
 
+test('back to play mode is back to the live game: the latest move, with review variations kept', () => {
+  const live = moves(newGame({ size: 9 }), [[2, 2], [6, 6], [2, 6], [6, 2]]);
+  const reviewed = must(previousMove(must(previousMove(must(setMode(live, 'review'))))));
+  assert.equal(reviewed.moveNumber, 2);
+  const branched = must(play(reviewed, at(4, 4)));
+  const back = must(setMode(branched, 'play'));
+  assert.deepEqual([back.mode, back.current.id, back.moves.length], ['play', live.current.id, branched.moves.length]);
+  assert.equal(must(play(back, at(0, 0))).moveNumber, 5);
+  // Going to review stays where the game is.
+  assert.equal(must(setMode(reviewed, 'review')), reviewed);
+  assert.equal(must(setMode(must(previousMove(live)), 'review')).moveNumber, 3);
+});
+
 test('move IDs are never reused: another move from an earlier value gets a new ID', () => {
   const start = newGame({ size: 9 });
   const a = must(play(start, at(2, 2)));
