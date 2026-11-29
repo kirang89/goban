@@ -127,7 +127,7 @@ const css = `
 .goban-tree .move-node {
   position: absolute; transform: translate(-50%, -50%); width: 28px; height: 28px;
   display: grid; place-items: center; margin: 0; padding: 0; border: 1px solid var(--input); border-radius: 50%;
-  background: var(--goban-stone-white); color: var(--foreground); box-shadow: var(--goban-shadow-xs);
+  background: var(--goban-stone-white); color: var(--goban-stone-black); box-shadow: var(--goban-shadow-xs);
   cursor: pointer; outline: none; font: 600 11px/1 var(--goban-font); font-variant-numeric: tabular-nums;
   transition: box-shadow .15s;
 }
