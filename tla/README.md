@@ -116,7 +116,7 @@ Points are `{x, y}` from 0, as in `src/engine.mjs` (`x` is the column, and it li
   - `latest`: the record index of the latest move of the main line.
   - `ended`: `null`, or `{at, counted}`, with `at` a record index. `counted` is `true` for an accepted score and `false` for a resignation.
   - `resumed`: the record indices where scoring was declined.
-  - `refused`: what this caller may not do now, from the guards of `Game.tla`. For each action, a list of the codes of `src/game.mjs` for every guard that fails, in the order the code checks them, so the first is the one the code gives. An empty list means allowed. `pass`, `resign`, `acceptScore` and `resumePlay` are lists. `play` is `{blocked, points}`: `blocked` are the reasons that apply to every point, and `points` lists the points refused for their own reason, as `refused` in an `Engine` state (`occupied`, `suicide`, `ko`), which come after `blocked`. A point missing from `points` is playable if `blocked` is empty.
+  - `refused`: what this caller may not do now, from the guards of `Game.tla`. For each action, a list of the codes of `src/game.mjs` for every guard that fails, in the order the code checks them, so the first is the one the code gives. An empty list means allowed. `pass`, `resign`, `acceptScore`, `resumePlay` and `setMode` (to the other mode) are lists. `play` is `{blocked, points}`: `blocked` are the reasons that apply to every point, and `points` lists the points refused for their own reason, as `refused` in an `Engine` state (`occupied`, `suicide`, `ko`), which come after `blocked`. A point missing from `points` is playable if `blocked` is empty.
 
 The models leave out some of what the code has, so a replay can't compare everything. `Engine` has no `lastMove` or `moveNumber`. `Game` has no prisoners, marks, comments, scores or results (`ended` says that a game ended, not who won), and its IDs are the engine indices, where the code's are opaque strings, so a replay must map one to the other in the order they appear.
 
@@ -153,7 +153,7 @@ For `Game` it keeps one value of `src/game.mjs` per caller. `Init` makes one `ne
 
 Not compared, because the model has no counterpart: prisoners, scores, who won, marks and comments.
 
-After each step it also tries the actions the model refuses, and the ones it allows, on each caller's value (values are immutable, so trying one changes nothing). For `pass`, `resign`, `acceptScore`, `resumePlay` and a `play` at each of the 81 points, the code must accept exactly when the model's list in `refused` is empty, and otherwise refuse with the first code in the list. It also checks that the action a step took was allowed by the previous state's `refused`, which ties the lists to the real guards of `Game.tla`. A play off the board must give `off-board` and `goToMove` of an unknown ID `unknown-move`, which the model doesn't have. `setMode` and `goToMove` of a known move are always allowed.
+After each step it also tries the actions the model refuses, and the ones it allows, on each caller's value (values are immutable, so trying one changes nothing). For `pass`, `resign`, `acceptScore`, `resumePlay`, `setMode` to the other mode and a `play` at each of the 81 points, the code must accept exactly when the model's list in `refused` is empty, and otherwise refuse with the first code in the list. It also checks that the action a step took was allowed by the previous state's `refused`, which ties the lists to the real guards of `Game.tla`. A play off the board must give `off-board` and `goToMove` of an unknown ID `unknown-move`, which the model doesn't have. `goToMove` of a known move is always allowed.
 
 How the reasons line up (code, then the guard in `Game.tla`):
 
@@ -165,6 +165,7 @@ How the reasons line up (code, then the guard in `Game.tla`):
 | `scoring` | phase is `scoring` | `play`, `pass` |
 | `not-scoring` | phase is not `scoring` | `acceptScore` |
 | `not-scoring` | phase is neither `over` nor `scoring` | `resumePlay` |
+| `game-in-progress` | play mode with no result (`ended` is empty) | `setMode` to review |
 | `occupied`, `suicide`, `ko` | `Refusal` in `GoRules.tla` | `play`, after the others |
 
 The model's guards are conjunctions, so they have no order; the lists are in the code's order (the latest-move check, then the phase, then the engine's reason). Two guards only fail together in a few places: `play` and `pass` in play mode away from the latest move, at a move where scoring would start (`not-at-latest-move` before `scoring`; 88 times in the 1,000 runs), and `resumePlay` or `acceptScore` away from the latest move (`not-at-latest-move` before `not-scoring`). `resign`'s two guards never fail together, since a game is over only at its latest move, so their order can't matter. The replay would report a code that comes second as a mismatch. `MaxNodes`, a bound of the search, isn't a rule, so it isn't a reason. The code and the model agree on all of this; there are no check-order differences.

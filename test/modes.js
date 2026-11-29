@@ -81,8 +81,9 @@ await inPage(`
   check(board.state.current.marks.length === 0 && board.state.moveNumber === 3, 'A click in play mode marked instead of playing');
   // Review-only functions are refused in play mode.
   check(g.markPoint(board.state, { x: 0, y: 0 }, 'circle').error?.code === 'not-in-review', 'markPoint was not refused in play mode');
-  // And back to review, live, with the tree showing the game.
-  show(g.setMode(board.state, 'review'));
+  // A game still being played can't go to review; once it has a result it can, live, with the tree showing the game.
+  check(g.setMode(board.state, 'review').error?.code === 'game-in-progress', 'A game in progress went to review');
+  show(g.setMode(g.resign(board.state).game, 'review'));
   check(shown('.goban-side').length === 1 && host.querySelectorAll('.move-node').length === 4, 'Switching back to review did not show the tree');
 
   // Mode isn't a board setting, and bad settings are refused.

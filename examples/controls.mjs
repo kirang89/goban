@@ -121,7 +121,11 @@ export async function mountControls(container, board, { game = true } = {}) {
   // oxlint-disable-next-line no-console -- The example reports a failed configure in the console.
   const set = changes => board.configure(changes).then(show, error => console.error(error));
   // Mode is on the game: the page makes a value in the other mode and shows it.
-  const mode = choice('Mode', [['play', 'Play'], ['review', 'Review']], value => run(game => setMode(game, /** @type {'play'|'review'} */ (value))));
+  const mode = choice('Mode', [['play', 'Play'], ['review', 'Review']], value => {
+    run(game => setMode(game, /** @type {'play'|'review'} */ (value)));
+    // A game still being played can't go to review: the choice goes back to the game's mode.
+    mode.value = board.state.mode;
+  });
   const style = choice('Renderer', [['classic', 'Classic'], ['realistic', 'WebGL']], value => set({ style: /** @type {'classic'|'realistic'} */ (value) }));
   const view = choice('View', [['top', 'Top'], ['seated', 'Seated']], value => set({ view: /** @type {'top'|'seated'} */ (value) }));
   const background = choice('Background', [['dark', 'Dark'], ['light', 'Light'], ['transparent', 'Transparent']],

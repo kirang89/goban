@@ -49,7 +49,7 @@ EndedJson(v) ==
 \* Why each action of Game would be refused in value v, as the codes of src/game.mjs, in the order
 \* the code checks them: every guard of the action that fails, so the first is the one the code
 \* reports. Empty means the action is allowed. These are the guards of Play, Pass, Resign,
-\* AcceptScore and ResumePlay, one for one; the bound on nodes (MaxNodes) isn't a rule, so it isn't
+\* AcceptScore, ResumePlay and SetMode (to the other mode), one for one; the bound on nodes (MaxNodes) isn't a rule, so it isn't
 \* here. For Play this is everything about the position (the latest move, the phase); which
 \* points refused is separate (PointsRefusedJson), and comes after.
 NotLiveR(v) == IF Live(v) THEN <<>> ELSE <<"not-at-latest-move">>
@@ -62,6 +62,8 @@ ResignR(eng, v) == NotLatestR(v) \o (IF PhaseIn(eng, v) = "over" THEN <<"game-ov
 AcceptScoreR(eng, v) == NotLatestR(v) \o (IF PhaseIn(eng, v) # "scoring" THEN <<"not-scoring">> ELSE <<>>)
 ResumePlayR(eng, v) ==
     NotLiveR(v) \o (IF PhaseIn(eng, v) \in {"over", "scoring"} THEN <<>> ELSE <<"not-scoring">>)
+\* SetMode to the other mode: only a play-mode game without a result is refused.
+SetModeR(v) == IF v.mode = "play" /\ v.ended = {} THEN <<"game-in-progress">> ELSE <<>>
 
 \* A point can only be refused if it has a stone, or its neighbours are all stones (suicide), or the
 \* engine has a ko board and an opponent stone touches it with no other liberty than the point (a
@@ -90,7 +92,8 @@ RefusedActionsJson(eng, v) ==
               <<"pass", StringsJson(NotLiveR(v) \o PlayingR(eng, v))>>,
               <<"resign", StringsJson(ResignR(eng, v))>>,
               <<"acceptScore", StringsJson(AcceptScoreR(eng, v))>>,
-              <<"resumePlay", StringsJson(ResumePlayR(eng, v))>>>>)
+              <<"resumePlay", StringsJson(ResumePlayR(eng, v))>>,
+              <<"setMode", StringsJson(SetModeR(v))>>>>)
 
 ValueJson(eng, v) ==
     Obj(<<<<"mode", Q(v.mode)>>,
