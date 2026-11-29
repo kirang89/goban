@@ -7,7 +7,7 @@
 #   src/                              the library, which the landing page, demo and examples import
 #
 # Usage: scripts/build-site.sh [output-folder]   (default: _site)
-# SITE_URL is the address the site is served from. It defaults to the GitHub Pages address;
+# SITE_URL is the address the site is served from. It defaults to the live site, goban.kirang.in;
 # `just site` sets it to the local server.
 set -euo pipefail
 
@@ -16,7 +16,7 @@ out="${1:-$root/_site}"
 # Resolve a relative output folder now, against where the script was run: the build below runs
 # from docs/.
 case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
-export SITE_URL="${SITE_URL:-https://kirang89.github.io/goban/}"
+export SITE_URL="${SITE_URL:-https://goban.kirang.in/}"
 
 # npm run build runs TypeDoc first, so the API reference always matches src/index.d.mts.
 cd "$root/docs"

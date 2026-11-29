@@ -2,7 +2,7 @@
 
 Goban is a Go board for web pages that lets people play games, review them, and read and write SGF files. It has no dependencies and no build step. The game logic is a set of pure functions over immutable values, so agents and servers can use it without a board.
 
-**[Website](https://kirang89.github.io/goban/) · [Docs](https://kirang89.github.io/goban/docs/guide/getting-started) · [Demo](https://kirang89.github.io/goban/demo)**
+**[Website](https://goban.kirang.in/) · [Docs](https://goban.kirang.in/docs/guide/getting-started) · [Demo](https://goban.kirang.in/demo)**
 
 ![The same 19×19 game drawn from above in both styles: classic on the left, realistic on the right](.github/readme-boards.jpg)
 
@@ -80,7 +80,7 @@ const sgf = saveSgf(board.state);
 await board.configure({ style: 'realistic', view: 'seated', background: 'light' });
 ```
 
-See the [docs](https://kirang89.github.io/goban/docs/guide/getting-started) for guides and the full API reference.
+See the [docs](https://goban.kirang.in/docs/guide/getting-started) for guides and the full API reference.
 
 ## Architecture
 

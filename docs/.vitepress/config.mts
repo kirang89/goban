@@ -4,7 +4,7 @@ import { defineConfig } from 'vitepress';
 // SITE_URL is where the whole site lives: the landing page at its root, the demo at demo, and these
 // docs under docs/. Links out of the docs are full URLs, because VitePress puts
 // its own base in front of any path. scripts/build-site.sh sets SITE_URL for local previews.
-const siteUrl = process.env.SITE_URL ?? 'https://kirang89.github.io/goban/';
+const siteUrl = process.env.SITE_URL ?? 'https://goban.kirang.in/';
 const siteBase = new URL(siteUrl).pathname;
 const repo = 'https://github.com/kirang89/goban';
 
