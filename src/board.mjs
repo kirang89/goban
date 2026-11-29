@@ -194,7 +194,6 @@ export async function createBoard(container, options = {}) {
   section(fieldLabel(doc, 'File'), fileRow);
 
   // Stone sound is off until code turns it on, and the clip loads only then.
-  // Take 1 of GoStoneSounds by billhails2 (CC0, freesound.org/s/588317).
   /** @type {HTMLAudioElement|null} */
   let placement = null;
 
@@ -258,11 +257,19 @@ export async function createBoard(container, options = {}) {
     if (leaving) { surface.focus({ preventScroll: true }); }
   }
 
-  /** Turns the stone sound on or off; the clip loads the first time it's turned on. @param {boolean} on */
-  function setSound(on) {
+  /**
+   * Turns the stone sound on or off. The clip is a module of its own, so it travels with the code
+   * through any bundler or CDN, and loads the first time the sound is turned on.
+   * @param {boolean} on
+   */
+  async function setSound(on) {
+    if (on && !placement) {
+      const { default: clip } = await import('./stone-sound.mjs');
+      if (events.signal.aborted) { throw new Error('The board has been destroyed.'); }
+      placement = Object.assign(new Audio(clip), { preload: 'auto' });
+    }
+    if (!on) { placement?.pause(); }
     current.sound = on;
-    if (on) { placement ??= Object.assign(new Audio(new URL('./assets/stone-placement.wav', import.meta.url).href), { preload: 'auto' }); }
-    else { placement?.pause(); }
   }
 
   /**
@@ -276,7 +283,7 @@ export async function createBoard(container, options = {}) {
       const wanted = { ...settings(), ...changes };
       checkSettings(wanted);
       // Navigation and sound only change the interface around the board.
-      if (wanted.sound !== current.sound) { setSound(wanted.sound); }
+      if (wanted.sound !== current.sound) { await setSound(wanted.sound); }
       if (wanted.navigation !== current.navigation) {
         current.navigation = wanted.navigation;
         showParts();

@@ -26,7 +26,7 @@ For a page without a build step, import it from jsDelivr, which serves the packa
 </script>
 ```
 
-Pin a version, as above, so an update can't change your page unexpectedly. Prefer a CDN that serves files unchanged. CDNs that rebuild packages into their own bundles, such as esm.sh, can break the stone sound, because the board loads its sound file from next to its own code.
+Pin a version, as above, so an update can't change your page unexpectedly. Prefer a CDN that serves files unchanged.
 
 ### From source
 

@@ -52,7 +52,7 @@ console.log(settings.style); // 'classic' if WebGL2 wasn't available
 
 `configure` also controls two settings that `createBoard` doesn't take. Both start off:
 
-- `sound`: plays a stone sound for every stone placed. The sound file loads the first time you turn it on.
+- `sound`: plays a stone sound for every stone placed. The sound loads the first time you turn it on.
 - `stats`: shows the realistic style's frame rate and sampling progress under the board.
 
 ## Play mode and review mode
