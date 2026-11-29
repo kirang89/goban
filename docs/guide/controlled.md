@@ -73,7 +73,13 @@ socket.addEventListener('message', event => {
 });
 ```
 
-To leave review and go back to the game, show it: `board.show(official)`. Moves are plain JSON, so they're what to send. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
+To leave review and go back to the game, show it with `board.show(official)`, not `setMode`, which would keep the review's copy. Moves are plain JSON, so they're what to send.
+
+This is a sketch of the page's side. A real game server also has to:
+
+- take one move at a time from each player, and check that each move was made on the latest position, for example with a move count sent along with it, so a double click or a second tab can't play twice;
+- tell a player when it refuses a move, since the page shows nothing until a move comes back;
+- give a page that joins late the moves so far, without sending any of them twice. SGF files open as finished records, not games to play on; see [Store and send a game](./games.md#store-and-send-a-game).
 
 ## Give control back
 

@@ -135,7 +135,10 @@ export type GoError =
    * That move is play mode's to change, so moves tried out in review never become part of the game.
    */
   | { readonly code: 'live-game'; readonly message: string }
-  /** setMode to play on a game opened from a file: an opened file is a finished record. */
+  /**
+   * A game opened from a file is a finished record: setMode to play, and resign, acceptScore or
+   * taking the result back with resumePlay, are refused.
+   */
   | { readonly code: 'finished-record'; readonly message: string }
   | { readonly code: 'unknown-move'; readonly move: MoveId; readonly message: string }
   /** `at` is the character position where the file stopped making sense. */
@@ -172,8 +175,9 @@ export type Action =
 export function newGame(options?: { size?: Size; rules?: Rules; komi?: number; mode?: Mode }): Game;
 /**
  * Opens an SGF file as a finished record, in review mode at its start. Like a game loaded on an
- * online server, it can be reviewed, branched and annotated, but not played on: setMode to play is
- * refused with 'finished-record'. To carry a game on, keep its value, or its moves made in play mode,
+ * online server, it can be reviewed, branched and annotated, and moves can be tried in review,
+ * but it stays in review and keeps the file's result: setMode to play, resign, acceptScore, and
+ * taking the result back are refused with 'finished-record'. To carry a game on, keep its value, or its moves made in play mode,
  * replayed with apply (see the guide's Store and send a game).
  */
 export function openSgf(text: string | Uint8Array): Result;

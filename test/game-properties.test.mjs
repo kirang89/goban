@@ -102,8 +102,11 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
           assert.ok(game.mode === 'review' && live.has(game) && game.current.id === latest(game), `live-game refused ${action.type} outside a live game's end in review`);
           counts.liveGameRefused++;
         }
-        // Only a record opened from a file refuses play mode, and it always does.
-        assert.equal(result.error.code === 'finished-record', finished.has(game) && action?.type === 'setMode' && action.mode === 'play', `${action?.type}: ${result.error.code}`);
+        // Only a record opened from a file refuses with finished-record: play mode, and changes to its result.
+        if (result.error.code === 'finished-record') {
+          const changes = (action?.type === 'setMode' && action.mode === 'play') || ['resign', 'acceptScore', 'resumePlay'].includes(action?.type);
+          assert.ok(finished.has(game) && changes, `${action?.type}: finished-record`);
+        }
         if (result.error.code === 'finished-record') { counts.finishedRefused++; }
         continue;
       }
@@ -128,6 +131,10 @@ for (const seed of [1, 29, 314, 2718, 65_537]) {
       }
       assert.ok(!(finished.has(next) && next.mode === 'play'), 'a record opened from a file reached play mode');
       // Review never changes a live game: its main line and its result stay as play mode left them.
+      // A finished record keeps its file's result.
+      if (finished.has(game) && action.type !== 'openSgf') {
+        assert.equal(resultOf(next), resultOf(game), `${action.type} changed a finished record's result`);
+      }
       if (game.mode === 'review' && live.has(game) && action.type !== 'openSgf') {
         counts.liveReview++;
         assert.equal(latest(next), latest(game), `${action.type} in review changed a live game's main line`);

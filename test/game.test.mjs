@@ -325,7 +325,8 @@ test('a ko fight: the retake waits, the capture is a prisoner, and two passes sc
 });
 
 test('jigo: a drawn count is accepted as RE[0]', () => {
-  const scoring = toEnd(fromPicture(halves, { km: 9, after: ';B[];W[]' }));
+  // Played, not opened: a file is a finished record, whose count can't be accepted.
+  const scoring = moves(split(newGame({ size: 9, komi: 9 })), [null, null]);
   assert.equal(scoring.score.result, '0');
   const over = must(acceptScore(scoring));
   assert.equal(over.phase, 'over');
@@ -377,7 +378,8 @@ test('an opened file’s result ends the game at its last move; earlier moves st
 const statuses = s => s.groups.map(g => `${g.color}:${g.status}:${g.stones.length}`).sort();
 
 test('a scored game saves and reopens with the same count, dead groups, and seki areas', () => {
-  const scoring = toEnd(fromPicture(halves.map((row, y) => (y === 6 ? '.OOOXO...' : row)), { after: ';B[];W[]' }));
+  // Played, not opened: halves, and White at B3, C3 and D3 while Black passes, then two passes.
+  const scoring = moves(split(newGame({ size: 9 })), [null, [1, 6], null, [2, 6], null, [3, 6], null, null]);
   const marked = must(markGroup(must(markGroup(scoring, at(2, 6), 'dead')), at(5, 0), 'seki'));
   const over = must(acceptScore(marked));
   const before = over.score;
@@ -385,10 +387,11 @@ test('a scored game saves and reopens with the same count, dead groups, and seki
   assert.deepEqual([after.result, after.black, after.white, after.dame.length, statuses(after)],
     [before.result, before.black, before.white, 27, statuses(before)]);
   assert.equal(after.groups.filter(g => g.status === 'dead').flatMap(g => g.stones).length, 3);
-  // Resuming takes the result and its territory out of the file.
-  const resumed = must(resumePlay(toEnd(must(openSgf(saveSgf(over))))));
+  // Resuming takes the result and its territory out of the record; an opened file keeps them.
+  const resumed = must(resumePlay(over));
   assert.equal(resumed.phase, 'scoring');
   assert.doesNotMatch(saveSgf(resumed), /RE\[|TB\[|TW\[/);
+  assert.equal(errorOf(resumePlay(toEnd(must(openSgf(saveSgf(over)))))).code, 'finished-record');
 });
 
 test('compressed TB and TW point lists are read, and a file’s own result text stands', () => {
@@ -427,7 +430,7 @@ test('a new game starts in play mode, and an opened file is a finished record in
   // Never played on: play mode is refused, with or without a result, and openSgf has no mode.
   for (const text of ['(;GM[1]SZ[9];B[ee];W[cc])', '(;GM[1]SZ[9]RE[B+R];B[ee])', '(;GM[1]SZ[9];B[aa];W[];B[];W[])']) {
     const game = must(openSgf(text));
-    assert.deepEqual(errorOf(setMode(toEnd(game), 'play')), { code: 'finished-record', message: 'This game was opened from a file: it\u2019s a finished record to review, not a game to play on.' });
+    assert.deepEqual(errorOf(setMode(toEnd(game), 'play')), { code: 'finished-record', message: 'This game was opened from a file: it\u2019s a finished record, so it stays in review mode and its result stays as it is.' });
   }
   assert.throws(() => openSgf('(;GM[1]SZ[9])', { mode: 'play' }), TypeError);
   // The openSgf action is the same: a finished record, whatever else it carries.
@@ -504,6 +507,21 @@ test('a game saved and opened again is a finished record: what review does to it
   assert.equal(opened.phase, 'scoring');
   const declined = must(resumePlay(must(previousMove(opened))));
   assert.equal(errorOf(setMode(declined, 'play')).code, 'finished-record');
+});
+
+test('a finished record keeps its result: review can play on from its end, but not end the game', () => {
+  // A record without a result: review tries moves after its end, but can't resign or accept a count.
+  const open = toEnd(must(openSgf('(;GM[1]SZ[9];B[ee];W[cc])')));
+  const tried = must(play(open, at(2, 6)));
+  assert.equal(errorOf(resign(tried)).code, 'finished-record');
+  const scoring = moves(tried, [null, null]);
+  assert.equal(scoring.phase, 'scoring');
+  assert.equal(errorOf(acceptScore(scoring)).code, 'finished-record');
+  assert.equal(must(resumePlay(scoring)).phase, 'playing', 'declining scoring isn\u2019t a result');
+  // A record with a result: it can't be taken back.
+  const resigned = toEnd(must(openSgf('(;GM[1]SZ[9]RE[W+R];B[ee];W[cc])')));
+  assert.deepEqual([resigned.phase, errorOf(resumePlay(resigned)).code], ['over', 'finished-record']);
+  assert.match(saveSgf(must(play(must(previousMove(resigned)), at(6, 6)))), /RE\[W\+R\]/);
 });
 
 test('move IDs are never reused: another move from an earlier value gets a new ID', () => {

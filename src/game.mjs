@@ -76,7 +76,7 @@ const MESSAGES = {
   'not-a-group': 'There are no stones there.',
   'not-in-review': 'Marks and comments are for review mode.',
   'live-game': 'This is a live game: it goes on from its latest move in play mode.',
-  'finished-record': 'This game was opened from a file: it\u2019s a finished record to review, not a game to play on.',
+  'finished-record': 'This game was opened from a file: it\u2019s a finished record, so it stays in review mode and its result stays as it is.',
   'unknown-move': 'That move isn’t in this game.',
 };
 
@@ -455,7 +455,7 @@ export function openSgf(text) {
   // oxlint-disable-next-line @nkzw/no-instanceof -- Bytes are a Uint8Array; there's no other check for one.
   if (typeof text !== 'string' && !(text instanceof Uint8Array)) { throw new ArgumentTypeError(`SGF is text or bytes; got ${show(text)}.`); }
   if (arguments[1] !== undefined) {
-    throw new ArgumentTypeError('openSgf takes only the text: an opened file is a finished record, shown in review mode, and can\u2019t be played on.');
+    throw new ArgumentTypeError('openSgf takes only the text: an opened file is a finished record, shown in review mode.');
   }
   let record;
   try {
@@ -497,6 +497,9 @@ function notLive(data) {
 function liveEnd(data) {
   return data.mode === 'review' && data.live && data.cursor === latestOf(data.record) ? refuse('live-game') : undefined;
 }
+
+/** A finished record's result is the file's: review can't end the game or take the result back. @param {Inside} data */
+const finishedResult = data => (data.finished ? refuse('finished-record') : undefined);
 
 /**
  * A game ends only at the latest move of its main line, in either mode: that's where an SGF file's
@@ -570,7 +573,7 @@ export function pass(game) {
 /** @param {Game} game @returns {Result} */
 export function resign(game) {
   const data = open(game);
-  const refused = notLatest(data) ?? (phaseOf(data) === 'over' ? refuse('game-over') : undefined);
+  const refused = notLatest(data) ?? finishedResult(data) ?? (phaseOf(data) === 'over' ? refuse('game-over') : undefined);
   if (refused) { return refused; }
   // The player to move resigns.
   const text = `${stateAt(data, data.cursor).next === 'black' ? 'W' : 'B'}+R`;
@@ -680,7 +683,7 @@ const sgfPoints = points => points.map(({ x, y }) => LETTERS[x] + LETTERS[y]);
 /** @param {Game} game @returns {Result} */
 export function acceptScore(game) {
   const data = open(game);
-  const refused = notLatest(data) ?? (phaseOf(data) !== 'scoring' ? refuse('not-scoring') : undefined);
+  const refused = notLatest(data) ?? finishedResult(data) ?? (phaseOf(data) !== 'scoring' ? refuse('not-scoring') : undefined);
   if (refused) { return refused; }
   const counted = countAt(data, data.cursor);
   let record = withProperties(data.record, 0, {
@@ -698,6 +701,8 @@ export function resumePlay(game) {
   const phase = phaseOf(data);
   const { ended } = data;
   if (phase === 'over' && ended) {
+    const finished = finishedResult(data);
+    if (finished) { return finished; }
     // Take the result back; a scored game returns to scoring, a resignation to play.
     let record = withProperties(data.record, 0, { RE: null });
     if (ended.counted) { record = withProperties(record, ended.node, { TB: null, TW: null }); }
