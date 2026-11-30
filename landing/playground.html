@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playground · Goban demos</title>
+<meta name="description" content="Play a game of Go, review it, and try every Goban board setting.">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<script src="./theme.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,200..900;1,7..72,200..900&family=Commissioner:wght@300..700&family=JetBrains+Mono:wght@400..500&display=swap">
+<link rel="stylesheet" href="./site.css">
+<link rel="stylesheet" href="./examples/controls.css">
+<style>
+  .page { min-height: 100vh; min-height: 100svh; padding: 34px 6vw 48px; }
+
+  .demo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 48px; align-items: start; padding-top: 36px; }
+  /* As wide as the window's height allows; review mode needs room for the board's own sidebar too. */
+  .demo-board { justify-self: center; width: min(100%, calc(100vh - 230px)); min-width: 0; }
+  .demo-board:has(.goban[data-mode="review"]) { width: min(100%, calc(100vh - 230px + 330px)); }
+  .demo-board .goban { --goban-font: var(--sans); }
+
+  .side { display: grid; gap: 26px; }
+  .intro h1 { margin: 10px 0 8px; font: 360 34px/1 var(--serif); letter-spacing: -.03em; }
+  .intro p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .intro p a { color: var(--ink); }
+
+  /* The controls (examples/controls.css) and the board's own buttons, in the site's fonts and colours. */
+  .demo-panel, .demo-panel :is(.demo-btn, select, input) { font-family: var(--sans); }
+  .demo-panel { --primary: #2f4a3a; --border: #dccfb6; }
+  [data-theme="dark"] :is(.demo-panel, .goban) {
+    --background: #28221c; --foreground: #f1ede4; --primary: #e3bf86; --primary-foreground: #1c1814;
+    --muted: #322b23; --muted-foreground: #a8a397; --border: #433a2f; --input: #433a2f; --ring: #c9a36a;
+  }
+
+  @media (max-width: 900px) {
+    .page { padding: 22px 20px 40px; }
+    .demo { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 24px; }
+    .demo-board, .demo-board:has(.goban[data-mode="review"]) { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav class="site-nav" aria-label="Main">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="7" fill="currentColor"/><circle cx="16" cy="15" r="6.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.5"/></svg>
+      Goban
+    </a>
+    <div class="links">
+      <a href="./docs/guide/getting-started">Docs</a>
+      <a href="./demo" aria-current="page">Demo</a>
+      <a href="https://github.com/kirang89/goban">GitHub ↗</a>
+      <button class="theme" type="button" data-theme-toggle aria-label="Dark theme" aria-pressed="false"><i></i><span>Light</span></button>
+    </div>
+  </nav>
+
+  <main class="demo">
+    <div class="demo-board"><div id="board"></div></div>
+    <div class="side" data-side>
+      <div class="intro">
+        <div class="eyebrow">Demo</div>
+        <h1>A playground for every setting.</h1>
+        <p>Play a game, score it, switch to review mode, and change how the board looks. The controls use only the public API; <a href="./docs/guide/board">the board guide</a> explains each one.</p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script type="module">
+// The same module URL as the controls' own import, so both use one copy of the library: game
+// values from one copy aren't accepted by another.
+import { createBoard, newGame } from './src/index.mjs';
+import { mountControls } from './examples/controls.mjs';
+import { themeSettled, themeToggle } from './site.mjs';
+
+// The board starts out transparent, showing the page behind it. A transparent board takes some of
+// its colours from the page, so it's asked again once each theme switch has faded in.
+// A background someone picks in the panel stays theirs.
+const board = await createBoard(document.querySelector('#board'), { game: newGame(), background: 'transparent' });
+await mountControls(document.querySelector('[data-side]'), board);
+themeToggle(async () => {
+  await themeSettled();
+  const { background } = await board.configure({});
+  if (background === 'transparent') await board.configure({ background: 'transparent' });
+});
+</script>
+</body>
+</html>
