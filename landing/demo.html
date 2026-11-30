@@ -3,41 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Demo · Goban</title>
-<meta name="description" content="Play a game of Go, review it, and try every Goban board setting.">
+<title>Demos · Goban</title>
+<meta name="description" content="Try Goban: a playground with every board setting, and a full-screen 3D table.">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <script src="./theme.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,200..900;1,7..72,200..900&family=Commissioner:wght@300..700&family=JetBrains+Mono:wght@400..500&display=swap">
 <link rel="stylesheet" href="./site.css">
-<link rel="stylesheet" href="./examples/controls.css">
 <style>
   .page { min-height: 100vh; min-height: 100svh; padding: 34px 6vw 48px; }
+  .intro { max-width: 640px; padding-top: 56px; }
+  .intro h1 { margin: 10px 0 10px; font: 360 42px/1.05 var(--serif); letter-spacing: -.03em; }
+  .intro p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
 
-  .demo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 48px; align-items: start; padding-top: 36px; }
-  /* As wide as the window's height allows; review mode needs room for the board's own sidebar too. */
-  .demo-board { justify-self: center; width: min(100%, calc(100vh - 230px)); min-width: 0; }
-  .demo-board:has(.goban[data-mode="review"]) { width: min(100%, calc(100vh - 230px + 330px)); }
-  .demo-board .goban { --goban-font: var(--sans); }
-
-  .side { display: grid; gap: 26px; }
-  .intro h1 { margin: 10px 0 8px; font: 360 34px/1 var(--serif); letter-spacing: -.03em; }
-  .intro p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
-  .intro p a { color: var(--ink); }
-
-  /* The controls (examples/controls.css) and the board's own buttons, in the site's fonts and colours. */
-  .demo-panel, .demo-panel :is(.demo-btn, select, input) { font-family: var(--sans); }
-  .demo-panel { --primary: #2f4a3a; --border: #dccfb6; }
-  [data-theme="dark"] :is(.demo-panel, .goban) {
-    --background: #28221c; --foreground: #f1ede4; --primary: #e3bf86; --primary-foreground: #1c1814;
-    --muted: #322b23; --muted-foreground: #a8a397; --border: #433a2f; --input: #433a2f; --ring: #c9a36a;
+  .demos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; margin: 44px 0 0; padding: 0; list-style: none; max-width: 960px; }
+  .demos a {
+    display: grid; gap: 10px; height: 100%; padding: 26px 26px 24px; border: 1px solid var(--line); border-radius: 14px;
+    text-decoration: none; transition: border-color .2s, transform .2s, box-shadow .2s;
   }
+  .demos a:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: 0 14px 30px -22px var(--shadow); }
+  .demos h2 { margin: 0; font: 400 26px/1.1 var(--serif); letter-spacing: -.02em; }
+  .demos p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .demos .go { margin-top: 6px; font: 500 13px var(--sans); color: var(--accent); }
 
   @media (max-width: 900px) {
     .page { padding: 22px 20px 40px; }
-    .demo { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-top: 24px; }
-    .demo-board, .demo-board:has(.goban[data-mode="review"]) { width: 100%; }
+    .intro { padding-top: 32px; }
   }
 </style>
 </head>
@@ -56,35 +48,37 @@
     </div>
   </nav>
 
-  <main class="demo">
-    <div class="demo-board"><div id="board"></div></div>
-    <div class="side" data-side>
-      <div class="intro">
-        <div class="eyebrow">Demo</div>
-        <h1>Every setting, live.</h1>
-        <p>Play a game, score it, switch to review mode, and change how the board looks. The controls use only the public API; <a href="./docs/guide/board">the board guide</a> explains each one.</p>
-      </div>
+  <main>
+    <div class="intro">
+      <div class="eyebrow">Demos</div>
+      <h1>Pick a board.</h1>
+      <p>Each demo uses only Goban's public API.</p>
     </div>
+
+    <ul class="demos">
+      <li>
+        <a href="./playground">
+          <div class="eyebrow">Playground</div>
+          <h2>Every setting, live.</h2>
+          <p>Play a game, score it, switch to review mode, and change how the board looks from a panel of controls.</p>
+          <span class="go">Open the playground →</span>
+        </a>
+      </li>
+      <li>
+        <a href="./webgl-board">
+          <div class="eyebrow">WebGL board</div>
+          <h2>A full-screen 3D board.</h2>
+          <p>The realistic WebGL board on a table, seated or from above. Play, review, and open or save SGF files.</p>
+          <span class="go">Sit down at the table →</span>
+        </a>
+      </li>
+    </ul>
   </main>
 </div>
 
 <script type="module">
-// The same module URL as the controls' own import, so both use one copy of the library: game
-// values from one copy aren't accepted by another.
-import { createBoard, newGame } from './src/index.mjs';
-import { mountControls } from './examples/controls.mjs';
-import { themeSettled, themeToggle } from './site.mjs';
-
-// The board starts out transparent, showing the page behind it. A transparent board takes some of
-// its colours from the page, so it's asked again once each theme switch has faded in.
-// A background someone picks in the panel stays theirs.
-const board = await createBoard(document.querySelector('#board'), { game: newGame(), background: 'transparent' });
-await mountControls(document.querySelector('[data-side]'), board);
-themeToggle(async () => {
-  await themeSettled();
-  const { background } = await board.configure({});
-  if (background === 'transparent') await board.configure({ background: 'transparent' });
-});
+import { themeToggle } from './site.mjs';
+themeToggle();
 </script>
 </body>
 </html>

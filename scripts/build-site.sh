@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Builds the website into one folder, ready for GitHub Pages:
 #
-#   index.html, demo.html, ...       the landing page and the demo (landing/)
+#   index.html, demo.html, ...       the landing page, the demo list and the demos (landing/)
 #   docs/                             the guides and API reference (docs/, built with VitePress)
-#   examples/                         the example gallery, whose controls the demo uses
+#   examples/                         the example gallery, whose controls the playground demo uses
 #   src/                              the library, which the landing page, demo and examples import
 #
 # Usage: scripts/build-site.sh [output-folder]   (default: _site)
