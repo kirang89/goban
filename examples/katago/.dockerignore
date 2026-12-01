@@ -1,0 +1,5 @@
+# The build context is the repository: the image takes the bridge, and src/ and examples/ for the demo page.
+*
+!src/
+!examples/
+examples/tmp/

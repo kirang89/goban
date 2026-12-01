@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Goban · Play KataGo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./controls.css">
+  <style>
+    body { margin: 0; padding: 16px; background: #f6f4ef; color: #1e211d; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; max-width: 1400px; margin: 0 auto; align-items: start; }
+    @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); gap: 24px; } }
+    #board { min-width: 0; }
+    .side { display: grid; gap: 18px; align-content: start; min-width: 0; }
+    .demo-panel input[type="url"], .demo-panel input[type="number"], .demo-panel select { height: 36px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: inherit; font: inherit; }
+    .demo-panel #token { width: 100%; }
+    .connect { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+    .eval { display: grid; gap: 6px; }
+    .bar { position: relative; height: 14px; border: 1px solid var(--border); border-radius: 7px; background: #f7f6f2; overflow: hidden; }
+    .bar > i { position: absolute; inset: 0 auto 0 0; width: 50%; background: #1e211d; transition: width .3s; }
+    .bar::after { content: ''; position: absolute; inset: 0 auto 0 50%; width: 1px; background: #c44; }
+    .candidates { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font: 12px/1.5 ui-monospace, monospace; }
+    .candidates li { display: grid; grid-template-columns: 3.5em 1fr 1fr 1fr; gap: 6px; }
+    .candidates .caption { display: block; margin-bottom: 2px; color: var(--muted-foreground); font: 13px ui-sans-serif, system-ui, sans-serif; }
+    .candidates li:nth-child(2) { color: var(--muted-foreground); }
+    #log { margin: 0; max-height: 200px; overflow: auto; padding: 10px; border-radius: 8px; background: #1f231f; color: #dfe6d9; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; }
+    .hint { margin: 0; color: var(--muted-foreground); font-size: 12px; }
+    .hint code { font-size: 11px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="board"></div>
+    <div class="side" id="side">
+      <aside class="demo-panel" aria-label="KataGo">
+        <section class="demo-section">
+          <h2 class="demo-heading">KataGo</h2>
+          <div class="connect">
+            <input id="url" type="url" value="http://127.0.0.1:8780" aria-label="Bridge URL" spellcheck="false">
+            <button id="connect" class="demo-btn demo-primary" type="button">Connect</button>
+          </div>
+          <input id="token" type="password" placeholder="Token, if the bridge needs one" aria-label="Bridge token" autocomplete="off" spellcheck="false">
+          <p id="connection" class="demo-status">Not connected.</p>
+          <p class="hint">Run the bridge next to KataGo (<code>brew install katago</code>):<br><code>node examples/katago/bridge.mjs</code></p>
+        </section>
+        <section class="demo-section">
+          <h2 class="demo-heading">Game</h2>
+          <p id="status" class="demo-status"></p>
+          <p id="refusal" class="demo-refusal" role="status"></p>
+          <div class="demo-row">
+            <button id="pass" class="demo-btn" type="button">Pass</button>
+            <button id="resign" class="demo-btn" type="button">Resign</button>
+            <button id="hint" class="demo-btn" type="button">Hint</button>
+            <button id="accept" class="demo-btn demo-primary" type="button" hidden>Accept score</button>
+            <button id="resume" class="demo-btn" type="button" hidden>Resume play</button>
+          </div>
+          <div class="eval" aria-live="polite">
+            <div class="bar" title="Black's winrate"><i id="winrate"></i></div>
+            <p id="lead" class="demo-status">No evaluation yet.</p>
+          </div>
+          <ol id="candidates" class="candidates" aria-label="KataGo's candidate moves"></ol>
+        </section>
+        <section class="demo-section">
+          <h2 class="demo-heading">New game</h2>
+          <div class="grid-2">
+            <div class="demo-field"><label class="demo-label" for="you">You play</label>
+              <select id="you"><option value="black">Black</option><option value="white">White</option></select></div>
+            <div class="demo-field"><label class="demo-label" for="strength">KataGo plays like</label>
+              <select id="strength"><option value="">Full strength</option><option value="rank_20k">20k</option><option value="rank_18k">18k</option><option value="rank_15k">15k</option><option value="rank_12k" selected>12k</option><option value="rank_10k">10k</option><option value="rank_8k">8k</option><option value="rank_5k">5k</option><option value="rank_3k">3k</option><option value="rank_1k">1k</option><option value="rank_1d">1d</option><option value="rank_3d">3d</option><option value="rank_5d">5d</option></select></div>
+            <div class="demo-field"><label class="demo-label" for="visits">Visits (full strength, hints)</label>
+              <select id="visits"><option value="1">1 (policy only)</option><option value="16">16</option><option value="100" selected>100</option><option value="400">400</option><option value="1600">1600</option></select></div>
+            <div class="demo-field"><label class="demo-label" for="size">Size</label>
+              <select id="size"><option value="19">19×19</option><option value="13">13×13</option><option value="9" selected>9×9</option></select></div>
+            <div class="demo-field"><label class="demo-label" for="rules">Rules</label>
+              <select id="rules"><option value="japanese">Japanese</option><option value="chinese">Chinese</option></select></div>
+            <div class="demo-field"><label class="demo-label" for="komi">Komi</label>
+              <input id="komi" type="number" step="0.5" min="-100" max="100" value="6.5"></div>
+          </div>
+          <button id="new" class="demo-btn demo-primary" type="button">New game</button>
+        </section>
+        <section class="demo-section">
+          <h2 class="demo-heading">Log</h2>
+          <pre id="log" aria-live="polite"></pre>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <script type="module" src="./katago/page.mjs"></script>
+</body>
+</html>

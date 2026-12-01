@@ -16,6 +16,7 @@
       <button type="button" role="tab" id="tab-play" aria-selected="true" aria-controls="demo-play">Play</button>
       <button type="button" role="tab" id="tab-review" aria-selected="false" aria-controls="demo-review" tabindex="-1">Review</button>
       <button type="button" role="tab" id="tab-agent" aria-selected="false" aria-controls="demo-agent" tabindex="-1">Agent API</button>
+      <button type="button" role="tab" id="tab-katago" aria-selected="false" aria-controls="demo-katago" tabindex="-1">Play KataGo</button>
     </div>
   </aside>
   <main class="gallery-content">
@@ -27,6 +28,9 @@
     </section>
     <section role="tabpanel" id="demo-agent" aria-labelledby="tab-agent" hidden>
       <iframe title="Agent API" data-src="./agent.html"></iframe>
+    </section>
+    <section role="tabpanel" id="demo-katago" aria-labelledby="tab-katago" hidden>
+      <iframe title="Play KataGo" data-src="./katago.html"></iframe>
     </section>
   </main>
   <script type="module" src="./gallery.mjs"></script>
