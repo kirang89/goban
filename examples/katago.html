@@ -13,6 +13,7 @@
     #board { min-width: 0; }
     .side { display: grid; gap: 18px; align-content: start; min-width: 0; }
     .demo-panel input[type="url"], .demo-panel input[type="number"], .demo-panel select { height: 36px; min-width: 0; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); color: inherit; font: inherit; }
+    .demo-panel #token { width: 100%; }
     .connect { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
     .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
     .eval { display: grid; gap: 6px; }
@@ -39,6 +40,7 @@
             <input id="url" type="url" value="http://127.0.0.1:8780" aria-label="Bridge URL" spellcheck="false">
             <button id="connect" class="demo-btn demo-primary" type="button">Connect</button>
           </div>
+          <input id="token" type="password" placeholder="Token, if the bridge needs one" aria-label="Bridge token" autocomplete="off" spellcheck="false">
           <p id="connection" class="demo-status">Not connected.</p>
           <p class="hint">Run the bridge next to KataGo (<code>brew install katago</code>):<br><code>node examples/katago/bridge.mjs</code></p>
         </section>
@@ -64,7 +66,9 @@
           <div class="grid-2">
             <div class="demo-field"><label class="demo-label" for="you">You play</label>
               <select id="you"><option value="black">Black</option><option value="white">White</option></select></div>
-            <div class="demo-field"><label class="demo-label" for="visits">KataGo visits</label>
+            <div class="demo-field"><label class="demo-label" for="strength">KataGo plays like</label>
+              <select id="strength"><option value="">Full strength</option><option value="rank_20k">20k</option><option value="rank_18k">18k</option><option value="rank_15k">15k</option><option value="rank_12k" selected>12k</option><option value="rank_10k">10k</option><option value="rank_8k">8k</option><option value="rank_5k">5k</option><option value="rank_3k">3k</option><option value="rank_1k">1k</option><option value="rank_1d">1d</option><option value="rank_3d">3d</option><option value="rank_5d">5d</option></select></div>
+            <div class="demo-field"><label class="demo-label" for="visits">Visits (full strength, hints)</label>
               <select id="visits"><option value="1">1 (policy only)</option><option value="16">16</option><option value="100" selected>100</option><option value="400">400</option><option value="1600">1600</option></select></div>
             <div class="demo-field"><label class="demo-label" for="size">Size</label>
               <select id="size"><option value="19">19×19</option><option value="13">13×13</option><option value="9" selected>9×9</option></select></div>

@@ -1,0 +1,16 @@
+# Deploys KataGo, bridge.mjs and the demo page (Dockerfile) to Fly.io. From the repository root:
+#   fly deploy . --config examples/katago/fly.toml --dockerfile examples/katago/Dockerfile --ignorefile examples/katago/.dockerignore
+# Set the bridge's token first: fly secrets set KATAGO_BRIDGE_TOKEN=<token>
+app = "goban-katago"
+primary_region = "sin"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stopped while nobody plays; the first request starts it, and KataGo loads in about 10 seconds.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "performance-2x"

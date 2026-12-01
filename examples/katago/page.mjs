@@ -36,6 +36,8 @@ let you = 'black';
 let tip = newGame({ size: 9 });
 /** The bridge's URL once connected. @type {string|null} */
 let bridge = null;
+/** The bridge's token, sent with every query; empty when it needs none. */
+let token = '';
 /** KataGo's search for its move; aborting it terminates the query. @type {AbortController|null} */
 let thinking = null;
 /** KataGo's moves in a row where it saw itself nearly lost. */
@@ -51,7 +53,7 @@ const board = await createBoard($('board'), { game: tip, label: 'Game against Ka
 async function ask(game, extra = {}, signal) {
   const response = await fetch(`${bridge}/query`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
     signal,
     body: JSON.stringify({
       moves: history(game),
@@ -101,7 +103,9 @@ async function kataGoMove() {
   thinking = controller;
   follow();
   try {
-    const analysis = await ask(game, {}, controller.signal);
+    const profile = $('strength').value;
+    // At a rank, the human network picks the move, so a short search is enough for passing and resigning.
+    const analysis = await ask(game, profile ? { includePolicy: true, overrideSettings: { humanSLProfile: profile }, maxVisits: 16 } : {}, controller.signal);
     if (thinking !== controller) { return; }
     thinking = null;
     showEval(analysis, game, 'KataGo considered');
@@ -114,9 +118,14 @@ async function kataGoMove() {
       write('KataGo resigns.');
     } else {
       const best = analysis.moveInfos[0];
-      const point = pointAt(game.size, best.move);
+      // KataGo decides when to pass; the human network isn't reliable at it.
+      const human = profile && best.move !== 'pass' ? humanMove(analysis.humanPolicy, game) : null;
+      const move = human?.move ?? best.move;
+      const point = pointAt(game.size, move);
       result = point ? play(game, point) : pass(game);
-      write(`KataGo: ${best.move} (${best.visits} visits, ${(ownWinrate * 100).toFixed(1)}% to win)`);
+      write(human
+        ? `KataGo as a ${$('strength').selectedOptions[0].text}: ${move} (a ${$('strength').selectedOptions[0].text} plays it ${(human.chance * 100).toFixed(1)}% of the time)`
+        : `KataGo: ${move} (${best.visits} visits, ${(ownWinrate * 100).toFixed(1)}% to win)`);
     }
     if (result.ok) { board.show(result.game); }
     else { write(`KataGo's move was refused: ${result.error.message}`); follow(); }
@@ -126,6 +135,25 @@ async function kataGoMove() {
     write(`KataGo failed: ${error instanceof Error ? error.message : error}`);
     follow();
   }
+}
+
+/**
+ * A move the way a player of the profile's rank might play it: drawn at random from the human
+ * network's prediction, as KataGo's own human-play config does. The temperature squashes only the
+ * unlikely moves (under 1%), and less so early in the game, when players vary most.
+ * @param {number[]|undefined} policy size×size+1 chances, row by row from the top left, then pass; -1 where illegal
+ * @param {Game} game @returns {{ move: string, chance: number }|null}
+ */
+function humanMove(policy, game) {
+  if (!policy) { return null; }
+  const temperature = 0.7 + 0.15 * 0.5 ** (game.moveNumber / 80);
+  const weights = policy.slice(0, -1).map(chance => chance <= 0 ? 0 : chance >= 0.01 ? chance : 0.01 * (chance / 0.01) ** (1 / temperature));
+  let pick = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+  for (const [index, weight] of weights.entries()) {
+    pick -= weight;
+    if (weight > 0 && pick <= 0) { return { move: vertex(game.size, { x: index % game.size, y: Math.floor(index / game.size) }), chance: policy[index] }; }
+  }
+  return null;
 }
 
 /** Two passes: KataGo's ownership marks the dead groups, for you to check and accept. @param {Game} game */
@@ -219,8 +247,26 @@ $('new').addEventListener('click', () => {
   }
 });
 
+// The last bridge connected to, or ?bridge=<url>, so a deployed bridge is one click away.
+const saved = JSON.parse(localStorage.getItem('goban-katago-bridge') ?? '{}');
+$('url').value = new URLSearchParams(location.search).get('bridge') ?? saved.url ?? $('url').value;
+// A bridge serving this page (bridge.mjs --static) is the one to use, unless the link names another.
+if (!new URLSearchParams(location.search).has('bridge')) {
+  try {
+    const status = await (await fetch(`${location.origin}/status`)).json();
+    if (typeof status?.ready === 'boolean') { $('url').value = location.origin; }
+  } catch {
+    // Not served by a bridge.
+  }
+}
+// A link can carry the token after #token=, which browsers don't send to servers; it's taken off the address.
+const linked = new URLSearchParams(location.hash.slice(1)).get('token');
+$('token').value = linked ?? saved.token ?? '';
+if (linked) { window.history.replaceState(null, '', location.pathname + location.search); }
+
 $('connect').addEventListener('click', async () => {
-  const url = $('url').value.replace(/\/+$/, '');
+  const url = $('url').value.trim().replace(/\/+$/, '');
+  token = $('token').value.trim();
   const connection = $('connection');
   bridge = null;
   thinking?.abort();
@@ -231,8 +277,19 @@ $('connect').addEventListener('click', async () => {
     try {
       const status = await (await fetch(`${url}/status`)).json();
       if (status.error) { connection.textContent = `The bridge is up, but ${status.error}.`; return; }
+      if (status.token && !token) { connection.textContent = 'This bridge needs its token.'; return; }
       if (status.ready) {
+        if (status.token) {
+          const check = await fetch(`${url}/query`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ action: 'query_version' }) });
+          if (check.status === 401) { connection.textContent = "That token isn't the bridge's."; return; }
+        }
         bridge = url;
+        for (const option of $('strength').options) { option.disabled = option.value !== '' && !status.human; }
+        if (!status.human && $('strength').value) {
+          $('strength').value = '';
+          write("This bridge has no human network, so KataGo plays at full strength.");
+        }
+        localStorage.setItem('goban-katago-bridge', JSON.stringify({ url, token }));
         connection.textContent = `Connected to KataGo ${status.version}.`;
         write(`Connected to KataGo ${status.version} at ${url}.`);
         follow();
@@ -241,7 +298,7 @@ $('connect').addEventListener('click', async () => {
       }
       connection.textContent = 'KataGo is loading its model…';
     } catch {
-      connection.textContent = `No bridge at ${url}. Is bridge.mjs running?`;
+      connection.textContent = `No bridge at ${url}. Is bridge.mjs running, or the machine starting?`;
       return;
     }
     await new Promise(resolve => { setTimeout(resolve, 1000); });
