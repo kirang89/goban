@@ -2,7 +2,12 @@ name: Verify game rules
 on:
   push:
     branches: [main]
+    # What just check and just test read. examples/ is type-checked (controls.mjs, gallery.mjs) and
+    # test/game.test.mjs reads its SGF files; test/tla.test.mjs replays tla/traces/ through
+    # tla/replay.mjs; the justfile defines both commands.
+    paths: ['src/**', 'verify/**', 'test/**', 'examples/**', 'tla/replay.mjs', 'tla/traces/**', 'tsconfig.json', 'package.json', 'package-lock.json', 'justfile', '.github/workflows/verify.yml']
   pull_request:
+    paths: ['src/**', 'verify/**', 'test/**', 'examples/**', 'tla/replay.mjs', 'tla/traces/**', 'tsconfig.json', 'package.json', 'package-lock.json', 'justfile', '.github/workflows/verify.yml']
 
 permissions:
   contents: read
